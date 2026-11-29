@@ -194,7 +194,7 @@ test("the Explorer contains every example once and reopening the import demo pre
   await expect(gallery.locator(':scope > [role="group"] > .explorer-file')).toHaveText(["tutorial.ccgo", "lean-tutorial.ccgo", "tactic-extensions.ccgo"]);
   for (const name of ["swap", "dependent", "proofs", "errors", "complete"])
     await expect(page.getByRole("treeitem", { name: `${name}.ccgo`, exact: true })).toHaveCount(0);
-  await expect(page.locator("select")).toHaveCount(0);
+  await expect(page.locator("select:visible")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Check/ })).toHaveCount(0);
   for (const name of ["New file", "Open file", "Open project", "Download"])
     await expect(

@@ -2,6 +2,7 @@ import { monaco } from "./monaco.js";
 import { LanguageClient } from "./client.js";
 import { ContextView } from "./context.js";
 import { EvaluationView } from "./evaluation.js";
+import { ExampleUpdate } from "./example-update.js";
 import { Workspace } from "./workspace.mjs";
 import { Navigation, locationFragment, resolveFragment } from "./navigation.mjs";
 import { FileNavigation } from "./files.js";
@@ -125,6 +126,11 @@ const fileNavigation = new FileNavigation(
   $("tabs-scrollbar"),
 );
 
+const exampleUpdate = new ExampleUpdate(workspace, editor, applyExampleUpdate);
+$("compare-example-button").onclick = () => {
+  syncSource();
+  exampleUpdate.open(workspace.active);
+};
 renderFiles();
 $("filename").textContent = filename || "No file open";
 $("download-button").disabled = !model;
@@ -1099,6 +1105,9 @@ editor.addAction({
 editor.onDidChangeModelContent(({ changes }) => {
   evaluationJob = null;
   if (!model) return;
+  syncSource();
+  fileNavigation.updateExampleMarkers(workspace);
+  renderExampleNotice();
 
   // Revoke the enclosing verified region and its suffix, keeping earlier proofs.
   const editLine = changes.reduce(
@@ -1200,6 +1209,27 @@ function documentModel(doc) {
 
 function renderFiles() {
   fileNavigation.render(workspace);
+  renderExampleNotice();
+}
+
+function renderExampleNotice() {
+  const state = workspace.exampleState();
+  $("example-banner").hidden = !state?.changed;
+  const message = !state?.changed ? "" : state.updated
+    ? "This example has a newer original. Your current version is preserved."
+    : "This example differs from the current original. Your changes are saved in this browser.";
+  if ($("example-message").textContent !== message) $("example-message").textContent = message;
+}
+
+function applyExampleUpdate(id, source, keepCopy) {
+  syncSource();
+  const copy = workspace.applyExample(id, source, keepCopy);
+  editor.pushUndoStop();
+  editor.executeEdits("ccgo.updateExample", [{ range: model.getFullModelRange(), text: source }]);
+  editor.pushUndoStop();
+  if (copy) fileNavigation.reveal(workspace, workspace.documents[copy]);
+  renderFiles();
+  persist();
 }
 
 function useModel(doc, selection) {

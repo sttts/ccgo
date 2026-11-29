@@ -27,6 +27,17 @@ lambda cube, universes and terminating control flow. Practice exercises follow
 complete introductions and include hints and solutions. Returning sessions restore saved
 files and cursor positions.
 
+A `●` before an example's filename means it differs from the current bundled
+original. A notice above the editor opens **Compare / update**, with a Monaco
+diff and **Keep copy and restore original**. The copy appears separately under
+**Files** and in its own tab; restoring one example never changes other files.
+The previous original is retained for edited examples. When a newer original
+arrives, **Prepare three-way merge** combines independent edits and retains
+conflicting hunks, including all three versions, for manual resolution. The
+merge result can be edited in the comparison before applying it. The ordinary
+live checker checks the applied result. Older copies without a known previous
+original still support direct comparison and restoration with a copy.
+
 A [Riemann](web/riemann/riemann.ccgo) tab starts beside the tutorial. Its statement
 and supporting definitions are checked; `RiemannProof` has one open goal.
 Supporting files are available in **Examples → riemann** or through F12.

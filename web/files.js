@@ -144,6 +144,13 @@ export class FileNavigation {
       const button = document.createElement("button");
       button.className = "explorer-file";
       button.textContent = label;
+      button.setAttribute("aria-label", label);
+      button.dataset.documentId = doc.id;
+      const indicator = document.createElement("span");
+      indicator.className = "example-modified-indicator";
+      indicator.title = "Differs from the current original";
+      indicator.setAttribute("aria-hidden", "true");
+      button.prepend(indicator);
       button.title = doc.filename;
       button.setAttribute("role", "treeitem");
       button.setAttribute("aria-selected", String(doc.id === workspace.active));
@@ -210,6 +217,7 @@ export class FileNavigation {
     for (const project of Object.values(workspace.projects))
       if (!project.example) roots.push(projectFolder(project));
     this.tree.replaceChildren(...roots);
+    this.updateExampleMarkers(workspace);
     const tabs = workspace.tabs.map((id) => {
       const doc = workspace.documents[id];
       const wrapper = document.createElement("div");
@@ -246,5 +254,13 @@ export class FileNavigation {
     });
     this.tabs.replaceChildren(...tabs);
     this.revealActiveTab();
+  }
+
+  updateExampleMarkers(workspace) {
+    for (const file of this.tree.querySelectorAll(".explorer-file")) {
+      const state = workspace.exampleState(file.dataset.documentId);
+      const indicator = file.querySelector(".example-modified-indicator");
+      if (indicator.hidden !== !state?.changed) indicator.hidden = !state?.changed;
+    }
   }
 }

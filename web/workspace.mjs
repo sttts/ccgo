@@ -121,8 +121,10 @@ export class Workspace {
         }
         continue;
       }
-      if (unchanged) doc.source = example.source;
-      doc.exampleSource = example.source;
+      if (unchanged || doc.source === example.source) {
+        doc.source = example.source;
+        doc.exampleSource = example.source;
+      }
     }
     this.tabs = this.tabs.filter((id) => this.documents[id]);
     if (retiredActive) {
@@ -133,6 +135,7 @@ export class Workspace {
   }
 
   addExamples(examples) {
+    this.examples = examples;
     for (const [key, example] of Object.entries(examples)) {
       if (!example.files) {
         const id = this.addLoose(
@@ -141,7 +144,9 @@ export class Workspace {
           key,
           `example:${key}`,
         );
-        this.documents[id].exampleSource ??= example.source;
+        const doc = this.documents[id];
+        doc.example = key;
+        if (doc.source === example.source) doc.exampleSource ??= example.source;
         continue;
       }
 
@@ -161,8 +166,11 @@ export class Workspace {
       };
       project.example = key;
       this.projects[project.id] = project;
-      for (const name of Object.keys(project.files))
-        if (name.endsWith(".ccgo")) this.projectDocument(project.id, name);
+      for (const name of Object.keys(project.files)) {
+        if (!name.endsWith(".ccgo")) continue;
+        const doc = this.documents[this.projectDocument(project.id, name)];
+        if (project.files[name] === example.files[name]) doc.exampleSource ??= example.files[name];
+      }
 
       // Introduce the companion tab once; retain later tab closes and the active editor.
       if (candidates.length === 0 && example.openByDefault) {
@@ -227,10 +235,47 @@ export class Workspace {
   update(source, view) {
     const doc = this.document;
     if (!doc) return;
+    this.setSource(doc.id, source);
+    doc.view = view;
+  }
+
+  setSource(id, source) {
+    const doc = this.documents[id];
     if (doc.projectId)
       this.projects[doc.projectId].files[doc.filename] = source;
     else doc.source = source;
-    doc.view = view;
+    const state = this.exampleState(id);
+    if (state && source === state.original) doc.exampleSource = state.original;
+  }
+
+  exampleState(id = this.active) {
+    const doc = this.documents[id];
+    if (!doc) return null;
+    const example = this.examples?.[doc.example || this.projects[doc.projectId]?.example];
+    const original = example?.files ? example.files[doc.filename] : example?.source;
+    if (typeof original !== "string") return null;
+    const source = this.source(id), base = doc.exampleSource;
+    const changed = source !== original;
+    return { original, source, base, changed, updated: changed && base !== undefined && base !== original };
+  }
+
+  // Copies live outside example projects so they cannot create duplicate declarations.
+  applyExample(id, source, keepCopy) {
+    const state = this.exampleState(id);
+    if (!state) throw new Error("This file is not a bundled example.");
+    const doc = this.documents[id];
+    let copy = null;
+    if (keepCopy) {
+      const stem = doc.filename.split("/").at(-1).replace(/\.ccgo$/, "");
+      let name = `${stem}-copy.ccgo`, suffix = 2;
+      const names = new Set(Object.values(this.documents).map(doc => doc.filename));
+      while (names.has(name)) name = `${stem}-copy-${suffix++}.ccgo`;
+      copy = this.addLoose(name, state.source);
+      this.tabs.splice(this.tabs.indexOf(id) + 1, 0, copy);
+    }
+    this.setSource(id, source);
+    doc.exampleSource = state.original;
+    return copy;
   }
 
   snapshot() {

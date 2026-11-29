@@ -197,7 +197,7 @@ test("new example versions update original sources and preserve completed proofs
   const restored = new Workspace(workspace.snapshot(), null, updated);
   await restored.updateExamples({ tutorial });
   assert.equal(restored.source(), "var proof int = 42\n");
-  assert.equal(restored.document.exampleSource, tutorial.source);
+  assert.equal(restored.document.exampleSource, updated.source);
 });
 
 test("legacy examples update only when the complete source matches a known version", async () => {
@@ -212,6 +212,67 @@ test("legacy examples update only when the complete source matches a known versi
   edited.update("var proof int = 42\n");
   await edited.updateExamples({ tutorial: updated });
   assert.equal(edited.source(), "var proof int = 42\n");
+  edited.addExamples({ tutorial: updated });
+  assert.equal(edited.exampleState().base, undefined);
+});
+
+test("edited examples retain their previous original across updates and reloads", async () => {
+  const old = { ...tutorial, source: "const answer = 1\n" };
+  const current = { ...tutorial, source: "const answer = 2\n" };
+  const workspace = new Workspace(null, null, old);
+  workspace.addExamples({ tutorial: old });
+  workspace.update(old.source + "// my notes\n");
+  await workspace.updateExamples({ tutorial: current });
+  workspace.addExamples({ tutorial: current });
+  assert.deepEqual(workspace.exampleState(), {
+    base: old.source, source: old.source + "// my notes\n", original: current.source, changed: true, updated: true,
+  });
+  const restored = new Workspace(JSON.parse(JSON.stringify(workspace.snapshot())), null, current);
+  restored.addExamples({ tutorial: current });
+  assert.deepEqual(restored.exampleState(), workspace.exampleState());
+  const copy = restored.applyExample(restored.active, current.source, true);
+  assert.equal(restored.source(copy), old.source + "// my notes\n");
+  assert.equal(restored.source(), current.source);
+  assert.equal(restored.exampleState().changed, false);
+  assert.ok(restored.tabs.includes(copy));
+  assert.equal(restored.documents[copy].example, "");
+});
+
+test("restoring a project example affects one file and saves copies outside its package", () => {
+  const workspace = new Workspace(null, null, tutorial);
+  workspace.addExamples(examples);
+  const project = workspace.projects["example:imports"];
+  const id = workspace.projectDocument(project.id, "logic/identity.ccgo");
+  workspace.open(id);
+  workspace.update("package logic\nconst mine = 42\n");
+  const other = project.files["main.ccgo"];
+  const copy = workspace.applyExample(id, examples.imports.files["logic/identity.ccgo"], true);
+  assert.equal(project.files["main.ccgo"], other);
+  assert.equal(project.files["logic/identity.ccgo"], examples.imports.files["logic/identity.ccgo"]);
+  assert.equal(workspace.documents[copy].projectId, undefined);
+  assert.equal(workspace.source(copy), "package logic\nconst mine = 42\n");
+  assert.equal(workspace.active, id);
+  workspace.update("package logic\nconst mine = 43\n");
+  const second = workspace.applyExample(id, examples.imports.files["logic/identity.ccgo"], true);
+  assert.notEqual(workspace.documents[copy].filename, workspace.documents[second].filename);
+  assert.equal(workspace.source(copy), "package logic\nconst mine = 42\n");
+  assert.equal(workspace.source(second), "package logic\nconst mine = 43\n");
+  assert.throws(() => workspace.applyExample(copy, "", false), /not a bundled example/);
+  assert.equal(workspace.source(copy), "package logic\nconst mine = 42\n");
+});
+
+test("old example identities remain restorable without inventing a previous original", () => {
+  const workspace = new Workspace({
+    documents: { "example:tutorial": { id: "example:tutorial", filename: "tutorial.ccgo", source: "// old tutorial\n" } },
+    tabs: ["example:tutorial"], active: "example:tutorial",
+  }, null, tutorial);
+  workspace.addExamples({ tutorial });
+  assert.equal(workspace.document.example, "tutorial");
+  assert.equal(workspace.exampleState().changed, true);
+  assert.equal(workspace.exampleState().base, undefined);
+  workspace.update(tutorial.source);
+  assert.equal(workspace.exampleState().base, tutorial.source);
+  assert.equal(workspace.exampleState().changed, false);
 });
 
 test("retiring an untouched example removes it and returns to the tutorial", async () => {

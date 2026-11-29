@@ -234,6 +234,10 @@
             Commands <kbd>F1</kbd>
           </button>
         </div>
+        <div id="example-banner" class="example-banner" role="status" hidden>
+          <span id="example-message"></span>
+          <button id="compare-example-button" class="text-button">Compare / update</button>
+        </div>
         <div id="editor" class="editor">
           <div class="editor-loading">Loading editor…</div>
         </div>
@@ -487,6 +491,26 @@
           >CC BY 4.0</a
         >), holding a lambda cube.
       </p>
+    </dialog>
+    <dialog id="example-dialog" class="example-dialog" aria-labelledby="example-dialog-title">
+      <div class="dialog-heading">
+        <h2 id="example-dialog-title">Compare example</h2>
+        <button id="close-example-dialog" class="text-button">Close</button>
+      </div>
+      <p id="example-dialog-description"></p>
+      <div class="example-compare-tools">
+        <label for="example-comparison">Comparison</label>
+        <select id="example-comparison"></select>
+        <button id="merge-example-button" class="text-button">Prepare three-way merge</button>
+      </div>
+      <p id="example-compare-labels" class="muted"></p>
+      <div id="example-diff-editor"></div>
+      <p id="example-merge-status" role="status"></p>
+      <label class="example-copy-option"><input id="example-keep-copy" type="checkbox" checked /> Keep my current version as a separate file under Files</label>
+      <div class="dialog-actions">
+        <button id="restore-example-button" class="text-button">Restore original</button>
+        <button id="apply-example-merge" class="primary-button" hidden>Apply merge</button>
+      </div>
     </dialog>
     <script type="module" src="./main.js"></script>
   </body>

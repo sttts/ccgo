@@ -912,6 +912,50 @@ dialog code {
   background: #d5a03313;
   border-bottom: 2px dotted #bd8634;
 }
+.example-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  gap: 6px 12px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--goal-soft);
+  color: var(--goal);
+  font-size: 0.75rem;
+}
+.example-banner span { flex: 1; }
+.example-banner button { white-space: nowrap; }
+.example-modified-indicator {
+  color: var(--goal);
+  margin-right: 6px;
+  font-size: 10px;
+}
+.example-modified-indicator::before { content: "●"; }
+.example-dialog {
+  width: min(1200px, calc(100vw - 24px));
+  max-width: none;
+  height: min(850px, 90dvh);
+  max-height: 90dvh;
+  padding: 16px;
+  overflow: hidden;
+}
+.example-dialog[open] { display: flex; flex-direction: column; }
+.example-dialog .dialog-heading { margin-bottom: 4px; }
+.example-dialog p { margin: 6px 0; font-size: 0.8125rem; }
+.example-dialog .dialog-actions { flex-wrap: wrap; margin-top: 10px; }
+.example-compare-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.example-compare-tools select {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+#example-diff-editor { flex: 1; min-height: 0; border: 1px solid var(--border); }
+.example-copy-option { font-size: 0.8125rem; }
 .monaco-editor .ccgo-checked,
 .monaco-editor .ccgo-checked-line {
   background: #3676511c;
