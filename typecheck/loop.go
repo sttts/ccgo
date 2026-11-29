@@ -16,6 +16,17 @@ func (c *checker) forStatement(node *parser.ForStmt, expected term, env environm
 		inner.frame = c.fresh()
 		return c.sequence([]parser.Stmt{node.Init, &loop}, node.Range(), expected, inner, func(branch environment, typ term) judgment {
 			outer := env
+
+			// Keep invisible continuation binders after the initializer scope ends.
+			var hidden []*symbol
+			for entry := branch.head; entry != nil; entry = entry.parent {
+				if entry.symbol.Name == "" {
+					hidden = append(hidden, entry.symbol)
+				}
+			}
+			for i := len(hidden) - 1; i >= 0; i-- {
+				outer = outer.add(hidden[i])
+			}
 			for _, slot := range liveSlots(env) {
 				if latest := findSlot(branch, slot.slot); latest != nil {
 					outer = outer.add(latest)
@@ -34,6 +45,7 @@ func (c *checker) forStatement(node *parser.ForStmt, expected term, env environm
 		updated := *slot
 		updated.variable = p
 		updated.value = p
+		updated.definition = nil
 		inner = inner.add(&updated)
 		context.parameters = append(context.parameters, p.ID)
 		if data, ok := c.k.Reduce(p.Type).(*dataType); ok {
@@ -107,7 +119,7 @@ func (c *checker) forStatement(node *parser.ForStmt, expected term, env environm
 	}
 	c.recursive, c.loop, c.continuation, c.breakTarget = previousRec, previousLoop, previousNext, previousBreak
 	lambda := &functionValue{Type: signature, Body: body.value}
-	if context.used && body.status == Checked {
+	if context.used {
 		lambda.Self = self.ID
 		found := false
 		for i, p := range params {
@@ -119,7 +131,7 @@ func (c *checker) forStatement(node *parser.ForStmt, expected term, env environm
 				}
 			}
 		}
-		if !found {
+		if !found && body.status == Checked {
 			c.error(node.Range(), "termination", "cannot prove structural decrease for every next loop state")
 			body.status = Invalid
 		}

@@ -1,6 +1,10 @@
 package typecheck
 
-import "github.com/sttts/ccgo/core"
+import (
+	"slices"
+
+	"github.com/sttts/ccgo/core"
+)
 
 type goalReference = core.GoalReference
 
@@ -29,6 +33,7 @@ func goalContext(env environment) []parameter {
 			seen[s.ID] = true
 		}
 	}
+	slices.Reverse(context)
 	return context
 }
 

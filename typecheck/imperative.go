@@ -160,7 +160,11 @@ func (c *checker) join(env environment, expected term, tail continuation) (*core
 	}
 	stateType := &recordType{Fields: fields, Kind: c.k.MaximumSort(kinds, 1)}
 	state := parameter{ID: c.fresh(), Name: "$state", Type: stateType}
-	inner := env
+
+	// Goal contexts retain this binder without showing it as a source variable.
+	hidden := state
+	hidden.Name = ""
+	inner := env.add(&symbol{variable: hidden, value: hidden, status: Checked, typeState: Checked, frame: env.frame})
 	for i, slot := range slots {
 		updated := *slot
 		updated.ID = c.fresh()
@@ -312,12 +316,22 @@ func (c *checker) assignment(node *parser.AssignStmt, env environment) (environm
 			continue
 		}
 		binding := &symbol{variable: variable{ID: c.fresh(), Name: name.Name, Type: typ}, status: status, typeState: Checked, frame: env.frame, span: name.Range()}
+		if name.DisplayName != "" {
+			binding.Name, binding.key = name.DisplayName, name.Name
+		}
 		binding.slot = binding.ID
 		if old != nil {
+			binding.Name, binding.key = old.Name, old.key
 			binding.slot = old.slot
 			binding.frame = old.frame
 		}
-		if status == Checked {
+
+		// Keep tactic obligations in lets so filling a hole repairs every use.
+		if status == Checked || c.proof != nil && status == Incomplete {
+			binding.status = Checked
+			if status == Incomplete {
+				binding.obligation = value.value
+			}
 			binding.value = binding.variable
 			binding.definition = value.value
 			if c.k.Definitions == nil {

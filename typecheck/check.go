@@ -551,7 +551,13 @@ func (c *checker) bind(name *parser.Ident, typ, value term, state, typeState Sta
 		if env.frame != 0 && len(mutable) > 0 && mutable[0] {
 			binding.slot = binding.ID
 		}
-		if state == Checked && typeState == Checked {
+
+		// Tactic-local lets keep their goals without publishing unfinished globals.
+		if typeState == Checked && (state == Checked || c.proof != nil && state == Incomplete && env.frame != 0) {
+			binding.status = Checked
+			if state == Incomplete {
+				binding.obligation = value
+			}
 			if env.frame == 0 {
 				binding.value = &core.Reference{Name: name.Name, Type: typ, Value: value}
 			} else {

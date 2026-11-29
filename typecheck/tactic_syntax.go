@@ -164,6 +164,38 @@ func (s *proofSession) prepare(q quotedSyntax, env environment) (parser.Expr, en
 		result.Result = rewrite(node.Result, frame, local)
 		return &result, local
 	}
+	casePatterns := func(input []parser.Pattern, frame *syntaxFrame, names renames) ([]parser.Pattern, renames) {
+		local := copyNames(names)
+		patterns := make([]parser.Pattern, 0, len(input))
+		var pattern func(parser.Pattern) parser.Pattern
+		pattern = func(p parser.Pattern) parser.Pattern {
+			switch p := p.(type) {
+			case *parser.NamePattern:
+				if binding := frame.globals.lookup(p.Name); binding != nil && binding.status == Checked {
+					if _, constant := s.c.constantPattern(s.c.k.Reduce(binding.value), p.Range()); constant {
+						copy := *p
+						return &copy
+					}
+				}
+				name := newName(&parser.Ident{Span: p.Range(), Name: p.Name}, frame, local)
+				return &parser.NamePattern{Span: p.Range(), Name: name.Name, DisplayName: name.DisplayName}
+			case *parser.ConstructorPattern:
+				copy := *p
+				copy.Type = rewrite(p.Type, frame, names)
+				copy.Elements = nil
+				for _, element := range p.Elements {
+					element.Value = pattern(element.Value)
+					copy.Elements = append(copy.Elements, element)
+				}
+				return &copy
+			}
+			return p
+		}
+		for _, p := range input {
+			patterns = append(patterns, pattern(p))
+		}
+		return patterns, local
+	}
 	rewrite = func(expr parser.Expr, frame *syntaxFrame, names renames) parser.Expr {
 		if expr == nil {
 			return nil
@@ -272,6 +304,35 @@ func (s *proofSession) prepare(q quotedSyntax, env environment) (parser.Expr, en
 		}
 		if v.Kind() == reflect.Pointer && !v.IsNil() {
 			switch node := v.Interface().(type) {
+			case *parser.AssignStmt:
+				copy := *node
+				copy.Right = nil
+				copy.Left = nil
+				for _, value := range node.Right {
+					copy.Right = append(copy.Right, rewrite(value, frame, names))
+				}
+				for _, value := range node.Left {
+					if name, ok := value.(*parser.Ident); ok && node.Op == token.DEFINE {
+						if _, exists := names[name.Name]; !exists {
+							copy.Left = append(copy.Left, newName(name, frame, names))
+							continue
+						}
+					}
+					copy.Left = append(copy.Left, rewrite(value, frame, names))
+				}
+				return reflect.ValueOf(&copy)
+			case *parser.ForStmt:
+				copy := *node
+				local := copyNames(names)
+				if node.Init != nil {
+					copy.Init = clone(reflect.ValueOf(node.Init), frame, local).Interface().(parser.Stmt)
+				}
+				copy.Condition = rewrite(node.Condition, frame, local)
+				if node.Post != nil {
+					copy.Post = clone(reflect.ValueOf(node.Post), frame, local).Interface().(parser.Stmt)
+				}
+				copy.Body = clone(reflect.ValueOf(node.Body), frame, local).Interface().(*parser.Block)
+				return reflect.ValueOf(&copy)
 			case *parser.Block:
 				copy := *node
 				copy.Statements = nil
@@ -309,39 +370,16 @@ func (s *proofSession) prepare(q quotedSyntax, env environment) (parser.Expr, en
 				return reflect.ValueOf(&copy)
 			}
 		}
-		if v.Type() == reflect.TypeOf(parser.Case{}) {
-			node := v.Interface().(parser.Case)
-			local := copyNames(names)
-			patterns := []parser.Pattern{}
-			var pattern func(parser.Pattern) parser.Pattern
-			pattern = func(p parser.Pattern) parser.Pattern {
-				switch p := p.(type) {
-				case *parser.NamePattern:
-					if binding := frame.globals.lookup(p.Name); binding != nil && binding.status == Checked {
-						if _, constant := s.c.constantPattern(s.c.k.Reduce(binding.value), p.Range()); constant {
-							copy := *p
-							return &copy
-						}
-					}
-					name := newName(&parser.Ident{Span: p.Range(), Name: p.Name}, frame, local)
-					return &parser.NamePattern{Span: p.Range(), Name: name.Name, DisplayName: name.DisplayName}
-				case *parser.ConstructorPattern:
-					copy := *p
-					copy.Type = rewrite(p.Type, frame, names)
-					copy.Elements = nil
-					for _, element := range p.Elements {
-						element.Value = pattern(element.Value)
-						copy.Elements = append(copy.Elements, element)
-					}
-					return &copy
-				}
-				return p
-			}
-			for _, p := range node.Patterns {
-				patterns = append(patterns, pattern(p))
-			}
+		switch node := v.Interface().(type) {
+		case parser.ExprCase:
+			patterns, local := casePatterns(node.Patterns, frame, names)
 			node.Patterns = patterns
-			statements := []parser.Stmt{}
+			node.Value = rewrite(node.Value, frame, local)
+			return reflect.ValueOf(node)
+		case parser.Case:
+			patterns, local := casePatterns(node.Patterns, frame, names)
+			node.Patterns = patterns
+			statements := make([]parser.Stmt, 0, len(node.Statements))
 			for _, stmt := range node.Statements {
 				statements = append(statements, clone(reflect.ValueOf(stmt), frame, local).Interface().(parser.Stmt))
 			}

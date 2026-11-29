@@ -424,8 +424,11 @@ func (s *proofSession) assign(g *proofGoal, value term) error {
 	if occurs(value) {
 		return failure("cyclic goal assignment")
 	}
-	if !s.c.k.Allowed(value, 0, g.env.allowed(), nil) || !s.c.k.Equal(s.c.k.TypeOf(value), g.Type) {
-		return failure("goal assignment escapes its context or has the wrong type")
+	if !s.c.k.Allowed(value, 0, g.env.allowed(), nil) {
+		return failure("goal assignment escapes its context")
+	}
+	if !s.c.k.Equal(s.c.k.TypeOf(value), g.Type) {
+		return failure("goal assignment has type %s, expected %s", display(s.c.k.TypeOf(value)), display(g.Type))
 	}
 	g.Value = value
 	return nil
