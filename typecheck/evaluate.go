@@ -3,7 +3,9 @@ package typecheck
 import (
 	"fmt"
 
+	"github.com/sttts/ccgo/core"
 	"github.com/sttts/ccgo/parser"
+	"slices"
 )
 
 // Value is the normal form of a checked expression or declaration binding.
@@ -55,7 +57,21 @@ func (r *Result) Evaluate(span parser.Span) ([]Value, error) {
 			return Value{}, fmt.Errorf("cannot evaluate a term with unresolved values or types")
 		}
 		k := &kernel{Remaining: conversionBudget}
-		result := Value{Name: name, Value: k.Format(value, 0), Type: k.Format(typ, 0)}
+		closed, context := sourceCore(value, selected.scope)
+		closedType, _ := sourceCore(typ, selected.scope)
+		evaluated, err := core.Evaluate(closed, closedType, context, 10000000)
+		if err != nil {
+			return Value{}, err
+		}
+		for entry := selected.scope; entry != nil; entry = entry.parent {
+			if entry.symbol.definition != nil {
+				if k.Definitions == nil {
+					k.Definitions = map[uint64]term{}
+				}
+				k.Definitions[entry.symbol.ID] = entry.symbol.definition
+			}
+		}
+		result := Value{Name: name, Value: evaluated, Type: k.Format(typ, 0)}
 		if k.Exhausted {
 			return Value{}, fmt.Errorf("evaluation exceeded the reduction budget")
 		}
@@ -84,4 +100,28 @@ func (r *Result) Evaluate(span parser.Span) ([]Value, error) {
 		values = append(values, value)
 	}
 	return values, nil
+}
+
+// The source context supplies immutable local versions, including shadowed ones.
+func sourceCore(value term, head *scope) (term, []core.Parameter) {
+	var entries []*symbol
+	for entry := head; entry != nil; entry = entry.parent {
+		entries = append(entries, entry.symbol)
+	}
+	slices.Reverse(entries)
+	seen := map[uint64]bool{}
+	var bindings []*core.Let
+	var context []core.Parameter
+	for _, symbol := range entries {
+		if symbol.frame == 0 || symbol.active || seen[symbol.ID] || symbol.status != Checked {
+			continue
+		}
+		seen[symbol.ID] = true
+		if symbol.definition != nil {
+			bindings = append(bindings, &core.Let{Binding: symbol.variable, Value: symbol.definition})
+		} else if variable, ok := symbol.value.(variable); ok && variable.ID == symbol.ID {
+			context = append(context, symbol.variable)
+		}
+	}
+	return wrapLets(bindings, value), context
 }

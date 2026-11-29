@@ -2,6 +2,7 @@ package interpreter
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -134,5 +135,54 @@ func TestModuleSessionUsesImportedValuesAndResetKeepsPreloadedBindings(t *testin
 	values, err = session.Eval("logic.Identity(answer)")
 	if err != nil || values[0].Value != "42" {
 		t.Fatalf("reset lost preloaded bindings: %+v, %v", values, err)
+	}
+}
+
+func TestImperativeEvaluationAndDeepTailLoop(t *testing.T) {
+	source := `type Unit struct{}
+type Nat sum {Zero Unit;Succ Nat}
+var zero Nat=Nat{Zero:Unit{}}
+func Add(n rec Nat,m Nat) Nat {return switch n {case Nat{Zero:_}:m;case Nat{Succ:k}:Nat{Succ:Add(k,m)}}}
+func Double(n Nat) Nat {return Add(n,n)}
+func Count(rest Nat) int {
+ var count=0
+ for {switch rest {case Nat{Zero:_}:return count;case Nat{Succ:k}:rest=k;count++}}
+}
+var n0 Nat=Nat{Succ:zero}
+`
+	for i := 1; i <= 16; i++ {
+		source += fmt.Sprintf("var n%d=Double(n%d)\n", i, i-1)
+	}
+	source += "Count(n16)"
+	result := typecheck.Check("deep.ccgo", []byte(source))
+	if result.Status != typecheck.Checked {
+		t.Fatalf("deep source failed checking: %+v", result.Diagnostics)
+	}
+	position := strings.LastIndex(source, "Count(n16)")
+	evaluated := Evaluate(result, position, position)
+	if evaluated.Error != "" || len(evaluated.Values) != 1 || evaluated.Values[0].Value != "65536" {
+		t.Fatalf("deep loop did not evaluate: %+v", evaluated)
+	}
+}
+
+func TestFunctionalCasesRecursorAndLocalEvaluation(t *testing.T) {
+	session := New()
+	source := `type Unit struct{}
+type Nat sum {Zero Unit;Succ Nat}
+var zero Nat=Nat{Zero:Unit{}}
+var one Nat=Nat{Succ:zero}
+func AsInt(n Nat) int {return Nat.Rec(func(Nat)Type{return int},0,func(k Nat,ih int)int{return ih+1},n)}
+func F(b bool) int {var x=1;var y=10;if b {x=2;y=20};return x+y}
+F(true)+AsInt(one)`
+	values, err := session.Eval(source)
+	if err != nil || values[len(values)-1].Value != "23" {
+		t.Fatalf("case, state or recursor evaluation failed: %+v, %v", values, err)
+	}
+	local := `func F() int {var T Type=int;var x T=42;return x}`
+	result := typecheck.Check("local.ccgo", []byte(local))
+	start := strings.LastIndex(local, "x}")
+	value := Evaluate(result, start, start+1)
+	if value.Error != "" || value.Values[0].Value != "42" {
+		t.Fatalf("local versions lost their definitions: %+v", value)
 	}
 }
