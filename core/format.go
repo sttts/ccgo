@@ -91,11 +91,9 @@ func (k *Kernel) Format(t Term, depth int) string {
 			return t.Op.String() + next(t.Args[0])
 		}
 		return "(" + next(t.Args[0]) + " " + t.Op.String() + " " + next(t.Args[1]) + ")"
-	case *Choice:
-		return "switch(" + next(t.Test) + ", " + next(t.Yes) + ", " + next(t.No) + ")"
 	case *Hole, *Meta, Unknown:
 		return "?"
-	case *RecordType, *RecordValue, *FieldProjection, *ArrayType, *ArrayValue, *ArrayProjection, *DataType, *ConstructorValue, *MatchValue, *recursor:
+	case *RecordType, *RecordValue, *FieldProjection, *ArrayType, *ArrayValue, *ArrayProjection, *DataType, *ConstructorValue, *Case, *recursor:
 		return k.FormatData(t, depth)
 	}
 	return "?"

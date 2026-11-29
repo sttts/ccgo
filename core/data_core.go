@@ -50,14 +50,18 @@ type ConstructorValue struct {
 	Constructor int
 	Payload     Term
 }
-type MatchArm struct {
+type CaseArm struct {
 	Params []Parameter
 	Body   Term
 }
-type MatchValue struct {
-	Test Term
-	Arms []MatchArm
-	Type Term
+type Motive struct {
+	Parameter Parameter
+	Body      Term
+}
+type Case struct {
+	Test   Term
+	Motive Motive
+	Arms   []CaseArm
 }
 type recursor struct {
 	Definition     *DataDefinition
@@ -73,7 +77,7 @@ func (*ArrayValue) coreTerm()       {}
 func (*ArrayProjection) coreTerm()  {}
 func (*DataType) coreTerm()         {}
 func (*ConstructorValue) coreTerm() {}
-func (*MatchValue) coreTerm()       {}
+func (*Case) coreTerm()             {}
 func (*recursor) coreTerm()         {}
 
 func (k *Kernel) DataTypeOf(t Term) Term {
@@ -94,8 +98,8 @@ func (k *Kernel) DataTypeOf(t Term) Term {
 		return k.Substitute(t.Definition.Kind, t.Arguments())
 	case *ConstructorValue:
 		return t.Type
-	case *MatchValue:
-		return t.Type
+	case *Case:
+		return k.CaseType(t)
 	case *recursor:
 		return t.Type
 	}
@@ -146,13 +150,20 @@ func (k *Kernel) DataSubstitute(t Term, replacements map[uint64]Term) Term {
 		return &DataType{Definition: t.Definition, Args: k.SubstituteList(t.Args, replacements)}
 	case *ConstructorValue:
 		return &ConstructorValue{Type: k.Substitute(t.Type, replacements).(*DataType), Constructor: t.Constructor, Payload: k.Substitute(t.Payload, replacements)}
-	case *MatchValue:
-		arms := make([]MatchArm, len(t.Arms))
+	case *Case:
+		arms := make([]CaseArm, len(t.Arms))
 		for i, arm := range t.Arms {
-			signature, active := k.SubstituteSignature(&FunctionType{Params: arm.Params, Result: t.Type}, replacements)
-			arms[i] = MatchArm{Params: signature.Params, Body: k.Substitute(arm.Body, active)}
+			signature, active := k.SubstituteSignature(&FunctionType{Params: arm.Params, Result: k.CaseType(t)}, replacements)
+			arms[i] = CaseArm{Params: signature.Params, Body: k.Substitute(arm.Body, active)}
 		}
-		return &MatchValue{Test: k.Substitute(t.Test, replacements), Arms: arms, Type: k.Substitute(t.Type, replacements)}
+		parameter := Parameter{ID: FreshIdentity(), Name: t.Motive.Parameter.Name, Type: k.Substitute(t.Motive.Parameter.Type, replacements)}
+		active := map[uint64]Term{}
+		for id, value := range replacements {
+			active[id] = value
+		}
+		active[t.Motive.Parameter.ID] = parameter
+		return &Case{Test: k.Substitute(t.Test, replacements), Arms: arms,
+			Motive: Motive{Parameter: parameter, Body: k.Substitute(t.Motive.Body, active)}}
 	case *recursor:
 		return &recursor{Definition: t.Definition, Type: k.Substitute(t.Type, replacements).(*FunctionType), UniverseParams: t.UniverseParams}
 	}
@@ -198,9 +209,9 @@ func (k *Kernel) DataEqual(left, right Term) bool {
 	case *recursor:
 		right, ok := right.(*recursor)
 		return ok && left.Definition.ID == right.Definition.ID && k.Equal(left.Type, right.Type)
-	case *MatchValue:
-		right, ok := right.(*MatchValue)
-		if !ok || len(left.Arms) != len(right.Arms) || !k.Equal(left.Test, right.Test) {
+	case *Case:
+		right, ok := right.(*Case)
+		if !ok || len(left.Arms) != len(right.Arms) || !k.Equal(left.Test, right.Test) || !k.Equal(&FunctionType{Params: []Parameter{left.Motive.Parameter}, Result: left.Motive.Body}, &FunctionType{Params: []Parameter{right.Motive.Parameter}, Result: right.Motive.Body}) {
 			return false
 		}
 		for i, arm := range left.Arms {
@@ -210,7 +221,7 @@ func (k *Kernel) DataEqual(left, right Term) bool {
 				}
 				continue
 			}
-			if !k.Equal(&FunctionValue{Type: &FunctionType{Params: arm.Params, Result: left.Type}, Body: arm.Body}, &FunctionValue{Type: &FunctionType{Params: right.Arms[i].Params, Result: right.Type}, Body: right.Arms[i].Body}) {
+			if !k.Equal(&FunctionValue{Type: &FunctionType{Params: arm.Params, Result: k.CaseType(left)}, Body: arm.Body}, &FunctionValue{Type: &FunctionType{Params: right.Arms[i].Params, Result: k.CaseType(right)}, Body: right.Arms[i].Body}) {
 				return false
 			}
 		}
@@ -241,12 +252,12 @@ func (k *Kernel) DataAllowed(t Term, metaID uint64, allowed, bound map[uint64]bo
 		return visit(t.Type) && visit(t.Payload)
 	case *recursor:
 		return visit(t.Type)
-	case *MatchValue:
-		if !visit(t.Test) || !visit(t.Type) {
+	case *Case:
+		if !visit(t.Test) || !visit(&FunctionType{Params: []Parameter{t.Motive.Parameter}, Result: t.Motive.Body}) {
 			return false
 		}
 		for _, arm := range t.Arms {
-			if arm.Body != nil && !visit(&FunctionValue{Type: &FunctionType{Params: arm.Params, Result: t.Type}, Body: arm.Body}) {
+			if arm.Body != nil && !visit(&FunctionValue{Type: &FunctionType{Params: arm.Params, Result: k.CaseType(t)}, Body: arm.Body}) {
 				return false
 			}
 		}
@@ -281,8 +292,8 @@ func dataUncertain(t Term, flexible bool) bool {
 		return visit(t.Type) || visit(t.Payload)
 	case *recursor:
 		return visit(t.Type)
-	case *MatchValue:
-		if visit(t.Test) || visit(t.Type) {
+	case *Case:
+		if visit(t.Test) || visit(t.Motive.Parameter.Type) || visit(t.Motive.Body) {
 			return true
 		}
 		for _, arm := range t.Arms {
@@ -335,7 +346,7 @@ func (k *Kernel) FormatData(t Term, depth int) string {
 		return t.Definition.Name + "(" + strings.Join(args, ", ") + ")"
 	case *ConstructorValue:
 		return next(t.Type) + "{" + t.Type.Definition.Constructors[t.Constructor].Name + ": " + next(t.Payload) + "}"
-	case *MatchValue:
+	case *Case:
 		return "switch(" + next(t.Test) + ")"
 	case *recursor:
 		return t.Definition.Name + ".Rec"

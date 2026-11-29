@@ -167,7 +167,7 @@ func (c *checker) patternMatrix(values []judgment, rows []patternRow, expected t
 	}
 	for _, value := range values {
 		if data, ok := c.k.Reduce(value.typ).(*dataType); ok && len(data.Definition.Constructors) == 0 {
-			return judgment{value: &matchValue{Test: value.value, Type: expected}, typ: expected, status: Checked}
+			return judgment{value: c.k.NewCase(value.value, expected, nil), typ: expected, status: Checked}
 		}
 	}
 	if len(rows) == 0 {
@@ -187,7 +187,7 @@ func (c *checker) patternMatrix(values []judgment, rows []patternRow, expected t
 					possible = possible || compatible
 				}
 				if !possible {
-					return judgment{value: &matchValue{Test: value.value, Arms: make([]matchArm, len(data.Definition.Constructors)), Type: expected}, typ: expected, status: value.status}
+					return judgment{value: c.k.NewCase(value.value, expected, make([]matchArm, len(data.Definition.Constructors))), typ: expected, status: value.status}
 				}
 			}
 		}
@@ -270,7 +270,7 @@ func (c *checker) patternMatrix(values []judgment, rows []patternRow, expected t
 			rows[i].patterns = replacePatterns(rows[i].patterns, column, patterns)
 		}
 		body := c.patternMatrix(replaceValues(values, column, children), rows, c.k.Substitute(expected, active), inner, active, span)
-		return judgment{value: &matchValue{Test: value.value, Arms: []matchArm{{Params: fresh.Fields, Body: body.value}}, Type: expected}, typ: expected, status: body.status}
+		return judgment{value: c.k.NewCase(value.value, expected, []matchArm{{Params: fresh.Fields, Body: body.value}}), typ: expected, status: body.status}
 	case *dataType:
 		arms := make([]matchArm, len(shape.Definition.Constructors))
 		state := value.status
@@ -384,7 +384,7 @@ func (c *checker) patternMatrix(values []judgment, rows []patternRow, expected t
 			arms[index] = matchArm{Params: params, Body: body.value}
 			state = combine(state, body.status)
 		}
-		return judgment{value: &matchValue{Test: value.value, Arms: arms, Type: expected}, typ: expected, status: state}
+		return judgment{value: c.k.NewCase(value.value, expected, arms), typ: expected, status: state}
 	default:
 		return c.literalMatrix(values, rows, column, expected, env, replacements, span)
 	}
@@ -520,5 +520,5 @@ func (c *checker) literalMatrix(values []judgment, rows []patternRow, column int
 		right = c.patternMatrix(values, no, expected, env, replacements, span)
 	}
 	test := &operation{Op: token.EQL, Args: []term{value.value, literalValue}, Type: primitive("bool")}
-	return judgment{value: &choice{Test: test, Yes: left.value, No: right.value, Type: expected}, typ: expected, status: combine(left.status, right.status)}
+	return judgment{value: c.k.NewCase(test, expected, []matchArm{{Body: right.value}, {Body: left.value}}), typ: expected, status: combine(left.status, right.status)}
 }

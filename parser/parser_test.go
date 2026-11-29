@@ -41,14 +41,6 @@ func TestLanguageExamples(t *testing.T) {
 	for i, block := range blocks {
 		t.Run(fmt.Sprintf("block_%02d", i+1), func(t *testing.T) {
 			_, err := ParseFile(fmt.Sprintf("LANGUAGE.md:block%d", i+1), block[1])
-
-			// The unrestricted loop is deliberately outside the ccgo syntax.
-			if strings.Contains(string(block[1]), "func Loop()") {
-				if err == nil {
-					t.Fatal("accepted an unrestricted loop")
-				}
-				return
-			}
 			if err != nil {
 				t.Fatalf("%v\n%s", err, block[1])
 			}
@@ -340,7 +332,7 @@ func TestSyntaxErrors(t *testing.T) {
 		{"type F func(x int, y) int", 1, "type for named parameters"},
 		{"type F func(x int; y int) int", 1, `expected ")"`},
 		{"type X(T Type\n) T", 1, `expected ")"`},
-		{"func F() int { for {} }", 1, "expected an expression"},
+		{"func F() int { for ; true {} }", 1, `expected ";"`},
 		{"func F() int { switch x { case f(x): return 1 } }", 1, "pattern"},
 		{"package", 1, `expected "IDENT"`},
 		{"package one\npackage two", 2, "expected an expression"},

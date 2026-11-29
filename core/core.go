@@ -72,11 +72,6 @@ type Operation struct {
 	Type Term
 }
 
-type Choice struct {
-	Test, Yes, No Term
-	Type          Term
-}
-
 type Hole struct {
 	ID   uint64
 	Type Term
@@ -103,7 +98,6 @@ func (*MultipleValue) coreTerm()    {}
 func (*ResultProjection) coreTerm() {}
 func (Literal) coreTerm()           {}
 func (*Operation) coreTerm()        {}
-func (*Choice) coreTerm()           {}
 func (*Hole) coreTerm()             {}
 func (*Meta) coreTerm()             {}
 
@@ -176,8 +170,16 @@ func (k *Kernel) Reduce(t Term) Term {
 				}
 			}
 			return &ArrayProjection{Value: base, Index: index, Type: value.Type}
-		case *MatchValue:
+		case *Case:
 			base := k.Reduce(value.Test)
+			if boolean, ok := base.(Literal); ok && boolean.Type == "bool" && len(value.Arms) == 2 {
+				index := 0
+				if boolean.Text == "true" {
+					index = 1
+				}
+				t = value.Arms[index].Body
+				continue
+			}
 			if record, ok := base.(*RecordValue); ok && len(value.Arms) == 1 {
 				arm := value.Arms[0]
 				if len(arm.Params) != len(record.Fields) {
@@ -205,7 +207,7 @@ func (k *Kernel) Reduce(t Term) Term {
 				}
 				t = k.Substitute(arm.Body, replacements)
 			} else {
-				return &MatchValue{Test: base, Arms: value.Arms, Type: value.Type}
+				return &Case{Test: base, Arms: value.Arms, Motive: value.Motive}
 			}
 		case *ResultProjection:
 			result := k.Reduce(value.Value)
@@ -213,17 +215,6 @@ func (k *Kernel) Reduce(t Term) Term {
 				t = results.Values[value.Index]
 			} else {
 				return &ResultProjection{Value: result, Index: value.Index, Type: value.Type}
-			}
-		case *Choice:
-			test := k.Reduce(value.Test)
-			if boolean, ok := test.(Literal); ok && boolean.Type == "bool" {
-				if boolean.Text == "true" {
-					t = value.Yes
-				} else {
-					t = value.No
-				}
-			} else {
-				return &Choice{Test: test, Yes: value.Yes, No: value.No, Type: value.Type}
 			}
 		case *Operation:
 			args := make([]Term, len(value.Args))
@@ -293,8 +284,6 @@ func (k *Kernel) TypeOf(t Term) Term {
 		return t.Type
 	case *Operation:
 		return t.Type
-	case *Choice:
-		return t.Type
 	case *Application:
 		if typ, ok := k.Reduce(k.TypeOf(t.Function)).(*FunctionType); ok && len(typ.Params) == len(t.Args) {
 			substitutions := make(map[uint64]Term, len(t.Args))
@@ -303,7 +292,7 @@ func (k *Kernel) TypeOf(t Term) Term {
 			}
 			return k.Substitute(typ.Result, substitutions)
 		}
-	case *RecordType, *RecordValue, *FieldProjection, *ArrayType, *ArrayValue, *ArrayProjection, *DataType, *ConstructorValue, *MatchValue, *recursor:
+	case *RecordType, *RecordValue, *FieldProjection, *ArrayType, *ArrayValue, *ArrayProjection, *DataType, *ConstructorValue, *Case, *recursor:
 		return k.DataTypeOf(t)
 	}
 	return Unknown{}
@@ -347,11 +336,9 @@ func (k *Kernel) Substitute(t Term, replacements map[uint64]Term) Term {
 		return &ResultProjection{Value: k.Substitute(t.Value, replacements), Index: t.Index, Type: k.Substitute(t.Type, replacements)}
 	case *Operation:
 		return &Operation{Op: t.Op, Args: k.SubstituteList(t.Args, replacements), Type: k.Substitute(t.Type, replacements)}
-	case *Choice:
-		return &Choice{Test: k.Substitute(t.Test, replacements), Yes: k.Substitute(t.Yes, replacements), No: k.Substitute(t.No, replacements), Type: k.Substitute(t.Type, replacements)}
 	case *symbolicSort, *LevelPlus, *levelMaximum, *levelProduct:
 		return k.LevelSubstitute(t, replacements)
-	case *RecordType, *RecordValue, *FieldProjection, *ArrayType, *ArrayValue, *ArrayProjection, *DataType, *ConstructorValue, *MatchValue, *recursor:
+	case *RecordType, *RecordValue, *FieldProjection, *ArrayType, *ArrayValue, *ArrayProjection, *DataType, *ConstructorValue, *Case, *recursor:
 		return k.DataSubstitute(t, replacements)
 	default:
 		return t
@@ -476,10 +463,7 @@ func (k *Kernel) Equal(left, right Term) bool {
 	case *Operation:
 		other, ok := right.(*Operation)
 		return ok && left.Op == other.Op && k.EqualList(left.Args, other.Args)
-	case *Choice:
-		other, ok := right.(*Choice)
-		return ok && k.Equal(left.Test, other.Test) && k.Equal(left.Yes, other.Yes) && k.Equal(left.No, other.No)
-	case *RecordType, *RecordValue, *FieldProjection, *ArrayType, *ArrayValue, *ArrayProjection, *DataType, *ConstructorValue, *MatchValue, *recursor:
+	case *RecordType, *RecordValue, *FieldProjection, *ArrayType, *ArrayValue, *ArrayProjection, *DataType, *ConstructorValue, *Case, *recursor:
 		return k.DataEqual(left, right)
 	}
 	return false
@@ -566,13 +550,11 @@ func (k *Kernel) Allowed(t Term, metaID uint64, allowed map[uint64]bool, bound m
 		return k.Allowed(t.Value, metaID, allowed, bound) && k.Allowed(t.Type, metaID, allowed, bound)
 	case *Operation:
 		return k.AllowedList(t.Args, metaID, allowed, bound)
-	case *Choice:
-		return k.Allowed(t.Test, metaID, allowed, bound) && k.Allowed(t.Yes, metaID, allowed, bound) && k.Allowed(t.No, metaID, allowed, bound)
 	case *Hole, Unknown:
 		return false
 	case *symbolicSort, *LevelPlus, *levelMaximum, *levelProduct:
 		return k.AllowedList(levelChildren(t), metaID, allowed, bound)
-	case *RecordType, *RecordValue, *FieldProjection, *ArrayType, *ArrayValue, *ArrayProjection, *DataType, *ConstructorValue, *MatchValue, *recursor:
+	case *RecordType, *RecordValue, *FieldProjection, *ArrayType, *ArrayValue, *ArrayProjection, *DataType, *ConstructorValue, *Case, *recursor:
 		return k.DataAllowed(t, metaID, allowed, bound)
 	}
 	return true
@@ -619,11 +601,9 @@ func Uncertainty(t Term, includeFlexible bool) bool {
 		return Uncertainty(t.Value, includeFlexible) || Uncertainty(t.Type, includeFlexible)
 	case *Operation:
 		return uncertainList(t.Args, includeFlexible)
-	case *Choice:
-		return Uncertainty(t.Test, includeFlexible) || Uncertainty(t.Yes, includeFlexible) || Uncertainty(t.No, includeFlexible)
 	case *symbolicSort, *LevelPlus, *levelMaximum, *levelProduct:
 		return uncertainList(levelChildren(t), includeFlexible)
-	case *RecordType, *RecordValue, *FieldProjection, *ArrayType, *ArrayValue, *ArrayProjection, *DataType, *ConstructorValue, *MatchValue, *recursor:
+	case *RecordType, *RecordValue, *FieldProjection, *ArrayType, *ArrayValue, *ArrayProjection, *DataType, *ConstructorValue, *Case, *recursor:
 		return dataUncertain(t, includeFlexible)
 	}
 	return false

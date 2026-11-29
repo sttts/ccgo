@@ -23,8 +23,6 @@ func termChildren(t Term) []Term {
 		return []Term{t.Value, t.Type}
 	case *Operation:
 		return append(append([]Term{}, t.Args...), t.Type)
-	case *Choice:
-		return []Term{t.Test, t.Yes, t.No, t.Type}
 	case *Hole:
 		return []Term{t.Type}
 	case *Meta:
@@ -54,8 +52,8 @@ func termChildren(t Term) []Term {
 		return []Term{t.Type, t.Payload}
 	case *recursor:
 		return []Term{t.Type}
-	case *MatchValue:
-		children := []Term{t.Test, t.Type}
+	case *Case:
+		children := []Term{t.Test, t.Motive.Parameter.Type, t.Motive.Body}
 		for _, arm := range t.Arms {
 			if arm.Body != nil {
 				children = append(children, arm.Body)

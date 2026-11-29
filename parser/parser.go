@@ -248,6 +248,19 @@ func (p *parser) operand(context expressionContext) Expr {
 			body := p.block()
 			value = &FuncLiteral{Span: Span{Start: t.span.Start, End: body.Range().End}, Signature: signature, Body: body}
 		}
+	case token.IF:
+		condition := p.controlExpression()
+		then := p.valueBlock()
+		p.expect(token.ELSE)
+		var otherwise Expr
+		if p.current().kind == token.IF {
+			otherwise = p.expression()
+		} else {
+			otherwise = p.valueBlock()
+		}
+		value = &IfExpr{Span: Span{Start: t.span.Start, End: p.tokens[p.index-1].span.End}, Condition: condition, Then: then, Else: otherwise}
+	case token.SWITCH:
+		value = p.switchExpression(t)
 	case token.STRUCT, sumToken:
 		fields, end := p.fields(t.kind == sumToken)
 		span := Span{Start: t.span.Start, End: end}
@@ -362,6 +375,11 @@ func (p *parser) parameterSection(namesRequired bool) []Parameter {
 		name := parameterName(first)
 		param := Parameter{Span: first.Range(), Type: first}
 		if name != nil && startsType(p.current().kind) {
+			if p.current().kind == token.IDENT && p.current().text == "rec" {
+				param.Recursive = true
+				span := p.advance().span
+				param.RecSpan = &span
+			}
 			param.Name, param.Type = name, p.typeExpression()
 			param.Span.End = param.Type.Range().End
 
@@ -372,6 +390,7 @@ func (p *parser) parameterSection(namesRequired bool) []Parameter {
 					p.fail("cannot mix named and unnamed parameters")
 				}
 				params[i].Name, params[i].Type = previousName, param.Type
+				params[i].Recursive, params[i].RecSpan = param.Recursive, param.RecSpan
 				params[i].Span.End = param.Type.Range().End
 			}
 			named = true
@@ -398,7 +417,7 @@ func parameterName(expr Expr) *Ident {
 
 func startsType(kind token.Token) bool {
 	switch kind {
-	case token.IDENT, holeToken, token.FUNC, token.STRUCT, sumToken, token.LBRACK, token.LPAREN:
+	case token.IDENT, holeToken, token.FUNC, token.STRUCT, sumToken, token.LBRACK, token.LPAREN, token.IF, token.SWITCH:
 		return true
 	}
 	return false
@@ -456,9 +475,17 @@ func (p *parser) statement() Stmt {
 		return &ReturnStmt{Span: Span{Start: start.span.Start, End: values[len(values)-1].Range().End}, Values: values}
 	case token.SWITCH:
 		return p.switchStatement()
+	case token.IF:
+		return p.ifStatement()
+	case token.FOR:
+		return p.forStatement()
+	case token.BREAK, token.CONTINUE:
+		branch := p.advance()
+		return &BranchStmt{Span: branch.span, Kind: branch.kind}
+	case token.LBRACE:
+		return p.block()
 	}
-	value := p.expression()
-	return &ExprStmt{Span: value.Range(), Value: value}
+	return p.simpleStatement(false)
 }
 
 func (p *parser) switchStatement() *SwitchStmt {
@@ -471,21 +498,9 @@ func (p *parser) switchStatement() *SwitchStmt {
 		if p.take(token.SEMICOLON) {
 			continue
 		}
-		begin := p.advance()
-		clause := Case{}
-		switch begin.kind {
-		case token.CASE:
-			for {
-				clause.Patterns = append(clause.Patterns, p.pattern(p.elementValue()))
-				if !p.take(token.COMMA) {
-					break
-				}
-			}
-		case token.DEFAULT:
-		default:
-			p.failAt(begin, "expected a case or default")
-		}
-		end := p.expect(token.COLON).span.End
+		patterns, header := p.caseHeader()
+		clause := Case{Patterns: patterns}
+		end := header.End
 		for p.current().kind != token.CASE && p.current().kind != token.DEFAULT && p.current().kind != token.RBRACE {
 			if p.take(token.SEMICOLON) {
 				continue
@@ -497,7 +512,7 @@ func (p *parser) switchStatement() *SwitchStmt {
 				p.fail("expected a semicolon or newline")
 			}
 		}
-		clause.Span = Span{Start: begin.span.Start, End: end}
+		clause.Span = Span{Start: header.Start, End: end}
 		switchStmt.Cases = append(switchStmt.Cases, clause)
 	}
 	end := p.expect(token.RBRACE)

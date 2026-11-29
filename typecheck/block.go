@@ -132,5 +132,5 @@ func (c *checker) switchStatement(node *parser.SwitchStmt, expected term, env en
 		c.error(node.Range(), "non-exhaustive", "boolean switch must cover both true and false")
 		state = Invalid
 	}
-	return judgment{value: &choice{Test: test.value, Yes: branches[1], No: branches[0], Type: expected}, typ: expected, status: state}
+	return judgment{value: c.k.NewCase(test.value, expected, []matchArm{{Body: branches[0]}, {Body: branches[1]}}), typ: expected, status: state}
 }

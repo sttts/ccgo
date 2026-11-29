@@ -114,8 +114,10 @@ type ArrayType struct {
 // Parameter names may be absent in function types.
 type Parameter struct {
 	Span
-	Name *Ident
-	Type Expr
+	Name      *Ident
+	Type      Expr
+	Recursive bool
+	RecSpan   *Span
 }
 
 type FuncType struct {
@@ -236,6 +238,50 @@ type ReturnStmt struct {
 	Values []Expr
 }
 
+// IfExpr and SwitchExpr are value-producing surface forms, including in types.
+type IfExpr struct {
+	Span
+	Condition  Expr
+	Then, Else Expr
+}
+
+type SwitchExpr struct {
+	Span
+	Value Expr
+	Cases []ExprCase
+}
+
+type ExprCase struct {
+	Span
+	Patterns []Pattern
+	Value    Expr
+}
+
+type IfStmt struct {
+	Span
+	Condition Expr
+	Then      *Block
+	Else      Stmt
+}
+
+type AssignStmt struct {
+	Span
+	Left, Right []Expr
+	Op          token.Token
+}
+
+type ForStmt struct {
+	Span
+	Init, Post Stmt
+	Condition  Expr
+	Body       *Block
+}
+
+type BranchStmt struct {
+	Span
+	Kind token.Token
+}
+
 type SwitchStmt struct {
 	Span
 	Value Expr
@@ -292,6 +338,8 @@ func (*StructType) expression()       {}
 func (*SumType) expression()          {}
 func (*CompositeLiteral) expression() {}
 func (*Spread) expression()           {}
+func (*IfExpr) expression()           {}
+func (*SwitchExpr) expression()       {}
 func (*TypeDecl) declaration()        {}
 func (*VarDecl) declaration()         {}
 func (*ImportDecl) declaration()      {}
@@ -300,6 +348,11 @@ func (*DeclStmt) statement()          {}
 func (*ExprStmt) statement()          {}
 func (*ReturnStmt) statement()        {}
 func (*SwitchStmt) statement()        {}
+func (*IfStmt) statement()            {}
+func (*AssignStmt) statement()        {}
+func (*ForStmt) statement()           {}
+func (*BranchStmt) statement()        {}
+func (*Block) statement()             {}
 func (*Wildcard) pattern()            {}
 func (*NamePattern) pattern()         {}
 func (*LiteralPattern) pattern()      {}

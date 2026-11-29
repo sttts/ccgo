@@ -269,6 +269,10 @@ func (c *checker) expression(expr parser.Expr, env environment, expected term) (
 		return c.unary(node, env)
 	case *parser.BinaryExpr:
 		return c.binary(node, env, expected)
+	case *parser.IfExpr:
+		return c.ifExpression(node, expected, env)
+	case *parser.SwitchExpr:
+		return c.switchExpression(node, expected, env)
 	case *parser.StructType:
 		return c.record(node, env, nil)
 	case *parser.ArrayType:
