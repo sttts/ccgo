@@ -1,4 +1,4 @@
-<img src="web/assets/ccgo-logo.png" alt="ccgo Gopher with a lambda cube on its chest" width="180" />
+<img src="web/assets/ccgo-logo.png" alt="ccgo Gopher holding a lambda cube" width="180" />
 
 [**Open the web IDE →**](https://sttts.github.io/ccgo/)
 
@@ -436,4 +436,4 @@ examples are available separately under **Examples** in the IDE.
 
 The logo adapts [Renée French's Go Gopher](https://go.dev/blog/gopher),
 licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
-with a hand-drawn lambda-cube emblem.
+holding a hand-drawn lambda cube.
