@@ -67,6 +67,7 @@ test("separate documents and projects keep edits across tab closes and restore",
   assert.equal(workspace.tabs.filter((id) => id === first).length, 1);
   for (const id of [...workspace.tabs]) workspace.close(id);
   assert.equal(workspace.active, null);
+  assert.equal(workspace.project, null);
   assert.equal(workspace.documents[first].filename, "main.ccgo");
   workspace.open(first);
   assert.equal(workspace.project.id, one.id);
@@ -83,6 +84,43 @@ const examples = {
     },
   },
 };
+
+test("the Riemann companion opens beside tutorial once without opening support files", () => {
+  const riemann = {
+    files: {
+      "ccgo.mod": "module example.com/riemann\n",
+      "riemann.ccgo": "package riemann\nfunc RiemannProof() int { return ? }\n",
+      "logic/logic.ccgo": "package logic\n",
+    },
+    openByDefault: ["riemann.ccgo"],
+  };
+  const builtins = { ...examples, riemann };
+  const workspace = new Workspace(null, null, tutorial);
+  workspace.addExamples(builtins);
+  const companion = "project:example:riemann:riemann.ccgo";
+  assert.deepEqual(workspace.tabs, ["example:tutorial", companion]);
+  assert.equal(workspace.active, "example:tutorial");
+  assert.equal(workspace.project, null);
+  workspace.close(companion);
+  const restored = new Workspace(workspace.snapshot(), null, tutorial);
+  restored.addExamples(builtins);
+  assert.deepEqual(restored.tabs, ["example:tutorial"]);
+  assert.equal(restored.source(companion), riemann.files["riemann.ccgo"]);
+});
+
+test("introducing Riemann retains an existing active document and its edits", () => {
+  const workspace = new Workspace(null, null, tutorial);
+  workspace.addExamples(examples);
+  workspace.open("example:identity");
+  workspace.update("var proof int = 42\n");
+  workspace.addExamples({
+    ...examples,
+    riemann: { files: { "riemann.ccgo": "package riemann\n" }, openByDefault: ["riemann.ccgo"] },
+  });
+  assert.equal(workspace.active, "example:identity");
+  assert.equal(workspace.source(), "var proof int = 42\n");
+  assert.equal(workspace.tabs[1], "project:example:riemann:riemann.ccgo");
+});
 
 test("all examples are documents from the start and reopening retains edits", () => {
   const workspace = new Workspace(null, null, tutorial);

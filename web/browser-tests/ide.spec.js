@@ -191,7 +191,10 @@ test("collapsed tree groups and active folders stay closed across tabs and reloa
   await openExample(page, "imports");
   await openFile(page, "imports/logic/identity.ccgo");
   await expect(page.locator("#check-status")).toHaveText("1 open goal");
-  const logic = page.getByRole("treeitem", { name: "logic", exact: true });
+  const logic = page
+    .getByRole("treeitem", { name: "imports", exact: true })
+    .locator("..")
+    .getByRole("treeitem", { name: "logic", exact: true });
   await logic.click();
   await expect(logic).toHaveAttribute("aria-expanded", "false");
   await page.getByRole("tab", { name: "identity.ccgo", exact: true }).click();
@@ -789,24 +792,20 @@ test("Explorer and tabs follow definitions and browser back restores the exact s
   await expect(
     page.getByRole("tab", { name: "tutorial.ccgo", exact: true }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("treeitem", { name: "logic", exact: true }),
-  ).toBeVisible();
-  await page
-    .getByRole("treeitem", { name: "logic", exact: true })
-    .press("ArrowLeft");
-  await expect(
-    page.getByRole("treeitem", { name: "logic", exact: true }),
-  ).toHaveAttribute("aria-expanded", "false");
+  const logic = page
+    .getByRole("treeitem", { name: "imports", exact: true })
+    .locator("..")
+    .getByRole("treeitem", { name: "logic", exact: true });
+  await expect(logic).toBeVisible();
+  await logic.press("ArrowLeft");
+  await expect(logic).toHaveAttribute("aria-expanded", "false");
   await goToLine(page, "7:24");
   await page
     .getByRole("textbox", { name: "ccgo source editor", exact: true })
     .press("F12");
   await expect(page.locator("#filename")).toHaveText("logic/identity.ccgo");
   await expect(page.locator("#cursor-position")).toHaveText("Ln 3, Col 6");
-  await expect(
-    page.getByRole("treeitem", { name: "logic", exact: true }),
-  ).toHaveAttribute("aria-expanded", "true");
+  await expect(logic).toHaveAttribute("aria-expanded", "true");
   await expect(
     page.getByRole("tab", { name: "main.ccgo", exact: true }),
   ).toHaveCount(1);
@@ -937,9 +936,8 @@ test("closing every tab keeps sources available and allows creating another file
   page,
 }) => {
   await page.goto("./");
-  await page
-    .getByRole("button", { name: "Close tutorial.ccgo", exact: true })
-    .click();
+  const closeButtons = page.locator("#editor-tabs .close-tab");
+  while (await closeButtons.count()) await closeButtons.first().click();
   await expect(page.locator("#filename")).toHaveText("No file open");
   await expect(page.locator("#check-status")).toHaveText(
     "Open or create a file",

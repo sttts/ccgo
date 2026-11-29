@@ -1,5 +1,15 @@
 import tutorial from "./tutorial.ccgo?raw";
 
+const riemannFiles = Object.fromEntries(
+  Object.entries(
+    import.meta.glob("./riemann/**/*", {
+      eager: true,
+      query: "?raw",
+      import: "default",
+    }),
+  ).map(([name, source]) => [name.slice("./riemann/".length), source]),
+);
+
 export const defaultExample = "tutorial";
 
 export const examples = {
@@ -17,6 +27,12 @@ export const examples = {
       "fed5ba6fc221c50272078746520dcb70cc91155d598a23fd57c370ae7039e84a",
       "8ca0708fa3afdd5c59514d7c43829c137b9c4809ca3be78f1c19cd2094d43bc8",
     ],
+  },
+  riemann: {
+    files: riemannFiles,
+    openByDefault: ["riemann.ccgo"],
+    startAtTop: true,
+    wordWrap: "on",
   },
   identity: {
     source: `package playground

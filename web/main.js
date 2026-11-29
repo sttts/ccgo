@@ -39,7 +39,7 @@ let project = workspace.project;
 let activeFile = workspace.document?.projectId
   ? workspace.document.filename
   : null;
-let currentExample = workspace.document?.example ?? "";
+let currentExample = documentExample(workspace.document);
 let filename = workspace.document?.filename ?? "";
 const models = new Map();
 let navigation;
@@ -778,6 +778,10 @@ function documentURI(doc) {
     : monaco.Uri.file(`/documents/${doc.id}/${doc.filename}`);
 }
 
+function documentExample(doc) {
+  return doc?.example || workspace.projects[doc?.projectId]?.example || "";
+}
+
 function documentModel(doc) {
   if (!models.has(doc.id))
     models.set(
@@ -801,7 +805,7 @@ function useModel(doc, selection) {
   clearTimeout(saveTimer);
   project = workspace.project;
   activeFile = doc?.projectId ? doc.filename : null;
-  currentExample = doc?.example ?? "";
+  currentExample = documentExample(doc);
   model = doc ? documentModel(doc) : null;
   uri = model?.uri;
   filename = doc?.filename ?? "";

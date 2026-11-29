@@ -63,6 +63,7 @@ export class Workspace {
     this.tabs.splice(index, 1);
     if (this.active === id)
       this.active = this.tabs[Math.min(index, this.tabs.length - 1)] ?? null;
+    if (this.tabs.length === 0) this.currentProject = null;
   }
 
   addLoose(filename, source, example = "", id) {
@@ -134,6 +135,15 @@ export class Workspace {
       this.projects[project.id] = project;
       for (const name of Object.keys(project.files))
         if (name.endsWith(".ccgo")) this.projectDocument(project.id, name);
+
+      // Introduce the companion tab once; retain later tab closes and the active editor.
+      if (candidates.length === 0 && example.openByDefault) {
+        const tabs = example.openByDefault
+          .filter((name) => Object.hasOwn(project.files, name))
+          .map((name) => this.projectDocument(project.id, name));
+        const tutorial = this.tabs.indexOf("example:tutorial");
+        this.tabs.splice(tutorial < 0 ? this.tabs.length : tutorial + 1, 0, ...tabs);
+      }
 
       // Collapse identical old copies; keep every project with different edits.
       for (const duplicate of candidates.slice(1)) {
