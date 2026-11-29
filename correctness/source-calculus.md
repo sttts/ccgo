@@ -84,9 +84,16 @@ include beta, zeta, steps in the function or argument of an application,
 steps in a lambda body, and conversion of the expected type. For an argument
 step from `x` to `y`, `instCongr` proves the equality of `B[x]` and `B[y]`
 needed to keep the application's original type. The beta constructor has
-the typing premises for the body and the argument. General subject reduction
-for arbitrary raw steps requires a separate inversion argument for a lambda
-whose function type was converted. [Reduction statements](CCGo/Source/Reduction.lean)
+the typing premises for the body and the argument. [Reduction statements](CCGo/Source/Reduction.lean)
+
+For the syntax-only relation `Red`, `rawZetaPreserves` covers let contractions
+in every position, including annotations, types and under binders. Its
+`ValidContext` premise requires every variable annotation to have a sort in
+the context. `rawStepPreserves` covers beta and zeta under the additional,
+explicit `PiConversionInjective` premise for typed conversion chains. That
+premise remains unproved. `betaWithPiComponents` handles a converted function
+type when its domain and codomain conversion paths are supplied.
+[Context and regularity](CCGo/Source/SubjectReductionContext.lean) · [Raw preservation](CCGo/Source/SubjectReduction.lean)
 
 ### Confluence of computation
 
@@ -105,6 +112,12 @@ The relation in this theorem consists of beta/zeta conversion. Definitional
 proof irrelevance is a separate rule of `Equal`, and data recursors have
 additional iota equations. A confluence theorem for all those operations
 together and termination for typed terms are further questions.
+
+The checked counterexample `productEqualityNotComputational` gives well-formed
+products that are typed-equal by proof irrelevance but not beta/zeta-convertible.
+Thus the computational injectivity theorem cannot be transferred directly to
+`Equal`. This refutes that transfer, not subject reduction or typed product
+injectivity. [Counterexample](CCGo/Source/SubjectReduction.lean)
 
 ## Indexed inductives in the set model
 
