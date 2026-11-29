@@ -1,10 +1,6 @@
 package lsp
 
-import (
-	"strconv"
-
-	"github.com/sttts/ccgo/typecheck"
-)
+import "strconv"
 
 func (d *document) contextGroups(offset int) []ContextGroup {
 	groups := []ContextGroup{
