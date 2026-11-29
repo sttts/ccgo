@@ -16,7 +16,7 @@
 // Use Ctrl Space for completion and F1 for commands. Checking is automatic.
 // Hints accompany the exercises; solutions are at the bottom of this file.
 //
-// All seventeen chapters below run in the checker. The seven exercises
+// All eighteen chapters below run in the checker. The seven exercises
 // remain open until you fill their goals; the other definitions are checked.
 
 package tutorial
@@ -723,7 +723,7 @@ var countedTwo Equal(int, NaturalCount(two), 2) = Refl(int, 2)
 // Try the example "Imports · an unfinished dependency" for this workflow.
 // The parser, checker and language server are Go packages in this repository.
 // This editor runs the same checker in a WASM worker, without a server.
-// An interpreter and a Scheme-style REPL are planned.
+// The interpreter also provides a Scheme-style REPL: go run ./cmd/iccgo
 
 // EXERCISE SOLUTIONS
 // -------------------
