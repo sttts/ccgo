@@ -27,8 +27,12 @@ const workspace = new Workspace(
     example: defaultExample,
   },
 );
+workspace.addExamples(examples);
 const historyLocation = history.state?.ccgo?.location;
-if (historyLocation?.id && workspace.documents[historyLocation.id])
+if (
+  historyLocation?.id &&
+  workspace.documents[workspace.documentID(historyLocation.id)]
+)
   workspace.open(historyLocation.id);
 let project = workspace.project;
 let activeFile = workspace.document?.projectId
@@ -115,7 +119,10 @@ else if (model)
         model.getPositionAt(startOffset(model.getValue())),
     ),
   );
-if (historyLocation?.id === workspace.active && historyLocation.selection)
+if (
+  workspace.documentID(historyLocation?.id) === workspace.active &&
+  historyLocation?.selection
+)
   applySelection(historyLocation.selection);
 updateCursor(editor.getPosition());
 navigation = new Navigation(
@@ -213,7 +220,6 @@ function fatal(error) {
   document.body.dataset.service = "error";
   $("error-banner").hidden = false;
   $("error-message").textContent = error.message;
-  $("check-button").disabled = true;
   $("expected-type").textContent = "Unavailable";
   $("selection-status").textContent = "Service stopped";
   $("type-caption").textContent =
@@ -229,7 +235,6 @@ async function startService() {
   ready = false;
   document.body.dataset.service = "loading";
   $("error-banner").hidden = true;
-  $("check-button").disabled = true;
   pending();
   queue = new RevisionQueue((method, { version, text }) => {
     if (method === "textDocument/didOpen")
@@ -284,7 +289,6 @@ async function startService() {
     }
     ready = true;
     document.body.dataset.service = "ready";
-    $("check-button").disabled = !model;
     if (!model) {
       inspectorPane.setAttribute("aria-busy", "false");
       status("ready", "Open or create a file");
@@ -708,24 +712,6 @@ monaco.languages.registerDocumentSymbolProvider("ccgo", {
   },
 });
 
-async function forceCheck() {
-  if (!model || !ready || queue.busy) return;
-  if (queue.sent !== model.getVersionId()) return queue.flush();
-  pending();
-  queue.busy = true;
-  try {
-    await client.request("ccgo/check", queryParams());
-  } catch (error) {
-    if (error.code !== -32800 && error.code !== -32801) fatal(error);
-  }
-}
-
-editor.addAction({
-  id: "ccgo.check",
-  label: "ccgo: Check document",
-  keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter],
-  run: forceCheck,
-});
 editor.addAction({
   id: "ccgo.nextGoal",
   label: "ccgo: Next open goal",
@@ -799,46 +785,6 @@ function documentModel(doc) {
 }
 
 function renderFiles() {
-  const select = $("example-select");
-  select.replaceChildren();
-  const group = (label, options) => {
-    const node = document.createElement("optgroup");
-    node.label = label;
-    for (const [value, title] of options) {
-      const option = document.createElement("option");
-      option.value = value;
-      option.textContent = title;
-      node.append(option);
-    }
-    select.append(node);
-  };
-  if (project) {
-    group(
-      "Project files",
-      Object.keys(project.files)
-        .filter((name) => name.endsWith(".ccgo"))
-        .sort()
-        .map((name) => [`project:${name}`, name]),
-    );
-    if (workspace.lastLoose)
-      group("Draft", [
-        ["draft", workspace.documents[workspace.lastLoose].filename],
-      ]);
-  }
-  const loose = Object.values(workspace.documents).filter(
-    (doc) => !doc.projectId,
-  );
-  group(
-    "Files",
-    loose.map((doc) => [`doc:${doc.id}`, doc.filename]),
-  );
-  group(
-    "Examples",
-    Object.entries(examples).map(([key, example]) => [key, example.title]),
-  );
-  select.value = activeFile
-    ? `project:${activeFile}`
-    : currentExample || (workspace.active ? `doc:${workspace.active}` : "");
   fileNavigation.render(workspace);
 }
 
@@ -889,11 +835,11 @@ function navigationLocation() {
 }
 
 function restoreNavigation(location) {
-  if (location.id && !workspace.documents[location.id]) return;
   activateDocument(location.id, location.selection, false);
 }
 
 function activateDocument(id, selection, record = true) {
+  id = workspace.documentID(id);
   if (id && !workspace.documents[id]) return false;
   changingDocument = true;
   blurredLocation = null;
@@ -934,20 +880,16 @@ function restartService() {
   return serviceStarted;
 }
 
-function selectProjectFile(name) {
-  if (!Object.hasOwn(project?.files ?? {}, name)) return false;
-  return activateDocument(workspace.projectDocument(project.id, name));
-}
-
 function openLocation(location) {
+  const targetURI = monaco.Uri.parse(location.uri).toString();
   if (
     model &&
-    location.uri === uri.toString() &&
+    targetURI === uri.toString() &&
     queue?.checked !== model.getVersionId()
   )
     return false;
   const doc = Object.values(workspace.documents).find(
-    (doc) => documentURI(doc).toString() === location.uri,
+    (doc) => documentURI(doc).toString() === targetURI,
   );
   if (!doc) return false;
   const { start, end } = location.range;
@@ -986,18 +928,7 @@ monaco.editor.registerEditorOpener({
   },
 });
 
-function replaceSource(source, name = "program.ccgo", example = "") {
-  const id = workspace.addLoose(
-    name,
-    source,
-    example,
-    example ? `example:${example}` : undefined,
-  );
-  activateDocument(id);
-  editor.focus();
-}
-
-async function loadProject(files, entry, ticket) {
+async function loadProject(files, ticket) {
   // Validate the folder before replacing any active project or draft.
   await serviceStarted;
   if (ticket !== loadRequest) return;
@@ -1010,32 +941,12 @@ async function loadProject(files, entry, ticket) {
   });
   if (ticket !== loadRequest) return;
   const added = workspace.addProject(files, config.module);
-  const name = config.files.includes(entry)
-    ? entry
-    : config.files.includes("main.ccgo")
-      ? "main.ccgo"
-      : config.files[0];
+  const name = config.files.includes("main.ccgo")
+    ? "main.ccgo"
+    : config.files[0];
   activateDocument(workspace.projectDocument(added.id, name));
 }
 
-$("example-select").onchange = async () => {
-  const ticket = ++loadRequest;
-  const key = $("example-select").value;
-  if (key.startsWith("project:")) return selectProjectFile(key.slice(8));
-  if (key.startsWith("doc:")) return activateDocument(key.slice(4));
-  if (key === "draft") return activateDocument(workspace.lastLoose);
-  const example = examples[key];
-  if (example.files) {
-    try {
-      await loadProject({ ...example.files }, example.filename, ticket);
-    } catch (error) {
-      if (ticket === loadRequest) {
-        $("save-status").textContent = error.message;
-        renderFiles();
-      }
-    }
-  } else replaceSource(example.source, example.filename || `${key}.ccgo`, key);
-};
 $("open-button").onclick = () => $("file-input").click();
 $("new-button").onclick = () => {
   loadRequest++;
@@ -1069,11 +980,7 @@ $("project-input").onchange = async () => {
   const ticket = ++loadRequest;
   try {
     if ($("project-input").files.length)
-      await loadProject(
-        await readProject($("project-input").files),
-        undefined,
-        ticket,
-      );
+      await loadProject(await readProject($("project-input").files), ticket);
   } catch (error) {
     if (ticket === loadRequest) $("save-status").textContent = error.message;
   } finally {
@@ -1093,7 +1000,7 @@ $("file-input").onchange = async () => {
     const ids = files.map((file, i) =>
       workspace.addLoose(file.name, sources[i]),
     );
-    workspace.tabs.push(...ids);
+    workspace.tabs = [...new Set([...workspace.tabs, ...ids])];
     activateDocument(ids[0]);
   }
   $("file-input").value = "";
@@ -1109,7 +1016,6 @@ $("download-button").onclick = () => {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
-$("check-button").onclick = forceCheck;
 $("theme-button").onclick = () => {
   dark = !dark;
   applyTheme();
@@ -1178,7 +1084,6 @@ function setExplorer(open) {
   } catch {}
 }
 $("explorer-button").onclick = () => setExplorer($("explorer").hidden);
-$("explorer-new-button").onclick = () => $("new-button").click();
 $("back-button").onclick = () => navigation.back();
 $("forward-button").onclick = () => navigation.forward();
 editor.addAction({

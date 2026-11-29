@@ -119,7 +119,40 @@ export class FileNavigation {
     };
     const roots = [];
     const documents = Object.values(workspace.documents);
-    const loose = documents.filter((doc) => !doc.projectId);
+    const projectLabels = new Map();
+    for (const project of Object.values(workspace.projects)) {
+      const same = Object.values(workspace.projects).filter(
+        (other) => other.label === project.label,
+      );
+      const suffix = same.length > 1 ? ` (${same.indexOf(project) + 1})` : "";
+      projectLabels.set(project.id, project.label + suffix);
+    }
+    const projectFolder = (project) =>
+      this.folder(
+        project.id,
+        project.example ?? projectLabels.get(project.id),
+        build(documents.filter((doc) => doc.projectId === project.id)),
+        workspace.document?.projectId === project.id,
+      );
+    const exampleFiles = documents.filter(
+      (doc) => !doc.projectId && doc.example,
+    );
+    const exampleProjects = Object.values(workspace.projects).filter(
+      (project) => project.example,
+    );
+    roots.push(
+      this.folder(
+        "examples",
+        "Examples",
+        [
+          ...exampleFiles.map((doc) => fileButton(doc, doc.filename)),
+          ...exampleProjects.map(projectFolder),
+        ],
+        containsActive(exampleFiles) ||
+          (!!workspace.project?.example && !!workspace.document?.projectId),
+      ),
+    );
+    const loose = documents.filter((doc) => !doc.projectId && !doc.example);
     if (loose.length)
       roots.push(
         this.folder(
@@ -130,14 +163,7 @@ export class FileNavigation {
         ),
       );
     for (const project of Object.values(workspace.projects))
-      roots.push(
-        this.folder(
-          project.id,
-          project.label,
-          build(documents.filter((doc) => doc.projectId === project.id)),
-          workspace.document?.projectId === project.id,
-        ),
-      );
+      if (!project.example) roots.push(projectFolder(project));
     this.tree.replaceChildren(...roots);
     const tabs = workspace.tabs.map((id) => {
       const doc = workspace.documents[id];
@@ -149,8 +175,21 @@ export class FileNavigation {
       button.setAttribute("aria-controls", "editor");
       button.setAttribute("aria-selected", String(id === workspace.active));
       button.tabIndex = id === workspace.active ? 0 : -1;
-      button.textContent = doc.filename.split("/").at(-1);
-      button.title = doc.filename;
+      const basename = doc.filename.split("/").at(-1);
+      const same = workspace.tabs
+        .map((id) => workspace.documents[id])
+        .filter((other) => other.filename.split("/").at(-1) === basename);
+      const label = same.some(
+        (other) => other.id !== id && other.filename === doc.filename,
+      )
+        ? `${doc.filename} · ${doc.projectId ? projectLabels.get(doc.projectId) : `file ${same.indexOf(doc) + 1}`}`
+        : same.length > 1
+          ? doc.filename
+          : basename;
+      button.textContent = label;
+      button.title = doc.projectId
+        ? `${projectLabels.get(doc.projectId)}/${doc.filename}`
+        : doc.filename;
       button.onclick = () => this.open(id);
       const close = document.createElement("button");
       close.className = "close-tab";

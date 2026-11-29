@@ -54,50 +54,70 @@
       <span id="error-message"></span
       ><button id="retry-button">Restart service</button>
     </div>
-    <div class="toolbar">
-      <div class="example-control">
-        <label for="example-select">File / example</label
-        ><select id="example-select" aria-label="Load an example"></select>
-      </div>
-      <div class="toolbar-actions">
-        <button id="new-button" class="text-button">New file</button>
-        <button id="project-button" class="text-button">Open project</button>
-        <button id="open-button" class="text-button">Open file</button
-        ><button id="download-button" class="text-button">Download</button
-        ><span class="toolbar-divider"></span
-        ><button id="check-button" class="primary-button" disabled>
-          Check <kbd>⌘↵</kbd>
-        </button>
-      </div>
-      <input id="project-input" type="file" webkitdirectory multiple hidden />
-      <input
-        id="file-input"
-        type="file"
-        multiple
-        accept=".ccgo,.go,.txt,text/plain"
-        hidden
-      />
-    </div>
     <main id="workspace" class="workspace">
       <aside id="explorer" class="explorer" aria-label="File explorer">
         <div class="pane-header explorer-header">
           <span>Explorer</span>
-          <button
-            id="explorer-new-button"
-            class="icon-button"
-            aria-label="New source file"
-            title="New file"
-          >
-            +
-          </button>
+          <div class="explorer-actions" role="group" aria-label="File actions">
+            <button
+              id="new-button"
+              class="icon-button"
+              aria-label="New file"
+              title="New file"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M13 3H5v18h14V9l-6-6Zm0 0v6h6M8 15h8m-4-4v8" />
+              </svg>
+            </button>
+            <button
+              id="open-button"
+              class="icon-button"
+              aria-label="Open file"
+              title="Open file"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M13 3H5v18h14V9l-6-6Zm0 0v6h6M8 15h7m-3-3 3 3-3 3" />
+              </svg>
+            </button>
+            <button
+              id="project-button"
+              class="icon-button"
+              aria-label="Open project"
+              title="Open project folder"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 7V4h6l3 3h9v13H3V7Zm0 3h18" />
+              </svg>
+            </button>
+            <button
+              id="download-button"
+              class="icon-button"
+              aria-label="Download"
+              title="Download current file"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5" />
+              </svg>
+            </button>
+          </div>
         </div>
+        <input id="project-input" type="file" webkitdirectory multiple hidden />
+        <input
+          id="file-input"
+          type="file"
+          multiple
+          accept=".ccgo,.go,.txt,text/plain"
+          hidden
+        />
         <div
           id="file-tree"
           class="file-tree"
           role="tree"
           aria-label="Files"
         ></div>
-        <p class="explorer-note">Source files · saved in this browser</p>
+        <p class="explorer-note">
+          Edits saved in this browser · checked as you type
+        </p>
       </aside>
       <section class="source-pane" aria-label="Source code">
         <div
@@ -276,8 +296,6 @@
       <dl class="shortcuts">
         <dt>Completion</dt>
         <dd><kbd>Ctrl Space</kbd></dd>
-        <dt>Check now</dt>
-        <dd><kbd>Ctrl / ⌘ Enter</kbd></dd>
         <dt>Find / replace</dt>
         <dd><kbd>Ctrl / ⌘ F</kbd> / <kbd>Ctrl / ⌘ H</kbd></dd>
         <dt>Go to definition</dt>
@@ -306,9 +324,9 @@
       </p>
       <p>
         Click an import's gutter <code>?</code> or
-        <strong>Open ? goal</strong> to jump to its unfinished proof. Check
-        reruns validation; completing the proof requires replacing the hole. F12
-        on an import path opens its source. For a missing project, use
+        <strong>Open ? goal</strong> to jump to its unfinished proof. Replace
+        the hole to complete the proof; checking runs automatically as you type.
+        F12 on an import path opens its source. For a missing project, use
         <strong>Open project folder</strong>
         in Problems.
       </p>
@@ -323,9 +341,10 @@
         New sessions open <code>tutorial.ccgo</code>. Use
         <strong>New file</strong> to name and create your own source file. New
         files join the current project, or start a local
-        <code>playground</code> module. The Explorer and file selector keep the
-        tutorial, examples and your source files available. Click a file to open
-        it in a tab.
+        <code>playground</code> module. All examples are already in the Explorer
+        under <strong>Examples</strong>, including the import example's source
+        files. Click a file to open it in a tab. Reopening a file keeps its
+        edits.
       </p>
       <p>
         Drafts and project edits are stored in this browser. Use

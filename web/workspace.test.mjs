@@ -71,3 +71,79 @@ test("separate documents and projects keep edits across tab closes and restore",
   workspace.open(first);
   assert.equal(workspace.project.id, one.id);
 });
+
+const examples = {
+  tutorial,
+  identity: { source: "var proof int = ?\n" },
+  imports: {
+    files: {
+      "ccgo.mod": "module example.com/proofs\n",
+      "main.ccgo": "package main\n",
+      "logic/identity.ccgo": "package logic\nvar proof int = ?\n",
+    },
+  },
+};
+
+test("all examples are documents from the start and reopening retains edits", () => {
+  const workspace = new Workspace(null, null, tutorial);
+  workspace.addExamples(examples);
+  assert.equal(workspace.tabs.length, 1);
+  assert.equal(workspace.currentProject, null);
+  assert.equal(Object.keys(workspace.documents).length, 4);
+  workspace.open("example:identity");
+  workspace.update("var proof int = 42\n");
+  workspace.addExamples(examples);
+  assert.equal(workspace.source(), "var proof int = 42\n");
+  const restored = new Workspace(workspace.snapshot(), null, tutorial);
+  restored.addExamples(examples);
+  assert.equal(Object.keys(restored.documents).length, 4);
+  assert.equal(Object.keys(restored.projects).length, 1);
+  assert.equal(restored.source(), "var proof int = 42\n");
+});
+
+test("identical old demo projects merge without losing active locations or divergent edits", () => {
+  const workspace = new Workspace(null, null, tutorial);
+  const projects = Array.from({ length: 3 }, () =>
+    workspace.addProject({ ...examples.imports.files }, "example.com/proofs"),
+  );
+  const first = workspace.projectDocument(
+    projects[0].id,
+    "logic/identity.ccgo",
+  );
+  const duplicate = workspace.projectDocument(
+    projects[1].id,
+    "logic/identity.ccgo",
+  );
+  const changed = workspace.projectDocument(
+    projects[2].id,
+    "logic/identity.ccgo",
+  );
+  workspace.open(changed);
+  workspace.update("package logic\nvar proof int = 42\n");
+  workspace.open(first);
+  workspace.open(duplicate);
+  workspace.update(workspace.source(), { cursorState: [4] });
+  workspace.addExamples(examples);
+  assert.equal(workspace.active, first);
+  assert.equal(workspace.documentID(duplicate), first);
+  assert.deepEqual(workspace.document.view, { cursorState: [4] });
+  assert.equal(workspace.tabs.filter((id) => id === first).length, 1);
+  assert.equal(Object.keys(workspace.projects).length, 2);
+  assert.equal(
+    workspace.source(changed),
+    "package logic\nvar proof int = 42\n",
+  );
+  const restored = new Workspace(workspace.snapshot(), null, tutorial);
+  restored.addExamples(examples);
+  assert.equal(restored.documentID(duplicate), first);
+  assert.equal(Object.keys(restored.projects).length, 2);
+  restored.open(duplicate);
+  assert.equal(restored.active, first);
+});
+
+test("reopening an identical uploaded file reuses its document but keeps different sources", () => {
+  const workspace = new Workspace(null, null, tutorial);
+  const first = workspace.addLoose("proof.ccgo", "var proof = 42");
+  assert.equal(workspace.addLoose("proof.ccgo", "var proof = 42"), first);
+  assert.notEqual(workspace.addLoose("proof.ccgo", "var proof = ?"), first);
+});

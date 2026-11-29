@@ -23,9 +23,12 @@ examples. Seven goals are exercises, with hints and solutions
 in the same file. Existing browser drafts are restored when you return.
 
 Use **New file** to create a named `.ccgo` file, then switch between your
-files, the tutorial and examples in the Explorer or file selector. Files are saved in
+files, the tutorial and examples in the Explorer. Files are saved in
 this browser; **Download** exports the current file. New files join an open
 project, or start a local `playground` module when no project is open.
+All bundled examples, including the import example's source files, are visible
+under **Examples** from the start. File actions are compact icons in the Explorer
+header; hovering shows their names. Checking runs automatically as you type.
 
 The Explorer shows source folders on the left. Files open in separate tabs,
 including files reached through imports, proof goals and F12. Each file
@@ -250,7 +253,7 @@ module example.com/project
 ```
 
 Use **Open project** in the IDE to select a local folder with `ccgo.mod`
-and `.ccgo` files. The file selector then lists the project's source files.
+and `.ccgo` files. The Explorer shows the project's source folders.
 Imports resolve packages within that module, with Go-style exported names
 and aliases. No remote dependencies are fetched.
 
@@ -258,11 +261,11 @@ An orange `?` in the gutter at an import means that the loaded dependency
 contains actual open `?` goals, including in its transitive imports.
 Click the gutter marker or **Open ? goal** in Problems to jump directly
 to the unfinished proof. F12 on the import path opens its source file.
-The message identifies the first goal's file and line; Check reruns the
-checker, while filling the goal requires completing the proof.
+The message identifies the first goal's file and line. Replace the hole to
+complete the proof; the checker updates automatically as you type.
 Closing all dependency goals clears the marker. Missing packages or
 invalid proofs produce red errors. Try the
-**Imports · an unfinished dependency** example to follow this workflow.
+**Examples → imports → main.ccgo** in the Explorer to follow this workflow.
 Project edits are stored in this browser; **Download** saves the current file.
 If a project or local dependency is missing, **Open project folder** in
 Problems loads the module folder. External dependencies are not downloaded.
