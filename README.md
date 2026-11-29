@@ -22,6 +22,17 @@ proofs of boolean laws, with an ASCII lambda cube and worked universe
 examples. Seven goals are exercises, with hints and solutions
 in the same file. Existing browser drafts are restored when you return.
 
+An inactive [riemann.ccgo](web/riemann/riemann.ccgo) tab opens immediately
+to the right of the tutorial. It states the
+[Riemann hypothesis](https://www.claymath.org/wp-content/uploads/2022/05/riemann.pdf)
+and leaves exactly the body of `RiemannProof` as an open goal. Supporting
+files define logic, complete ordered fields, complex arithmetic, limits,
+derivatives and the analytic characterization of zeta; these files start
+closed and can be reached with F12 or through **Examples → riemann**.
+The theorem explicitly takes a mathematical model and its laws as parameters.
+Constructing the real and analytic model is separate work; the example does
+not supply an axiom or a proof of the conjecture. Closing its tab is remembered.
+
 Use **New file** to create a named `.ccgo` file, then switch between your
 files, the tutorial and examples in the Explorer. Files are saved in
 this browser; **Download** exports the current file. New files join an open

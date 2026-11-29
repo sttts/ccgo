@@ -1,0 +1,41 @@
+// THE RIEMANN HYPOTHESIS
+// =====================
+// Every nontrivial zero of zeta has real part 1/2.
+// Tutorial stays to the left; the supporting files are in the Explorer.
+// F12 follows their definitions. Only the final proof below is unfinished.
+//
+// This is a statement relative to an explicit mathematical model:
+// complete ordered reals, their complex numbers, exp/log and the analytic
+// characterization of zeta. Constructing that model is separate work.
+// No global axioms or pre-filled proof of the conjecture are introduced.
+// Source: https://www.claymath.org/wp-content/uploads/2022/05/riemann.pdf
+
+package riemann
+
+import "example.com/riemann/logic"
+import "example.com/riemann/real"
+import "example.com/riemann/complex"
+import "example.com/riemann/analysis"
+import "example.com/riemann/zeta"
+
+// Exclude the pole at 1 and exactly the trivial zeros -2, -4, ... .
+// The remaining zeros must lie on the critical line Re(s)=1/2.
+type RiemannHypothesis(R real.Numbers, Zeta func(complex.Number(R)) complex.Number(R)) func(
+    s complex.Number(R),
+    regular logic.Not(logic.Equal(complex.Number(R), s, complex.One(R))),
+    zero logic.Equal(complex.Number(R), Zeta(s), complex.Zero(R)),
+    nontrivial logic.Not(zeta.TrivialZero(R, s)),
+) logic.Equal(R.Value, s.Real, real.Half(R))
+
+// The parameters expose every mathematical assumption to the local context.
+// No premise assumes that the zeros already lie on the critical line.
+func RiemannProof(
+    R real.Numbers,
+    realLaws real.CompleteOrderedField(R),
+    A analysis.Elementary(R),
+    elementaryLaws analysis.StandardElementary(R, A),
+    Zeta func(complex.Number(R)) complex.Number(R),
+    zetaLaws zeta.Definition(R, A, Zeta),
+) RiemannHypothesis(R, Zeta) {
+    return ?
+}

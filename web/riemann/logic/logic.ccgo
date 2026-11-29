@@ -1,0 +1,23 @@
+package logic
+
+// Logic and natural numbers used by the statement. Every definition is checked.
+type False = Prop sum {}
+type Not(P Prop) func(P) False
+type And(P, Q Prop) = Prop struct { Left P; Right Q }
+type Or(P, Q Prop) = Prop sum { Left P; Right Q }
+type Exists(T Type, P func(T) Prop) = Prop struct { Witness T; Proof P(Witness) }
+type Equal(T Type, x, y T) func(P func(T) Prop, proof P(x)) P(y)
+
+func Refl(T Type, x T) Equal(T, x, x) {
+    return func(P func(T) Prop, proof P(x)) P(x) { return proof }
+}
+
+type Nat sum { Zero struct{}; Succ Nat }
+var Zero Nat = Nat{Zero: {}}
+
+func Add(n, m Nat) Nat {
+    switch n {
+    case Nat{Zero: _}: return m
+    case Nat{Succ: k}: return Nat{Succ: Add(k, m)}
+    }
+}

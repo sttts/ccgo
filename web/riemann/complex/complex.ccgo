@@ -1,0 +1,37 @@
+package complex
+
+import "example.com/riemann/logic"
+import "example.com/riemann/real"
+
+// Complex numbers are actual pairs, not an uninterpreted carrier.
+type Number(R real.Numbers) struct { Real R.Value; Imag R.Value }
+
+func Embed(R real.Numbers, x R.Value) Number(R) {
+    return Number(R){Real: x, Imag: R.Zero}
+}
+func Zero(R real.Numbers) Number(R) { return Embed(R, R.Zero) }
+func One(R real.Numbers) Number(R) { return Embed(R, R.One) }
+func Add(R real.Numbers, x, y Number(R)) Number(R) {
+    return Number(R){Real: R.Add(x.Real, y.Real), Imag: R.Add(x.Imag, y.Imag)}
+}
+func Neg(R real.Numbers, x Number(R)) Number(R) {
+    return Number(R){Real: R.Neg(x.Real), Imag: R.Neg(x.Imag)}
+}
+func Sub(R real.Numbers, x, y Number(R)) Number(R) { return Add(R, x, Neg(R, y)) }
+func Mul(R real.Numbers, x, y Number(R)) Number(R) {
+    return Number(R){
+        Real: R.Add(R.Mul(x.Real, y.Real), R.Neg(R.Mul(x.Imag, y.Imag))),
+        Imag: R.Add(R.Mul(x.Real, y.Imag), R.Mul(x.Imag, y.Real)),
+    }
+}
+func Inv(R real.Numbers, z Number(R)) Number(R) {
+    var denominator = R.Add(R.Mul(z.Real, z.Real), R.Mul(z.Imag, z.Imag))
+    return Number(R){Real: R.Mul(z.Real, R.Inv(denominator)), Imag: R.Neg(R.Mul(z.Imag, R.Inv(denominator)))}
+}
+func Div(R real.Numbers, x, y Number(R)) Number(R) { return Mul(R, x, Inv(R, y)) }
+
+// Rectangular neighborhoods give the usual complex topology.
+type Close(R real.Numbers, x, y Number(R), epsilon R.Value) logic.And(
+    real.Close(R, x.Real, y.Real, epsilon),
+    real.Close(R, x.Imag, y.Imag, epsilon),
+)

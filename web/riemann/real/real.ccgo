@@ -1,0 +1,60 @@
+package real
+
+import "example.com/riemann/logic"
+
+// Operations are data. CompleteOrderedField below states all required laws.
+// No concrete construction of the real numbers is assumed by the checker.
+type Numbers struct {
+    Value Type
+    Zero Value
+    One Value
+    Add func(Value, Value) Value
+    Neg func(Value) Value
+    Mul func(Value, Value) Value
+    Inv func(Value) Value
+    Less func(Value, Value) Prop
+}
+
+type AtMost(R Numbers, x, y R.Value) logic.Or(R.Less(x, y), logic.Equal(R.Value, x, y))
+type UpperBound(R Numbers, set func(R.Value) Prop, bound R.Value) func(x R.Value, member set(x)) AtMost(R, x, bound)
+type LeastUpperBound(R Numbers, set func(R.Value) Prop, bound R.Value) logic.And(
+    UpperBound(R, set, bound),
+    func(other R.Value, upper UpperBound(R, set, other)) AtMost(R, bound, other),
+)
+
+// These are explicit hypotheses carried by a model, rather than global axioms.
+// Dedekind completeness rules out using the rationals as the real numbers.
+type CompleteOrderedField(R Numbers) = Prop struct {
+    AddAssociative func(x, y, z R.Value) logic.Equal(R.Value, R.Add(R.Add(x, y), z), R.Add(x, R.Add(y, z)))
+    AddCommutative func(x, y R.Value) logic.Equal(R.Value, R.Add(x, y), R.Add(y, x))
+    AddZero func(x R.Value) logic.Equal(R.Value, R.Add(x, R.Zero), x)
+    AddInverse func(x R.Value) logic.Equal(R.Value, R.Add(x, R.Neg(x)), R.Zero)
+    MulAssociative func(x, y, z R.Value) logic.Equal(R.Value, R.Mul(R.Mul(x, y), z), R.Mul(x, R.Mul(y, z)))
+    MulCommutative func(x, y R.Value) logic.Equal(R.Value, R.Mul(x, y), R.Mul(y, x))
+    MulOne func(x R.Value) logic.Equal(R.Value, R.Mul(x, R.One), x)
+    Distributive func(x, y, z R.Value) logic.Equal(R.Value, R.Mul(x, R.Add(y, z)), R.Add(R.Mul(x, y), R.Mul(x, z)))
+    ZeroNotOne logic.Not(logic.Equal(R.Value, R.Zero, R.One))
+    MulInverse func(x R.Value, nonzero logic.Not(logic.Equal(R.Value, x, R.Zero))) logic.Equal(R.Value, R.Mul(x, R.Inv(x)), R.One)
+    LessIrreflexive func(x R.Value) logic.Not(R.Less(x, x))
+    LessTransitive func(x, y, z R.Value, xy R.Less(x, y), yz R.Less(y, z)) R.Less(x, z)
+    Trichotomy func(x, y R.Value) logic.Or(R.Less(x, y), logic.Or(logic.Equal(R.Value, x, y), R.Less(y, x)))
+    TranslateOrder func(x, y, z R.Value, xy R.Less(x, y)) R.Less(R.Add(x, z), R.Add(y, z))
+    PositiveProduct func(x, y R.Value, positiveX R.Less(R.Zero, x), positiveY R.Less(R.Zero, y)) R.Less(R.Zero, R.Mul(x, y))
+    Complete func(set func(R.Value) Prop, nonempty logic.Exists(R.Value, set), bounded logic.Exists(R.Value, func(bound R.Value) Prop { return UpperBound(R, set, bound) })) logic.Exists(R.Value, func(sup R.Value) Prop { return LeastUpperBound(R, set, sup) })
+}
+
+func Two(R Numbers) R.Value { return R.Add(R.One, R.One) }
+func Half(R Numbers) R.Value { return R.Inv(Two(R)) }
+
+func FromNat(R Numbers, n logic.Nat) R.Value {
+    switch n {
+    case logic.Nat{Zero: _}: return R.Zero
+    case logic.Nat{Succ: k}: return R.Add(FromNat(R, k), R.One)
+    }
+}
+
+// Open intervals define closeness without requiring a square-root operation.
+type Close(R Numbers, x, y, epsilon R.Value) logic.And(
+    R.Less(R.Add(y, R.Neg(epsilon)), x),
+    R.Less(x, R.Add(y, epsilon)),
+)

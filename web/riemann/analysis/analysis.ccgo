@@ -1,0 +1,45 @@
+package analysis
+
+import "example.com/riemann/logic"
+import "example.com/riemann/real"
+import "example.com/riemann/complex"
+
+// The quantifiers below define limits, derivatives and holomorphic functions.
+// They are propositions in the language, rather than opaque boolean tests.
+type PuncturedLimit(R real.Numbers, f func(complex.Number(R)) complex.Number(R), point, value complex.Number(R)) func(
+    epsilon R.Value, positive R.Less(R.Zero, epsilon),
+) logic.Exists(R.Value, func(delta R.Value) Prop {
+    return logic.And(R.Less(R.Zero, delta), func(
+        z complex.Number(R), distinct logic.Not(logic.Equal(complex.Number(R), z, point)), near complex.Close(R, z, point, delta),
+    ) complex.Close(R, f(z), value, epsilon))
+})
+
+type HasDerivative(R real.Numbers, f func(complex.Number(R)) complex.Number(R), point, derivative complex.Number(R)) PuncturedLimit(
+    R, func(h complex.Number(R)) complex.Number(R) {
+        return complex.Div(R, complex.Sub(R, f(complex.Add(R, point, h)), f(point)), h)
+    }, complex.Zero(R), derivative,
+)
+
+type HolomorphicAwayFromOne(R real.Numbers, f func(complex.Number(R)) complex.Number(R)) func(
+    z complex.Number(R), regular logic.Not(logic.Equal(complex.Number(R), z, complex.One(R))),
+) logic.Exists(complex.Number(R), func(derivative complex.Number(R)) Prop { return HasDerivative(R, f, z, derivative) })
+
+// N+k expresses "every index from N onward" using only natural numbers.
+type SequenceLimit(R real.Numbers, sequence func(logic.Nat) complex.Number(R), value complex.Number(R)) func(
+    epsilon R.Value, positive R.Less(R.Zero, epsilon),
+) logic.Exists(logic.Nat, func(N logic.Nat) Prop {
+    return func(k logic.Nat) complex.Close(R, sequence(logic.Add(N, k)), value, epsilon)
+})
+
+type Elementary(R real.Numbers) struct {
+    Exp func(complex.Number(R)) complex.Number(R)
+    Log func(R.Value) R.Value
+}
+
+// exp(0)=1 and exp'=exp characterize the entire complex exponential.
+// Log is real-valued and is its inverse on strictly positive real inputs.
+type StandardElementary(R real.Numbers, A Elementary(R)) = Prop struct {
+    ExpAtZero logic.Equal(complex.Number(R), A.Exp(complex.Zero(R)), complex.One(R))
+    ExpDerivative func(z complex.Number(R)) HasDerivative(R, A.Exp, z, A.Exp(z))
+    LogInverse func(x R.Value, positive R.Less(R.Zero, x)) logic.Equal(complex.Number(R), A.Exp(complex.Embed(R, A.Log(x))), complex.Embed(R, x))
+}

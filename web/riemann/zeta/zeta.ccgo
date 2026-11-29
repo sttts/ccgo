@@ -1,0 +1,39 @@
+package zeta
+
+import "example.com/riemann/logic"
+import "example.com/riemann/real"
+import "example.com/riemann/complex"
+import "example.com/riemann/analysis"
+
+// Term n is (n+1)^(-s) = exp(-s * log(n+1)); there is no log(0) term.
+func Term(R real.Numbers, A analysis.Elementary(R), s complex.Number(R), n logic.Nat) complex.Number(R) {
+    var positiveInteger = real.FromNat(R, logic.Nat{Succ: n})
+    return A.Exp(complex.Neg(R, complex.Mul(R, s, complex.Embed(R, A.Log(positiveInteger)))))
+}
+
+func PartialSum(R real.Numbers, A analysis.Elementary(R), s complex.Number(R), n logic.Nat) complex.Number(R) {
+    switch n {
+    case logic.Nat{Zero: _}: return complex.Zero(R)
+    case logic.Nat{Succ: k}: return complex.Add(R, PartialSum(R, A, s, k), Term(R, A, s, k))
+    }
+}
+
+// This characterizes zeta by its convergent Dirichlet series on Re(s)>1
+// and holomorphic continuation on C minus {1}. The pole has residue one.
+// f(1) is an arbitrary totalization, excluded from the Riemann statement.
+// Sources: https://dlmf.nist.gov/25.2 and https://dlmf.nist.gov/25.10
+type Definition(R real.Numbers, A analysis.Elementary(R), f func(complex.Number(R)) complex.Number(R)) = Prop struct {
+    AnalyticContinuation analysis.HolomorphicAwayFromOne(R, f)
+    DirichletSeries func(s complex.Number(R), rightOfOne R.Less(R.One, s.Real)) analysis.SequenceLimit(
+        R, func(n logic.Nat) complex.Number(R) { return PartialSum(R, A, s, n) }, f(s),
+    )
+    ResidueOne analysis.PuncturedLimit(
+        R, func(s complex.Number(R)) complex.Number(R) { return complex.Mul(R, complex.Sub(R, s, complex.One(R)), f(s)) },
+        complex.One(R), complex.One(R),
+    )
+}
+
+// Precisely the points -2, -4, -6, ... on the real axis.
+type TrivialZero(R real.Numbers, s complex.Number(R)) logic.Exists(logic.Nat, func(n logic.Nat) Prop {
+    return logic.Equal(complex.Number(R), s, complex.Embed(R, R.Neg(R.Mul(real.Two(R), real.FromNat(R, logic.Nat{Succ: n})))))
+})
