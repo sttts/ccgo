@@ -1,4 +1,5 @@
 import CCGo.Examples
+import CCGo.Source.Audit
 
 -- Keep the axiom audit in the default build. These checks also reject sorryAx.
 /-- info: 'CCGo.Logic.sound' does not depend on any axioms -/
