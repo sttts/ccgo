@@ -361,6 +361,8 @@ func FuzzCheck(f *testing.F) {
 		"Type(0)", "func F() int { switch true { case true: return ?; default: return 1 } }",
 		"type Endo(T Type) func(T) T; var f Endo(int) = func(x int) int { return x }; f(42)",
 		"func F(x int) func(int) int { return func(y int) int { return x + y } }; F(1)(2)",
+		"func Swap(A, B Type, a A, b B) (B, A) { return b, a }; var b, a = Swap(1, true)",
+		"func F() (int, string) { return ?, ? }; var number, text = F()",
 	} {
 		f.Add([]byte(seed))
 	}

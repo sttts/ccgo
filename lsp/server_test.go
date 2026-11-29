@@ -173,6 +173,30 @@ func TestProtocolAndFraming(t *testing.T) {
 	}
 }
 
+func TestMultipleResultFeatures(t *testing.T) {
+	source := "func Swap(A, B Type, a A, b B) (B, A) { return b, a }\nvar text, number = Swap(42, \"hello\")\ntext\nnumber\n"
+	s := open(t, source)
+	doc := s.documents[testURI]
+	if diagnostics := doc.diagnostics(); len(diagnostics) != 0 {
+		t.Fatalf("multiple results produced diagnostics: %+v", diagnostics)
+	}
+	for name, want := range map[string]string{"text": "string", "number": "int"} {
+		offset := strings.LastIndex(source, name)
+		inspection := doc.inspect(offset)
+		if inspection.Selection == nil || inspection.Selection.Type != want {
+			t.Fatalf("incorrect type for %s: %+v", name, inspection.Selection)
+		}
+		locations := doc.definition(offset)
+		if len(locations) != 1 || locations[0].Range.Start != doc.position(strings.Index(source, name)) {
+			t.Fatalf("incorrect definition for %s: %+v", name, locations)
+		}
+	}
+	symbols := doc.symbols()
+	if len(symbols) != 3 {
+		t.Fatalf("not all result bindings appear in the outline: %+v", symbols)
+	}
+}
+
 func FuzzHandle(f *testing.F) {
 	for _, input := range []string{`{}`, `{`, `{"jsonrpc":"2.0","id":1,"method":"initialize"}`, `{"jsonrpc":"2.0","method":"textDocument/didChange","params":{}}`} {
 		f.Add([]byte(input))

@@ -137,13 +137,16 @@ func (p *parser) declaration() Decl {
 		decl.Span = Span{Start: start.span.Start, End: decl.Type.Range().End}
 		return decl
 	case token.VAR:
-		decl := &VarDecl{Name: p.ident()}
+		decl := &VarDecl{Names: []*Ident{p.ident()}}
+		for p.take(token.COMMA) {
+			decl.Names = append(decl.Names, p.ident())
+		}
 		if p.current().kind != token.ASSIGN {
 			decl.Type = p.typeExpression()
 		}
 		p.expect(token.ASSIGN)
-		decl.Value = p.expression()
-		decl.Span = Span{Start: start.span.Start, End: decl.Value.Range().End}
+		decl.Values = p.expressionList()
+		decl.Span = Span{Start: start.span.Start, End: decl.Values[len(decl.Values)-1].Range().End}
 		return decl
 	case token.FUNC:
 		var name Expr = p.ident()
@@ -167,6 +170,7 @@ func (p *parser) declaration() Decl {
 type expressionContext struct {
 	composite bool
 	function  bool
+	results   bool
 }
 
 func (p *parser) expression() Expr {
@@ -175,6 +179,14 @@ func (p *parser) expression() Expr {
 
 func (p *parser) typeExpression() Expr {
 	return p.binary(token.LowestPrec+1, expressionContext{})
+}
+
+func (p *parser) expressionList() []Expr {
+	values := []Expr{p.expression()}
+	for p.take(token.COMMA) {
+		values = append(values, p.expression())
+	}
+	return values
 }
 
 func (p *parser) binary(minimum int, context expressionContext) Expr {
@@ -204,6 +216,17 @@ func (p *parser) operand(context expressionContext) Expr {
 		value = &Literal{Span: t.span, Kind: t.kind, Text: t.text}
 	case token.LPAREN:
 		inner := p.expression()
+		if context.results && p.take(token.COMMA) {
+			types := []Expr{inner}
+			for p.current().kind != token.RPAREN {
+				types = append(types, p.typeExpression())
+				if !p.take(token.COMMA) {
+					break
+				}
+			}
+			end := p.expect(token.RPAREN)
+			return &ResultList{Span: Span{Start: t.span.Start, End: end.span.End}, Types: types}
+		}
 		end := p.expect(token.RPAREN)
 		value = &ParenExpr{Span: Span{Start: t.span.Start, End: end.span.End}, Value: inner}
 	case token.ADD, token.SUB, token.NOT, token.XOR, token.ELLIPSIS:
@@ -314,7 +337,7 @@ func (p *parser) elementValue() Expr {
 
 func (p *parser) signature(start token.Position) *FuncType {
 	params, _ := p.parameters(false, false)
-	result := p.typeExpression()
+	result := p.binary(token.LowestPrec+1, expressionContext{results: true})
 	return &FuncType{Span: Span{Start: start, End: result.Range().End}, Params: params, Result: result}
 }
 
@@ -429,8 +452,8 @@ func (p *parser) statement() Stmt {
 	switch p.current().kind {
 	case token.RETURN:
 		start := p.advance()
-		value := p.expression()
-		return &ReturnStmt{Span: Span{Start: start.span.Start, End: value.Range().End}, Value: value}
+		values := p.expressionList()
+		return &ReturnStmt{Span: Span{Start: start.span.Start, End: values[len(values)-1].Range().End}, Values: values}
 	case token.SWITCH:
 		return p.switchStatement()
 	}

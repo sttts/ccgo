@@ -18,7 +18,7 @@ func (c *checker) block(node *parser.Block, expected term, env environment) judg
 		case *parser.ExprStmt:
 			state = combine(state, c.infer(stmt.Value, env).status)
 		case *parser.ReturnStmt:
-			value := c.check(stmt.Value, expected, env)
+			value := c.values(stmt.Values, expected, env)
 			if returned == nil {
 				returned = value.value
 			}

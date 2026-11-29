@@ -123,6 +123,12 @@ type FuncType struct {
 	Result Expr
 }
 
+// ResultList preserves the ordered types of multiple function results.
+type ResultList struct {
+	Span
+	Types []Expr
+}
+
 type FuncLiteral struct {
 	Span
 	Signature *FuncType
@@ -177,9 +183,9 @@ type TypeDecl struct {
 
 type VarDecl struct {
 	Span
-	Name  *Ident
-	Type  Expr
-	Value Expr
+	Names  []*Ident
+	Type   Expr
+	Values []Expr
 }
 
 type ImportDecl struct {
@@ -226,7 +232,7 @@ type ExprStmt struct {
 
 type ReturnStmt struct {
 	Span
-	Value Expr
+	Values []Expr
 }
 
 type SwitchStmt struct {
@@ -279,6 +285,7 @@ func (*Selector) expression()         {}
 func (*Index) expression()            {}
 func (*ArrayType) expression()        {}
 func (*FuncType) expression()         {}
+func (*ResultList) expression()       {}
 func (*FuncLiteral) expression()      {}
 func (*StructType) expression()       {}
 func (*SumType) expression()          {}

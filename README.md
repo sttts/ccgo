@@ -52,6 +52,24 @@ form a hierarchy: `Type(0)` has type `Type(1)`, and so on.
 Parameter lists keep their arity, as in Go. Multiple arguments are passed in
 one call; a function returning another function is written explicitly.
 
+## Multiple results, as in Go
+
+Result types can refer to the function's parameters, too:
+
+```go
+package results
+
+func Swap(A, B Type, a A, b B) (B, A) {
+    return b, a
+}
+
+var text, number = Swap(42, "hello")
+```
+
+The checker infers `A = int` and `B = string`. The results are `text string`
+and `number int`. Multiple results can also be forwarded with
+`return Swap(...)`, or passed together to another function.
+
 ## Types can depend on values
 
 Here the boolean argument determines the type of the next argument and of

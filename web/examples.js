@@ -12,6 +12,25 @@ func Identity(T Type, value T) T {
 var answer int = 42
 `,
   },
+  swap: {
+    title: "Multiple results · swap",
+    source: `package playground
+
+// Return values retain their order and their dependent types.
+func Swap(A, B Type, a A, b B) (B, A) {
+    return b, a
+}
+
+var text, number = Swap(42, "hello")
+
+// A multiple-valued call can supply another call's argument list.
+func Keep(text string, number int) string {
+    return text
+}
+
+var message string = Keep(Swap(42, "hello"))
+`,
+  },
   dependent: {
     title: "Dependent types · two branches",
     source: `package playground

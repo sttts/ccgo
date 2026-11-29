@@ -49,6 +49,20 @@ func (k *kernel) format(t term, depth int) string {
 		return "func(" + parameters(t.params) + ") " + next(t.result)
 	case *functionValue:
 		return "func(" + parameters(t.typ.params) + ") " + next(t.typ.result) + " { return " + next(t.body) + " }"
+	case *multipleType:
+		items := make([]string, len(t.types))
+		for i, typ := range t.types {
+			items[i] = next(typ)
+		}
+		return "(" + strings.Join(items, ", ") + ")"
+	case *multipleValue:
+		items := make([]string, len(t.values))
+		for i, value := range t.values {
+			items[i] = next(value)
+		}
+		return "(" + strings.Join(items, ", ") + ")"
+	case *resultProjection:
+		return fmt.Sprintf("%s[%d]", next(t.value), t.index)
 	case *application:
 		args := make([]string, len(t.args))
 		for i, arg := range t.args {

@@ -271,7 +271,22 @@ func (c *checker) expression(expr parser.Expr, env environment, expected term) (
 
 func (c *checker) signature(node *parser.FuncType, env environment) (*functionType, environment, Status) {
 	params, inner, state := c.parameters(node.Params, env)
-	result := c.typeExpression(node.Result, inner)
+	var result judgment
+	if list, ok := node.Result.(*parser.ResultList); ok {
+		types := make([]term, len(list.Types))
+		result.status = Checked
+		for i, node := range list.Types {
+			typ := c.typeExpression(node, inner)
+			types[i], result.status = typ.value, combine(result.status, typ.status)
+		}
+		result.value = types[0]
+		if len(types) > 1 {
+			result.value = c.k.multipleType(types)
+		}
+		c.info(list, c.k.typeOf(result.value), result.status, inner)
+	} else {
+		result = c.typeExpression(node.Result, inner)
+	}
 	state = combine(state, result.status)
 	return c.functionType(params, result.value), inner, state
 }
@@ -325,19 +340,7 @@ func (c *checker) declaration(decl parser.Decl, env environment) (environment, S
 	state, typeState := Checked, Checked
 	switch node := decl.(type) {
 	case *parser.VarDecl:
-		name = node.Name
-		if node.Type != nil {
-			annotation := c.typeExpression(node.Type, env)
-			typ, typeState = annotation.value, annotation.status
-			checked := c.check(node.Value, typ, env)
-			value, state = checked.value, combine(typeState, checked.status)
-		} else {
-			checked := c.infer(node.Value, env)
-			typ, value, state = checked.typ, checked.value, checked.status
-			if uncertain(typ) {
-				typeState = Incomplete
-			}
-		}
+		return c.variableDeclaration(node, env)
 	case *parser.TypeDecl:
 		name = node.Name
 		params, inner, paramState := c.parameters(node.Params, env)
@@ -387,6 +390,12 @@ func (c *checker) declaration(decl parser.Decl, env environment) (environment, S
 		c.info(decl, unknown{}, Invalid, env)
 		return env, Invalid
 	}
+	env, state = c.bind(name, typ, value, state, typeState, env)
+	c.info(decl, typ, state, env)
+	return env, state
+}
+
+func (c *checker) bind(name *parser.Ident, typ, value term, state, typeState Status, env environment) (environment, Status) {
 	if c.k.exhausted {
 		state = Invalid
 	}
@@ -401,6 +410,5 @@ func (c *checker) declaration(decl parser.Decl, env environment) (environment, S
 		env = env.add(binding)
 	}
 	c.info(name, typ, state, env)
-	c.info(decl, typ, state, env)
 	return env, state
 }

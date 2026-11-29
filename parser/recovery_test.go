@@ -43,7 +43,7 @@ var final bool = true
 	}
 	for i, name := range map[int]string{0: "before", 2: "after", 4: "final"} {
 		decl, ok := file.Items[i].(*VarDecl)
-		if !ok || decl.Name.Name != name {
+		if !ok || decl.Names[0].Name != name {
 			t.Fatalf("lost declaration %q at item %d: %#v", name, i, file.Items[i])
 		}
 	}
@@ -83,7 +83,7 @@ func TestRecoveryAtDeclarationBoundaries(t *testing.T) {
 				t.Fatal("the malformed region must be a Bad node")
 			}
 			good, ok := file.Items[1].(*VarDecl)
-			if !ok || good.Name.Name != "good" {
+			if !ok || good.Names[0].Name != "good" {
 				t.Fatalf("the good declaration was not recovered: %#v", file.Items[1])
 			}
 		})
@@ -99,7 +99,7 @@ func TestRecoveryInvalidLiteralsStayInvalid(t *testing.T) {
 	if _, ok := file.Items[0].(*Bad); !ok {
 		t.Fatal("a literal with a lexical error became a valid declaration")
 	}
-	if file.Items[1].(*VarDecl).Name.Name != "good" {
+	if file.Items[1].(*VarDecl).Names[0].Name != "good" {
 		t.Fatal("lost the declaration after an invalid literal")
 	}
 }
@@ -126,7 +126,7 @@ func TestRecoveryAfterNestingLimit(t *testing.T) {
 	mustParse(t, good)
 	source := "var broken = " + strings.Repeat("(", 300) + "?" + strings.Repeat(")", 300) + "\n" + good
 	file, diagnostics := ParseFileWithErrors("demo.ccgo", []byte(source))
-	if len(diagnostics) != 1 || len(file.Items) != 2 || file.Items[1].(*VarDecl).Name.Name != "good" {
+	if len(diagnostics) != 1 || len(file.Items) != 2 || file.Items[1].(*VarDecl).Names[0].Name != "good" {
 		t.Fatalf("nesting recovery lost a following declaration: items = %d, diagnostics = %v", len(file.Items), diagnostics)
 	}
 }
@@ -136,7 +136,7 @@ func TestRecoveryMalformedHeader(t *testing.T) {
 	if len(diagnostics) != 1 || len(file.Items) != 2 || file.Package != nil {
 		t.Fatalf("incorrect package recovery: %#v, %v", file, diagnostics)
 	}
-	if file.Items[1].(*VarDecl).Name.Name != "good" {
+	if file.Items[1].(*VarDecl).Names[0].Name != "good" {
 		t.Fatal("lost the declaration after a missing package name")
 	}
 }

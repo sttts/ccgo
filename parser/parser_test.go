@@ -124,7 +124,7 @@ func TestFunctionReturningFunction(t *testing.T) {
 	if _, ok := expr.Signature.Result.(*FuncType); !ok {
 		t.Fatal("the result type was parsed as a function body")
 	}
-	returned := expr.Body.Statements[0].(*ReturnStmt).Value.(*FuncLiteral)
+	returned := expr.Body.Statements[0].(*ReturnStmt).Values[0].(*FuncLiteral)
 	if returned.Signature.Params[0].Name.Name != "y" {
 		t.Fatal("lost the explicitly returned function")
 	}
@@ -160,8 +160,8 @@ func TestHolesAndWildcards(t *testing.T) {
 	if _, ok := pattern.Elements[0].Value.(*Wildcard); !ok {
 		t.Fatal("pattern _ must be a wildcard")
 	}
-	first := match.Cases[0].Statements[0].(*ReturnStmt).Value.(*Hole)
-	second := file.Items[1].(*VarDecl).Value.(*Hole)
+	first := match.Cases[0].Statements[0].(*ReturnStmt).Values[0].(*Hole)
+	second := file.Items[1].(*VarDecl).Values[0].(*Hole)
 	if first == second || first.Range().Start.Offset == second.Range().Start.Offset {
 		t.Fatal("hole occurrences must remain distinct")
 	}
@@ -287,7 +287,7 @@ func TestSourceLocations(t *testing.T) {
 	if len(file.Comments) != 2 {
 		t.Fatalf("got %d comments, want 2", len(file.Comments))
 	}
-	literal := file.Items[0].(*VarDecl).Value.(*Literal)
+	literal := file.Items[0].(*VarDecl).Values[0].(*Literal)
 	if literal.Text != "`a\r\nb`" {
 		t.Fatalf("lost original literal bytes: %q", literal.Text)
 	}
@@ -308,7 +308,7 @@ func TestSourceLocations(t *testing.T) {
 			}
 		}
 	}
-	hole := file.Items[1].(*VarDecl).Value.(*Hole)
+	hole := file.Items[1].(*VarDecl).Values[0].(*Hole)
 	if hole.Range().Start.Line != 6 || hole.Range().Start.Column != 13 {
 		t.Fatalf("incorrect CRLF location: %s", hole.Range().Start)
 	}
@@ -371,6 +371,8 @@ func FuzzParse(f *testing.F) {
 	for _, seed := range []string{
 		"", "?", "_", "var x = ?", "func F(T Type, x T) T { return x }",
 		"package p\nimport \"x/y\"\nvar v = ?",
+		"func Swap(A, B Type, a A, b B) (B, A) { return b, a }; var b, a = Swap(1, true)",
+		"func F() (int, string) { return ?, ? }",
 		"type Vec(T Type; n Nat) sum { Nil Unit -> Vec(T, zero) }",
 		"//line fake.ccgo:90\r\nvar x = `a\r\nb`", "/*", "func F() int {",
 	} {

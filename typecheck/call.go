@@ -27,7 +27,18 @@ func (c *checker) call(node *parser.Call, env environment) judgment {
 		}
 		return judgment{value: unknown{}, typ: unknown{}, status: function.status}
 	}
-	missing := len(signature.params) - len(node.Args)
+
+	// Go expands a multiple-valued call only when it supplies the whole argument list.
+	args := node.Args
+	var prechecked []judgment
+	if len(args) == 1 && isCall(args[0]) {
+		prechecked = c.expand(c.infer(args[0], env))
+		args = make([]parser.Expr, len(prechecked))
+		for i := range args {
+			args[i] = node.Args[0]
+		}
+	}
+	missing := len(signature.params) - len(args)
 	if missing < 0 {
 		missing = -1
 	} else {
@@ -39,27 +50,35 @@ func (c *checker) call(node *parser.Call, env environment) judgment {
 		}
 	}
 	if missing < 0 {
-		for _, arg := range node.Args {
-			c.infer(arg, env)
+		if prechecked == nil {
+			for _, arg := range args {
+				c.infer(arg, env)
+			}
 		}
-		c.error(node.Range(), "arity", fmt.Sprintf("expected %d arguments in one call, got %d", len(signature.params), len(node.Args)))
+		c.error(node.Range(), "arity", fmt.Sprintf("expected %d arguments in one call, got %d", len(signature.params), len(args)))
 		return bad()
 	}
 	state := function.status
-	args := make([]term, len(signature.params))
-	substitutions := make(map[uint64]term, len(args))
+	values := make([]term, len(signature.params))
+	substitutions := make(map[uint64]term, len(values))
 	var inferred []*meta
 	for i, param := range signature.params {
 		expected := c.k.substitute(param.typ, substitutions)
 		if i < missing {
 			m := &meta{id: c.fresh(), typ: expected, allowed: env.allowed()}
-			args[i] = m
+			values[i] = m
 			inferred = append(inferred, m)
 		} else {
-			arg := c.check(node.Args[i-missing], expected, env)
-			args[i], state = arg.value, combine(state, arg.status)
+			index := i - missing
+			var arg judgment
+			if prechecked != nil {
+				arg = c.constrain(prechecked[index], expected, args[index])
+			} else {
+				arg = c.check(args[index], expected, env)
+			}
+			values[i], state = arg.value, combine(state, arg.status)
 		}
-		substitutions[param.id] = args[i]
+		substitutions[param.id] = values[i]
 	}
 	for _, m := range inferred {
 		if m.solution == nil {
@@ -70,7 +89,15 @@ func (c *checker) call(node *parser.Call, env environment) judgment {
 		}
 		m.locked = true
 	}
-	return judgment{value: &application{function: function.value, args: args}, typ: c.k.substitute(signature.result, substitutions), status: state}
+	return judgment{value: &application{function: function.value, args: values}, typ: c.k.substitute(signature.result, substitutions), status: state}
+}
+
+func isCall(expr parser.Expr) bool {
+	if paren, ok := expr.(*parser.ParenExpr); ok {
+		return isCall(paren.Value)
+	}
+	_, ok := expr.(*parser.Call)
+	return ok
 }
 
 func (c *checker) universeCall(node *parser.Call, name string, env environment) judgment {

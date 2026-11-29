@@ -168,6 +168,32 @@ var result int = makeAdder(1)(2)
 ```
 
 
+### Multiple Results
+
+Functions can return several values in a parenthesized result list. Each
+result type may depend on the function's parameters. Grouped parameters,
+return lists and multiple bindings use Go-style syntax.
+
+```go
+func Swap(A, B Type, a A, b B) (B, A) {
+    return b, a
+}
+
+var text, number = Swap(int, string, 42, "hello")
+var inferredText, inferredNumber = Swap(42, "hello")
+
+func Forward(A, B Type, a A, b B) (B, A) {
+    return Swap(A, B, a, b)
+}
+```
+
+Result lists retain their arity and order. A multiple-valued call can be
+the sole expression in a return or binding list, or supply an entire
+function argument list. It cannot be mixed with other expressions in
+those lists or stored in one variable. `_` can discard individual results.
+Each `?` in `return ?, ?` receives its own expected type and context.
+
+
 ## 5. Type Constructors
 
 Type declarations may abstract over types.

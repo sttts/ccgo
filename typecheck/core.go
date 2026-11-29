@@ -42,6 +42,23 @@ type application struct {
 	args     []term
 }
 
+// Multiple results form an ordered bundle, consumed by a return, call or binding.
+type multipleType struct {
+	types []term
+	kind  term
+}
+
+type multipleValue struct {
+	values []term
+	typ    term
+}
+
+type resultProjection struct {
+	value term
+	index int
+	typ   term
+}
+
 type literal struct {
 	typ  primitive
 	text string
@@ -72,18 +89,21 @@ type meta struct {
 	locked   bool
 }
 
-func (universe) coreTerm()       {}
-func (primitive) coreTerm()      {}
-func (unknown) coreTerm()        {}
-func (variable) coreTerm()       {}
-func (*functionType) coreTerm()  {}
-func (*functionValue) coreTerm() {}
-func (*application) coreTerm()   {}
-func (literal) coreTerm()        {}
-func (*operation) coreTerm()     {}
-func (*choice) coreTerm()        {}
-func (*hole) coreTerm()          {}
-func (*meta) coreTerm()          {}
+func (universe) coreTerm()          {}
+func (primitive) coreTerm()         {}
+func (unknown) coreTerm()           {}
+func (variable) coreTerm()          {}
+func (*functionType) coreTerm()     {}
+func (*functionValue) coreTerm()    {}
+func (*application) coreTerm()      {}
+func (*multipleType) coreTerm()     {}
+func (*multipleValue) coreTerm()    {}
+func (*resultProjection) coreTerm() {}
+func (literal) coreTerm()           {}
+func (*operation) coreTerm()        {}
+func (*choice) coreTerm()           {}
+func (*hole) coreTerm()             {}
+func (*meta) coreTerm()             {}
 
 // A bounded kernel keeps expensive conversion from blocking all later items.
 type kernel struct {
@@ -118,6 +138,13 @@ func (k *kernel) reduce(t term) term {
 				t = k.substitute(lambda.body, substitutions)
 			} else {
 				return &application{function: function, args: value.args}
+			}
+		case *resultProjection:
+			result := k.reduce(value.value)
+			if results, ok := result.(*multipleValue); ok && value.index >= 0 && value.index < len(results.values) {
+				t = results.values[value.index]
+			} else {
+				return &resultProjection{value: result, index: value.index, typ: value.typ}
 			}
 		case *choice:
 			test := k.reduce(value.test)
@@ -170,6 +197,12 @@ func (k *kernel) typeOf(t term) term {
 		return t.kind
 	case *functionValue:
 		return t.typ
+	case *multipleType:
+		return t.kind
+	case *multipleValue:
+		return t.typ
+	case *resultProjection:
+		return t.typ
 	case *operation:
 		return t.typ
 	case *choice:
@@ -210,22 +243,40 @@ func (k *kernel) substitute(t term, replacements map[uint64]term) term {
 		typ, active := k.substituteSignature(t.typ, replacements)
 		return &functionValue{typ: typ, body: k.substitute(t.body, active)}
 	case *application:
-		args := make([]term, len(t.args))
-		for i, arg := range t.args {
-			args[i] = k.substitute(arg, replacements)
-		}
-		return &application{function: k.substitute(t.function, replacements), args: args}
+		return &application{function: k.substitute(t.function, replacements), args: k.substituteList(t.args, replacements)}
+	case *multipleType:
+		return &multipleType{types: k.substituteList(t.types, replacements), kind: t.kind}
+	case *multipleValue:
+		return &multipleValue{values: k.substituteList(t.values, replacements), typ: k.substitute(t.typ, replacements)}
+	case *resultProjection:
+		return &resultProjection{value: k.substitute(t.value, replacements), index: t.index, typ: k.substitute(t.typ, replacements)}
 	case *operation:
-		args := make([]term, len(t.args))
-		for i, arg := range t.args {
-			args[i] = k.substitute(arg, replacements)
-		}
-		return &operation{op: t.op, args: args, typ: k.substitute(t.typ, replacements)}
+		return &operation{op: t.op, args: k.substituteList(t.args, replacements), typ: k.substitute(t.typ, replacements)}
 	case *choice:
 		return &choice{test: k.substitute(t.test, replacements), yes: k.substitute(t.yes, replacements), no: k.substitute(t.no, replacements), typ: k.substitute(t.typ, replacements)}
 	default:
 		return t
 	}
+}
+
+func (k *kernel) substituteList(values []term, replacements map[uint64]term) []term {
+	result := make([]term, len(values))
+	for i, value := range values {
+		result[i] = k.substitute(value, replacements)
+	}
+	return result
+}
+
+func (k *kernel) multipleType(types []term) *multipleType {
+	var level universe
+	for _, typ := range types {
+		kind, ok := k.reduce(k.typeOf(typ)).(universe)
+		if !ok {
+			return &multipleType{types: types, kind: unknown{}}
+		}
+		level = max(level, kind)
+	}
+	return &multipleType{types: types, kind: level}
 }
 
 func (k *kernel) substituteSignature(typ *functionType, replacements map[uint64]term) (*functionType, map[uint64]term) {
@@ -304,6 +355,15 @@ func (k *kernel) equal(left, right term) bool {
 	case *application:
 		other, ok := right.(*application)
 		return ok && k.equal(left.function, other.function) && k.equalList(left.args, other.args)
+	case *multipleType:
+		other, ok := right.(*multipleType)
+		return ok && k.equalList(left.types, other.types)
+	case *multipleValue:
+		other, ok := right.(*multipleValue)
+		return ok && k.equal(left.typ, other.typ) && k.equalList(left.values, other.values)
+	case *resultProjection:
+		other, ok := right.(*resultProjection)
+		return ok && left.index == other.index && k.equal(left.value, other.value)
 	case *operation:
 		other, ok := right.(*operation)
 		return ok && left.op == other.op && k.equalList(left.args, other.args)
@@ -383,24 +443,28 @@ func (k *kernel) allowed(t term, metaID uint64, allowed map[uint64]bool, bound m
 		}
 		return k.allowed(t.body, metaID, allowed, inner)
 	case *application:
-		if !k.allowed(t.function, metaID, allowed, bound) {
-			return false
-		}
-		for _, arg := range t.args {
-			if !k.allowed(arg, metaID, allowed, bound) {
-				return false
-			}
-		}
+		return k.allowed(t.function, metaID, allowed, bound) && k.allowedList(t.args, metaID, allowed, bound)
+	case *multipleType:
+		return k.allowedList(t.types, metaID, allowed, bound)
+	case *multipleValue:
+		return k.allowed(t.typ, metaID, allowed, bound) && k.allowedList(t.values, metaID, allowed, bound)
+	case *resultProjection:
+		return k.allowed(t.value, metaID, allowed, bound) && k.allowed(t.typ, metaID, allowed, bound)
 	case *operation:
-		for _, arg := range t.args {
-			if !k.allowed(arg, metaID, allowed, bound) {
-				return false
-			}
-		}
+		return k.allowedList(t.args, metaID, allowed, bound)
 	case *choice:
 		return k.allowed(t.test, metaID, allowed, bound) && k.allowed(t.yes, metaID, allowed, bound) && k.allowed(t.no, metaID, allowed, bound)
 	case *hole, unknown:
 		return false
+	}
+	return true
+}
+
+func (k *kernel) allowedList(values []term, metaID uint64, allowed, bound map[uint64]bool) bool {
+	for _, value := range values {
+		if !k.allowed(value, metaID, allowed, bound) {
+			return false
+		}
 	}
 	return true
 }
@@ -428,22 +492,26 @@ func uncertainty(t term, includeFlexible bool) bool {
 	case *functionValue:
 		return uncertainty(t.typ, includeFlexible) || uncertainty(t.body, includeFlexible)
 	case *application:
-		if uncertainty(t.function, includeFlexible) {
-			return true
-		}
-		for _, arg := range t.args {
-			if uncertainty(arg, includeFlexible) {
-				return true
-			}
-		}
+		return uncertainty(t.function, includeFlexible) || uncertainList(t.args, includeFlexible)
+	case *multipleType:
+		return uncertainList(t.types, includeFlexible)
+	case *multipleValue:
+		return uncertainty(t.typ, includeFlexible) || uncertainList(t.values, includeFlexible)
+	case *resultProjection:
+		return uncertainty(t.value, includeFlexible) || uncertainty(t.typ, includeFlexible)
 	case *operation:
-		for _, arg := range t.args {
-			if uncertainty(arg, includeFlexible) {
-				return true
-			}
-		}
+		return uncertainList(t.args, includeFlexible)
 	case *choice:
 		return uncertainty(t.test, includeFlexible) || uncertainty(t.yes, includeFlexible) || uncertainty(t.no, includeFlexible)
+	}
+	return false
+}
+
+func uncertainList(values []term, includeFlexible bool) bool {
+	for _, value := range values {
+		if uncertainty(value, includeFlexible) {
+			return true
+		}
 	}
 	return false
 }

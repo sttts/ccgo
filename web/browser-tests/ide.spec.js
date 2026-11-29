@@ -97,6 +97,31 @@ test("dependent branches show different types and contexts", async ({
   ).toContainText("string");
 });
 
+test("multiple results check and expose a separate goal for each return value", async ({
+  page,
+}) => {
+  await load(page);
+  await page.getByLabel("Load an example").selectOption("swap");
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await expect(page.locator("#problem-count")).toHaveText("0");
+  await openSource(
+    page,
+    "func Swap(A, B Type, a A, b B) (B, A) { return ?, ? }",
+  );
+  await expect(page.locator("#goal-count")).toHaveText("2");
+  await expect(page.locator("#expected-type")).toHaveText("B");
+  await page.getByRole("button", { name: "Next goal" }).click();
+  await expect(page.locator("#expected-type")).toHaveText("A");
+  await expect(page.locator("#context-list")).toContainText("b");
+  await openSource(page, "func Bad() (int, string) { return 1, false }");
+  await expect(page.locator("#problem-list")).toContainText(
+    "expected string, got bool",
+  );
+  await expect(
+    page.locator(".monaco-editor .squiggly-error").first(),
+  ).toBeVisible();
+});
+
 test("Unicode and CRLF map diagnostics and goals to the right editor locations", async ({
   page,
 }) => {

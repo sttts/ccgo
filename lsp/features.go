@@ -116,28 +116,31 @@ func (d *document) completions(offset int) []Completion {
 func (d *document) symbols() []any {
 	result := []any{}
 	for _, item := range d.result.File.Items {
-		var name *parser.Ident
+		var names []*parser.Ident
 		kind := 13
 		switch item := item.(type) {
 		case *parser.VarDecl:
-			name = item.Name
+			names = item.Names
 		case *parser.TypeDecl:
-			name, kind = item.Name, 26
+			names, kind = []*parser.Ident{item.Name}, 26
 		case *parser.FuncDecl:
-			name, _ = item.Name.(*parser.Ident)
+			name, _ := item.Name.(*parser.Ident)
+			names = []*parser.Ident{name}
 			kind = 12
 		}
-		if name == nil || name.Name == "_" {
-			continue
-		}
-		detail := ""
-		for _, binding := range d.result.Bindings {
-			if binding.Name == name.Name {
-				detail = fmt.Sprintf("%s · %s", binding.Type, binding.Status)
-				break
+		for _, name := range names {
+			if name == nil || name.Name == "_" {
+				continue
 			}
+			detail := ""
+			for _, binding := range d.result.Bindings {
+				if binding.Name == name.Name {
+					detail = fmt.Sprintf("%s · %s", binding.Type, binding.Status)
+					break
+				}
+			}
+			result = append(result, map[string]any{"name": name.Name, "detail": detail, "kind": kind, "range": d.sourceRange(item.Range()), "selectionRange": d.sourceRange(name.Range())})
 		}
-		result = append(result, map[string]any{"name": name.Name, "detail": detail, "kind": kind, "range": d.sourceRange(item.Range()), "selectionRange": d.sourceRange(name.Range())})
 	}
 	return result
 }
