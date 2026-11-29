@@ -12,6 +12,16 @@ const riemannFiles = Object.fromEntries(
 
 export const defaultExample = "tutorial";
 
+// Fingerprints retire untouched browser copies without shipping the old demos.
+export const retiredExamples = {
+  identity: ["06ef8c66859daab74e218bea4dcaf8a36fd3b841d9c86b5ef12d892f42e6f8de"],
+  swap: ["b7d6884cc5b4cb465b624e4a283b24b577ba97cbce39be6806068ad274a33ffe"],
+  dependent: ["4652e219453d2015cae3c4ba255882200ecd4df3667d956ca16f94fb92983fc3"],
+  proofs: ["b96321acd9d0478cd9027d54620a3836bb7f4a4bc2800a76ea0c4eaeda4e6180"],
+  errors: ["d797d330e2a60234102c6ff03c138cf79006ef359bdd1dfc8ea8a6295f066463"],
+  complete: ["a58de88af8bda25496f563b1279ad7c72de681267a2fc441f82c1b355897cdc1"],
+};
+
 export const examples = {
   tutorial: {
     filename: "tutorial.ccgo",
@@ -34,18 +44,6 @@ export const examples = {
     startAtTop: true,
     wordWrap: "on",
   },
-  identity: {
-    source: `package playground
-
-// A type and a value of that type, in one parameter list.
-func Identity(T Type, value T) T {
-    return ?
-}
-
-// Independent definitions still check below an open goal.
-var answer int = 42
-`,
-  },
   imports: {
     files: {
       "ccgo.mod": "module example.com/proofs\n",
@@ -64,86 +62,5 @@ func Identity(T Type, x T) T {
 }
 `,
     },
-  },
-  swap: {
-    source: `package playground
-
-// Return values retain their order and their dependent types.
-func Swap(A, B Type, a A, b B) (B, A) {
-    return b, a
-}
-
-var text, number = Swap(42, "hello")
-
-// A multiple-valued call can supply another call's argument list.
-func Keep(text string, number int) string {
-    return text
-}
-
-var message string = Keep(Swap(42, "hello"))
-`,
-  },
-  dependent: {
-    source: `package playground
-
-// Compute a type from a boolean.
-func Select(b bool, A Type, B Type) Type {
-    switch b {
-    case true: return A
-    case false: return B
-    }
-}
-
-// Each branch has its own expected type and refined context.
-func Identity(b bool, value Select(b, int, string)) Select(b, int, string) {
-    switch b {
-    case true: return ?
-    case false: return ?
-    }
-}
-`,
-  },
-  proofs: {
-    source: `package playground
-
-// A proof of implication is a function between proofs.
-type Implies(P Prop, Q Prop) func(P) Q
-
-func ApplyProof(P Prop, Q Prop, implication Implies(P, Q), proof P) Q {
-    return ?
-}
-`,
-  },
-  errors: {
-    source: `package playground
-
-// The underline points at the mismatching value.
-var wrong int = "hello"
-
-// A local error does not stop independent later definitions.
-func Identity(T Type, value T) T {
-    return value
-}
-
-var answer int = Identity(42)
-var message string = Identity("still checked")
-`,
-  },
-  complete: {
-    source: `package playground
-
-type Endomorphism(T Type) func(T) T
-
-func Identity(T Type, value T) T {
-    return value
-}
-
-var increment Endomorphism(int) = func(n int) int {
-    return n + 1
-}
-
-var answer int = increment(Identity(41))
-var message string = Identity("hello, ccgo")
-`,
   },
 };

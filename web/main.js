@@ -4,7 +4,7 @@ import { ContextView } from "./context.js";
 import { Workspace } from "./workspace.mjs";
 import { Navigation } from "./navigation.mjs";
 import { FileNavigation } from "./files.js";
-import { defaultExample, examples } from "./examples.js";
+import { defaultExample, examples, retiredExamples } from "./examples.js";
 import { editorRange, protocolPosition, RevisionQueue } from "./protocol.mjs";
 import {
   newSourceFile,
@@ -27,7 +27,7 @@ const workspace = new Workspace(
     example: defaultExample,
   },
 );
-await workspace.updateExamples(examples);
+await workspace.updateExamples(examples, retiredExamples);
 workspace.addExamples(examples);
 const historyLocation = history.state?.ccgo?.location;
 if (

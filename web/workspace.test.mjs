@@ -213,3 +213,46 @@ test("legacy examples update only when the complete source matches a known versi
   await edited.updateExamples({ tutorial: updated });
   assert.equal(edited.source(), "var proof int = 42\n");
 });
+
+test("retiring an untouched example removes it and returns to the tutorial", async () => {
+  const workspace = new Workspace(null, null, tutorial);
+  workspace.addExamples(examples);
+  workspace.open("example:identity");
+  await workspace.updateExamples({ tutorial }, { identity: [] });
+  workspace.addExamples({ tutorial });
+  assert.equal(workspace.documents["example:identity"], undefined);
+  assert.deepEqual(workspace.tabs, ["example:tutorial"]);
+  assert.equal(workspace.active, "example:tutorial");
+  assert.equal(workspace.lastLoose, "example:tutorial");
+});
+
+test("retired examples with completed proofs become personal documents", async () => {
+  const workspace = new Workspace(null, null, tutorial);
+  workspace.addExamples(examples);
+  workspace.open("example:identity");
+  workspace.update("var proof int = 42\n", { cursorState: [7] });
+  await workspace.updateExamples({ tutorial }, { identity: [] });
+  assert.equal(workspace.active, "example:identity");
+  assert.equal(workspace.source(), "var proof int = 42\n");
+  assert.equal(workspace.document.example, "");
+  assert.deepEqual(workspace.document.view, { cursorState: [7] });
+  const restored = new Workspace(workspace.snapshot(), null, tutorial);
+  await restored.updateExamples({ tutorial }, { identity: [] });
+  assert.equal(restored.active, "example:identity");
+  assert.equal(restored.source(), "var proof int = 42\n");
+});
+
+test("retirement recognizes old originals by hash and preserves unknown versions", async () => {
+  const old = "var proof int = ?\n";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(old));
+  const retired = { identity: [Buffer.from(digest).toString("hex")] };
+  const original = new Workspace(null, { source: old, example: "identity", filename: "identity.ccgo" }, tutorial);
+  await original.updateExamples({ tutorial }, retired);
+  original.addExamples({ tutorial });
+  assert.equal(original.active, "example:tutorial");
+  assert.equal(original.documents["example:identity"], undefined);
+  const edited = new Workspace(null, { source: old + "// My notes\n", example: "identity", filename: "identity.ccgo" }, tutorial);
+  await edited.updateExamples({ tutorial }, retired);
+  assert.equal(edited.source(), old + "// My notes\n");
+  assert.equal(edited.document.example, "");
+});

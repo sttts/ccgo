@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { sources } from "./fixtures.mjs";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -44,7 +45,7 @@ async function openExample(page, name) {
 
 async function load(page) {
   await page.goto("./");
-  await openExample(page, "identity");
+  await openFixture(page, "identity");
   await expect(page.locator("#expected-type")).toHaveText("T");
   await expect(page.locator("#selection-status")).toHaveText("Open goal");
 }
@@ -95,12 +96,16 @@ test("new documents open the complete tutorial at the beginning", async ({
   );
 });
 
-async function openSource(page, source) {
+async function openSource(page, source, filename = "test.ccgo") {
   await page.locator("#file-input").setInputFiles({
-    name: "test.ccgo",
+    name: filename,
     mimeType: "text/plain",
     buffer: Buffer.from(source),
   });
+}
+
+async function openFixture(page, name) {
+  await openSource(page, sources[name], `${name}.ccgo`);
 }
 
 test("the Explorer contains every example once and reopening the import demo preserves its proof", async ({
@@ -109,16 +114,16 @@ test("the Explorer contains every example once and reopening the import demo pre
   await page.goto("./");
   for (const filename of [
     "tutorial.ccgo",
-    "swap.ccgo",
-    "dependent.ccgo",
-    "proofs.ccgo",
-    "errors.ccgo",
-    "complete.ccgo",
+    "riemann.ccgo",
     "main.ccgo",
   ])
     await expect(
       page.getByRole("treeitem", { name: filename, exact: true }),
     ).toHaveCount(1);
+  const gallery = page.getByRole("treeitem", { name: "Examples", exact: true }).locator("..");
+  await expect(gallery.locator(':scope > [role="group"] > .explorer-file')).toHaveText(["tutorial.ccgo"]);
+  for (const name of ["swap", "dependent", "proofs", "errors", "complete"])
+    await expect(page.getByRole("treeitem", { name: `${name}.ccgo`, exact: true })).toHaveCount(0);
   await expect(page.locator("select")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Check/ })).toHaveCount(0);
   for (const name of ["New file", "Open file", "Open project", "Download"])
@@ -140,7 +145,7 @@ test("the Explorer contains every example once and reopening the import demo pre
     "package logic\nfunc Identity(T Type, x T) T { return x }\n",
   );
   await expect(page.locator("#check-status")).toHaveText("Checked");
-  await openExample(page, "identity");
+  await openFixture(page, "identity");
   await expect(
     page.getByRole("tab", { name: "identity.ccgo", exact: true }),
   ).toHaveCount(1);
@@ -328,7 +333,7 @@ test("shows actual error underlines and later definitions still check", async ({
   page,
 }) => {
   await load(page);
-  await openExample(page, "errors");
+  await openSource(page, 'package playground\n\n// Deliberate type error.\nvar wrong int = "hello"\nvar later int = 42\n');
   await expect(page.locator("#problem-list")).toContainText(
     "expected int, got string",
   );
@@ -340,7 +345,7 @@ test("shows actual error underlines and later definitions still check", async ({
   await expect(page.locator(".ccgo-line-error")).toBeVisible();
   await page.locator(".ccgo-glyph-error").click();
   await expect(page.locator("#selection-location")).toHaveText("Ln 4");
-  await openExample(page, "complete");
+  await openSource(page, "package playground\nvar ready int = 42\n");
   await expect(page.locator("#check-status")).toHaveText("Checked");
   await expect(page.locator("#problem-count")).toHaveText("0");
   await expect(page.locator(".ccgo-glyph-error")).toHaveCount(0);
@@ -404,7 +409,7 @@ test("dependent branches show different types and contexts", async ({
   page,
 }) => {
   await load(page);
-  await openExample(page, "dependent");
+  await openFixture(page, "dependent");
   await expect(page.locator("#goal-count")).toHaveText("2");
   await expect(page.locator("#expected-type")).toHaveText("int");
   await page.getByRole("button", { name: "Next goal" }).click();
@@ -418,7 +423,7 @@ test("context groups stay expanded per editor while local context follows the cu
   page,
 }) => {
   await load(page);
-  await openExample(page, "dependent");
+  await openFixture(page, "dependent");
   const local = page.locator('[data-context-group="local"]');
   const file = page.locator('[data-context-group="file"]');
   const pkg = page.locator('[data-context-group="package"]');
@@ -589,7 +594,7 @@ test("multiple results check and expose a separate goal for each return value", 
   page,
 }) => {
   await load(page);
-  await openExample(page, "swap");
+  await openFixture(page, "swap");
   await expect(page.locator("#check-status")).toHaveText("Checked");
   await expect(page.locator("#problem-count")).toHaveText("0");
   await openSource(
@@ -652,7 +657,7 @@ test("typing, undo and reload preserve an editable draft", async ({ page }) => {
   await expect(page.locator("#save-status")).toHaveText(
     "Saved in this browser",
   );
-  await openExample(page, "dependent");
+  await openFixture(page, "dependent");
   await expect(page.locator("#goal-count")).toHaveText("2");
   await page.getByRole("tab", { name: "identity.ccgo", exact: true }).click();
   await expect(page.locator("#check-status")).toHaveText("Checked");

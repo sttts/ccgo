@@ -1,3 +1,16 @@
+async function isOriginalExample(doc, previousVersions) {
+  if (doc.exampleSource !== undefined) return doc.source === doc.exampleSource;
+  if (!previousVersions?.length || !crypto.subtle) return false;
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(doc.source),
+  );
+  const version = Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+  return previousVersions.includes(version);
+}
+
 // Source text belongs to documents and projects; editor models retain undo in memory.
 export class Workspace {
   constructor(saved, legacy, tutorial) {
@@ -84,23 +97,38 @@ export class Workspace {
     return id;
   }
 
-  async updateExamples(examples) {
+  async updateExamples(examples, retiredExamples = {}) {
+    let retiredActive = false;
     for (const doc of Object.values(this.documents)) {
+      if (!doc.example || doc.projectId) continue;
       const example = examples[doc.example];
-      if (!example || example.files || doc.projectId) continue;
-      let unchanged = doc.source === doc.exampleSource;
-      if (!doc.exampleSource && example.previousVersions?.length && crypto.subtle) {
-        const digest = await crypto.subtle.digest(
-          "SHA-256",
-          new TextEncoder().encode(doc.source),
-        );
-        const version = Array.from(new Uint8Array(digest), (byte) =>
-          byte.toString(16).padStart(2, "0"),
-        ).join("");
-        unchanged = example.previousVersions.includes(version);
+      if (example?.files || (!example && !Object.hasOwn(retiredExamples, doc.example)))
+        continue;
+      const unchanged = await isOriginalExample(
+        doc,
+        example?.previousVersions ?? retiredExamples[doc.example],
+      );
+
+      // Remove original demos; retain every edited or unrecognized copy as a personal file.
+      if (!example) {
+        if (unchanged) {
+          retiredActive ||= this.active === doc.id;
+          if (this.lastLoose === doc.id) this.lastLoose = null;
+          delete this.documents[doc.id];
+        } else {
+          doc.example = "";
+          delete doc.exampleSource;
+        }
+        continue;
       }
       if (unchanged) doc.source = example.source;
       doc.exampleSource = example.source;
+    }
+    this.tabs = this.tabs.filter((id) => this.documents[id]);
+    if (retiredActive) {
+      const tutorial = examples.tutorial;
+      const id = this.addLoose(tutorial.filename, tutorial.source, "tutorial", "example:tutorial");
+      this.open(id);
     }
   }
 

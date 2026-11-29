@@ -37,8 +37,10 @@ Use **New file** to create a named `.ccgo` file, then switch between your
 files, the tutorial and examples in the Explorer. Files are saved in
 this browser; **Download** exports the current file. New files join an open
 project, or start a local `playground` module when no project is open.
-All bundled examples, including the import example's source files, are visible
-under **Examples** from the start. File actions are compact icons in the Explorer
+The **Examples** group contains the tutorial, the cross-package proof example
+under **imports**, and the Riemann project. The former short demos are covered
+by the tutorial. Untouched browser copies are removed; edited copies remain
+under **Files**. File actions are compact icons in the Explorer
 header; hovering shows their names. Checking runs automatically as you type.
 
 Green backgrounds mark fully checked terms. When all code on a line is checked,
