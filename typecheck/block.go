@@ -1,8 +1,6 @@
 package typecheck
 
-import (
-	"github.com/sttts/ccgo/parser"
-)
+import "github.com/sttts/ccgo/parser"
 
 func (c *checker) switchStatement(node *parser.SwitchStmt, expected term, env environment) judgment {
 	test := c.infer(node.Value, env)

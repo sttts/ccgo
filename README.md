@@ -45,6 +45,9 @@ header; hovering shows their names. Checking runs automatically as you type.
 
 Green backgrounds mark fully checked terms. When all code on a line is checked,
 its background spans the editor width, including valid `package` clauses.
+Comments and empty lines are green too. Checked parameter declarations include
+their names and the spaces between them. An unfinished function's name and body
+braces remain unshaded, as does the indentation before an open `return ?`.
 Open goals, errors and uses of unfinished definitions stay outside the green
 regions; independent completed parts below them can still be green.
 Status markers appear only in the overview on the right. Orange marks open goals;
@@ -55,6 +58,8 @@ including files reached through imports, proof goals and F12. Each file
 retains its edits, undo history and cursor while switching tabs. Closing a
 tab keeps the file in the Explorer; open tabs and source text are restored
 after reloading. **Open file** also accepts several files at once.
+When tabs do not fit, a visible scrollbar and subtle edge shadows show where
+more tabs are available. Scrolling keeps the current file active.
 
 Use the browser's Back and Forward buttons, the editor's arrow buttons or
 Alt+Left/Right to return to earlier files and cursor positions. This also
@@ -71,8 +76,9 @@ Links to personal files and projects require those files in that browser's
 workspace; their contents are not embedded in the URL.
 
 The orange question-mark arrows above the editor jump to the previous or next
-open goal, wrapping at either end. Unfinished imports lead directly to their
-open proof. Both buttons are disabled when there are no goals to visit.
+open goal. Unfinished imports lead directly to their open proof. Each arrow
+is grayed out when no goal lies in its direction from the cursor. Without
+open goals, both are disabled; navigation stops at the first and last goal.
 
 The context pane groups visible bindings under **Local**, **Axioms**,
 **Current File**, **Package** and one collapsible row per import. Local stays
@@ -80,6 +86,40 @@ open; the other sections remember their expanded state per editor file,
 including after reload. Imported files and binding definitions open with a
 click. Axioms is currently empty: the language has no axiom declarations;
 function parameters and local proof assumptions appear under Local.
+
+## Evaluate values
+
+Press **Shift+Enter** in a term or declaration to show its value and type below
+the code. Select a complete expression to evaluate that expression in its local
+context. The green gutter arrow shown on hover and the editor's **▶** button
+perform the same action. Results use the Go reduction kernel running as WASM.
+They are separate from the source and are omitted from downloads. Tabs retain
+their results; editing clears results, including outputs that may depend on
+another edited file. Terms with open goals or unchecked dependencies cannot run.
+The Play button is enabled only for an evaluable term or complete selection.
+Use the small **⤢** button beside a result to open its value and type in a larger,
+indented view with syntax highlighting. Escape closes this read-only view.
+
+The native interpreter uses the same evaluator:
+
+```sh
+go run ./cmd/iccgo
+```
+
+```text
+> var answer = 40 + 2
+answer = 42 : int
+> answer + 1
+43 : int
+> :quit
+```
+
+The REPL accepts multiline functions, dependent types and inductive data. A
+failed submission leaves the previous environment intact. Use **:context** for
+bindings, **:reset** to discard submissions, and **:help** for commands.
+`go run ./cmd/iccgo path/to/file.ccgo` preloads a checked file and resolves local
+imports through its nearest `ccgo.mod`. Reset then returns to that preloaded
+environment. Long or deeply nested values may be abbreviated with `…`.
 
 ## Types are expressions
 
@@ -303,8 +343,8 @@ Project edits are stored in this browser; **Download** saves the current file.
 If a project or local dependency is missing, **Open project folder** in
 Problems loads the module folder. External dependencies are not downloaded.
 
-The parser, checker, language server and Web IDE are implemented. The
-checker supports dependent functions, concrete and symbolic universes,
+The parser, checker, interpreter, REPL, language server and Web IDE are
+implemented. The checker supports dependent functions, concrete and symbolic universes,
 leading type and universe argument inference, immutable dependent records,
 fixed arrays, sums, recursive and indexed inductive types, generated `.Rec`
 eliminators, exhaustive dependent patterns and structural recursion.
@@ -312,7 +352,7 @@ Propositional inductives enforce the restrictions on eliminating proofs
 into ordinary data. Chapter 17 of the default tutorial contains executable
 examples, including natural-number induction and indexed vectors.
 
-External dependency downloads and the interpreter/REPL remain to come.
+External dependency downloads remain to come.
 Array indexing currently requires a statically known index within bounds;
 array spreads, mutual recursion and general well-founded recursion are not
 implemented. Unsupported constructs produce diagnostics.
@@ -340,6 +380,7 @@ deploys successful `main` builds to GitHub Pages.
 
 For browser tests, run `npx playwright install --with-deps chromium`, then
 `npm run test:browser`. On macOS the tests use installed Google Chrome.
+Set `CCGO_PREVIEW_PORT` to use a separate preview port when testing a worktree.
 The native language server runs with `go run ./cmd/ccgo-lsp` over stdio.
 
 ## License

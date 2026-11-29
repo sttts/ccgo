@@ -72,6 +72,7 @@ type Inspection struct {
 	CheckedRanges     []Range            `json:"checkedRanges"`
 	CheckedLines      []int              `json:"checkedLines"`
 	EvaluationTargets []EvaluationTarget `json:"evaluationTargets"`
+	Evaluable         bool               `json:"evaluable"`
 }
 
 type ContextGroup struct {

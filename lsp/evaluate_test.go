@@ -51,3 +51,38 @@ func TestEvaluateErrorsAreInlineResultsAndDoNotStopTheService(t *testing.T) {
 		t.Fatalf("stale evaluation was not rejected: %+v", response)
 	}
 }
+
+func TestInspectionReportsExactEvaluationAvailability(t *testing.T) {
+	source := "package demo\n// comment\nvar answer = 40 + 2\n\nfunc F(x int) int { return x + ? }\n"
+	s := open(t, source)
+	doc := s.documents[testURI]
+	for _, test := range []struct {
+		offset int
+		want   bool
+	}{
+		{strings.Index(source, "package"), false},
+		{strings.Index(source, "comment"), false},
+		{strings.Index(source, "var answer"), true},
+		{strings.Index(source, "\n\n") + 1, false},
+		{strings.Index(source, "func F"), false},
+	} {
+		inspection := resultOf[Inspection](t, invoke(t, s, "ccgo/inspect", params(doc.position(test.offset)), 2))
+		if inspection.Evaluable != test.want {
+			t.Fatalf("offset %d: evaluable=%v, want %v", test.offset, inspection.Evaluable, test.want)
+		}
+	}
+	for _, test := range []struct {
+		text string
+		want bool
+	}{
+		{"40 + 2", true}, {"nswer", false}, {" ", false}, {"x + ?", false},
+	} {
+		start := strings.Index(source, test.text)
+		selection := params(doc.position(start))
+		selection["range"] = Range{Start: doc.position(start), End: doc.position(start + len(test.text))}
+		inspection := resultOf[Inspection](t, invoke(t, s, "ccgo/inspect", selection, 3))
+		if inspection.Evaluable != test.want {
+			t.Fatalf("%q: evaluable=%v, want %v", test.text, inspection.Evaluable, test.want)
+		}
+	}
+}

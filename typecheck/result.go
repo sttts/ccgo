@@ -61,9 +61,12 @@ type Info struct {
 	Type       string
 	Status     Status
 	Definition *parser.Span
-	scope      *scope
-	typ        term
-	value      term
+
+	// ScopeOnly supplies cursor context without certifying the source text.
+	ScopeOnly bool
+	scope     *scope
+	typ       term
+	value     term
 }
 
 type Result struct {
@@ -76,7 +79,7 @@ type Result struct {
 	Imports     []Import
 }
 
-// At returns the smallest checked source region containing a byte offset.
+// At returns the smallest source information region containing a byte offset.
 func (r *Result) At(offset int) *Info {
 	var best *Info
 	for i := range r.Infos {

@@ -25,7 +25,7 @@ func (c *checker) branchBlock(node *parser.Block, expected term, env environment
 }
 func (c *checker) sequence(statements []parser.Stmt, span parser.Span, expected term, env environment, next continuation) judgment {
 	if len(statements) == 0 {
-		c.result.Infos = append(c.result.Infos, Info{Span: span, Status: Checked, scope: env.head, typ: expected})
+		c.result.Infos = append(c.result.Infos, Info{Span: span, Status: Checked, ScopeOnly: true, scope: env.head, typ: expected})
 		if next != nil {
 			return next(env, expected)
 		}
@@ -39,7 +39,7 @@ func (c *checker) sequence(statements []parser.Stmt, span parser.Span, expected 
 		return bad()
 	}
 	statement, rest := statements[0], statements[1:]
-	c.result.Infos = append(c.result.Infos, Info{Span: parser.Span{Start: span.Start, End: statement.Range().Start}, Status: Checked, scope: env.head, typ: expected})
+	c.result.Infos = append(c.result.Infos, Info{Span: parser.Span{Start: span.Start, End: statement.Range().Start}, Status: Checked, ScopeOnly: true, scope: env.head, typ: expected})
 	tailUsed := false
 	tail := func(inner environment, typ term) judgment {
 		tailUsed = true

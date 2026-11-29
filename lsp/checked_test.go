@@ -38,7 +38,7 @@ func Partial(b bool) int {
 	if len(inspection.CheckedRanges) == 0 {
 		t.Fatal("inspection did not expose verified regions")
 	}
-	if !slices.Equal(inspection.CheckedLines, []int{0, 1, 5, 8}) {
+	if !slices.Equal(inspection.CheckedLines, []int{0, 1, 5, 8, 12}) {
 		t.Fatalf("incorrect complete lines around holes and errors: %v", inspection.CheckedLines)
 	}
 	for _, item := range []struct {
@@ -73,11 +73,11 @@ func Partial(b bool) int {
 
 func TestCheckedRegionsExcludeRecoveredSyntaxAndUseUTF16(t *testing.T) {
 	doc := checkDocument(testURI, "// 😀\r\nvar λ = \"😀\" // a completed line\r\nvar rest int = ?\r\n", 1)
-	want := Range{Start: Position{Line: 1}, End: Position{Line: 1, Character: 12}}
-	if regions := doc.checkedRanges(); len(regions) == 0 || regions[0] != want {
-		t.Fatalf("checked region lost UTF-16 coordinates: %+v, want first %+v", regions, want)
+	want := []Range{{Start: Position{}, End: Position{Line: 0, Character: 5}}, {Start: Position{Line: 1}, End: Position{Line: 1, Character: 32}}}
+	if regions := doc.checkedRanges(); len(regions) < 2 || !slices.Equal(regions[:2], want) {
+		t.Fatalf("checked regions lost UTF-16 coordinates: %+v, want first %+v", regions, want)
 	}
-	if !slices.Equal(doc.checkedLines, []int{1}) {
+	if !slices.Equal(doc.checkedLines, []int{0, 1, 3}) {
 		t.Fatalf("a trailing comment prevented a complete line from being checked: %v", doc.checkedLines)
 	}
 	broken := checkDocument(testURI, "func Broken() int { return 1", 1)
@@ -92,5 +92,72 @@ func TestCheckedRegionsExcludeRecoveredSyntaxAndUseUTF16(t *testing.T) {
 	separated.checkedRanges()
 	if !slices.Equal(separated.checkedLines, []int{0}) {
 		t.Fatal("separators between completed declarations must not prevent whole-line verification")
+	}
+}
+
+func TestCheckedParametersAndTriviaExcludeUnfinishedFunctionSyntax(t *testing.T) {
+	const source = `package demo
+type Implies(P, Q Prop) func(P) Q
+
+// Exercise: the comment is complete, including this ?.
+func ComposePractice(P, Q, R Prop, pq Implies(P, Q), qr Implies(Q, R), p P) R {
+
+    // A comment inside the unfinished body is also complete.
+    return ?
+}
+
+// The following definition checks independently.
+var later int = 42
+`
+	doc := checkDocument(testURI, source, 1)
+	if len(doc.result.Goals) != 1 || len(doc.result.Diagnostics) != 0 {
+		t.Fatalf("unexpected test program result: %+v", doc.result)
+	}
+	parameters := "P, Q, R Prop, pq Implies(P, Q), qr Implies(Q, R), p P"
+	for _, text := range []string{parameters, "// Exercise: the comment is complete, including this ?.", "// A comment inside the unfinished body is also complete."} {
+		start := strings.Index(source, text)
+		for offset := start; offset < start+len(text); offset++ {
+			if !checkedAt(doc, offset) {
+				t.Fatalf("completed text %q is missing green at byte %d", text, offset-start)
+			}
+		}
+	}
+	for _, text := range []string{"func ComposePractice(", "{", "    return ?", "}"} {
+		start := strings.Index(source, text)
+		for offset := start; offset < start+len(text); offset++ {
+			if checkedAt(doc, offset) {
+				t.Fatalf("unfinished syntax %q is green at byte %d", text, offset-start)
+			}
+		}
+	}
+	if !checkedAt(doc, strings.Index(source, ") R {")+2) {
+		t.Fatal("the completed result type must remain green")
+	}
+	if !slices.Equal(doc.checkedLines, []int{0, 1, 2, 3, 5, 6, 9, 10, 11, 12}) {
+		t.Fatalf("incorrect checked code, comments or blank lines: %v", doc.checkedLines)
+	}
+	inspection := doc.inspect(strings.Index(source, "    return"))
+	if len(inspection.Context) != 7 || inspection.Context[len(inspection.Context)-1].Name != "p" {
+		t.Fatalf("removing context-only shading lost the local context: %+v", inspection.Context)
+	}
+}
+
+func TestClosedStatementAfterLocalGoalRemainsVerified(t *testing.T) {
+	const source = "func Partial() int {\n    var unfinished int = ?\n    return 42\n}\n"
+	doc := checkDocument(testURI, source, 1)
+	if !checkedAt(doc, strings.Index(source, "return")) || checkedAt(doc, strings.Index(source, "{")) {
+		t.Fatal("the completed return must be verified without completing its enclosing body")
+	}
+	if !slices.Contains(doc.checkedLines, 2) {
+		t.Fatal("a closed statement after an unused local goal must get full-line shading")
+	}
+}
+
+func TestWrappedClosedParametersHaveCompleteLines(t *testing.T) {
+	const source = "func Partial(\n    A Type,\n    value A,\n) A {\n    return ?\n}\n"
+	doc := checkDocument(testURI, source, 1)
+	doc.checkedRanges()
+	if !slices.Equal(doc.checkedLines, []int{1, 2, 6}) {
+		t.Fatalf("completed parameter lines must include their separators: %v", doc.checkedLines)
 	}
 }

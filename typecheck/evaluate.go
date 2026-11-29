@@ -10,14 +10,61 @@ import (
 
 // Value is the normal form of a checked expression or declaration binding.
 type Value struct {
-	Name  string `json:"name,omitempty"`
-	Value string `json:"value"`
-	Type  string `json:"type"`
+	Name           string `json:"name,omitempty"`
+	Value          string `json:"value"`
+	Type           string `json:"type"`
+	FormattedValue string `json:"formattedValue,omitempty"`
+	FormattedType  string `json:"formattedType,omitempty"`
 }
 
 // Evaluate reduces a complete source expression or declaration in its checked
 // lexical context. Errors elsewhere in the document do not prevent evaluation.
 func (r *Result) Evaluate(span parser.Span) ([]Value, error) {
+	terms, err := r.evaluationTerms(span)
+	if err != nil {
+		return nil, err
+	}
+	var values []Value
+	for _, value := range terms {
+
+		k := &kernel{Remaining: conversionBudget}
+		closed, context := sourceCore(value.value, value.scope)
+		closedType, _ := sourceCore(value.typ, value.scope)
+		evaluated, err := core.Evaluate(closed, closedType, context, 10000000)
+		if err != nil {
+			return nil, err
+		}
+		for entry := value.scope; entry != nil; entry = entry.parent {
+			if entry.symbol.definition != nil {
+				if k.Definitions == nil {
+					k.Definitions = map[uint64]term{}
+				}
+				k.Definitions[entry.symbol.ID] = entry.symbol.definition
+			}
+		}
+		result := Value{Name: value.name, Value: evaluated, Type: k.Format(value.typ, 0)}
+		if k.Exhausted {
+			return nil, fmt.Errorf("evaluation exceeded the reduction budget")
+		}
+
+		values = append(values, result)
+	}
+	return values, nil
+}
+
+// CanEvaluate checks the same prerequisites as Evaluate without reducing terms.
+func (r *Result) CanEvaluate(span parser.Span) bool {
+	_, err := r.evaluationTerms(span)
+	return err == nil
+}
+
+type evaluationTerm struct {
+	name       string
+	value, typ term
+	scope      *scope
+}
+
+func (r *Result) evaluationTerms(span parser.Span) ([]evaluationTerm, error) {
 	var selected *Info
 	for i := range r.Infos {
 		info := &r.Infos[i]
@@ -52,39 +99,20 @@ func (r *Result) Evaluate(span parser.Span) ([]Value, error) {
 			}
 		}
 	}
-	format := func(name string, value, typ term) (Value, error) {
+	checked := func(name string, value, typ term) (evaluationTerm, error) {
 		if value == nil || uncertain(value) || uncertain(typ) {
-			return Value{}, fmt.Errorf("cannot evaluate a term with unresolved values or types")
+			return evaluationTerm{}, fmt.Errorf("cannot evaluate a term with unresolved values or types")
 		}
-		k := &kernel{Remaining: conversionBudget}
-		closed, context := sourceCore(value, selected.scope)
-		closedType, _ := sourceCore(typ, selected.scope)
-		evaluated, err := core.Evaluate(closed, closedType, context, 10000000)
-		if err != nil {
-			return Value{}, err
-		}
-		for entry := selected.scope; entry != nil; entry = entry.parent {
-			if entry.symbol.definition != nil {
-				if k.Definitions == nil {
-					k.Definitions = map[uint64]term{}
-				}
-				k.Definitions[entry.symbol.ID] = entry.symbol.definition
-			}
-		}
-		result := Value{Name: name, Value: evaluated, Type: k.Format(typ, 0)}
-		if k.Exhausted {
-			return Value{}, fmt.Errorf("evaluation exceeded the reduction budget")
-		}
-		return result, nil
+		return evaluationTerm{name: name, value: value, typ: typ, scope: selected.scope}, nil
 	}
 	if len(names) == 0 {
-		value, err := format("", selected.value, selected.typ)
+		value, err := checked("", selected.value, selected.typ)
 		if err != nil {
 			return nil, err
 		}
-		return []Value{value}, nil
+		return []evaluationTerm{value}, nil
 	}
-	var values []Value
+	var values []evaluationTerm
 	for _, name := range names {
 		if name.Name == "_" {
 			continue
@@ -93,7 +121,7 @@ func (r *Result) Evaluate(span parser.Span) ([]Value, error) {
 		if binding == nil || binding.status != Checked || binding.typeState != Checked {
 			return nil, fmt.Errorf("%s has no checked value", name.Name)
 		}
-		value, err := format(name.Name, binding.value, binding.Type)
+		value, err := checked(name.Name, binding.value, binding.Type)
 		if err != nil {
 			return nil, err
 		}

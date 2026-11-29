@@ -1,11 +1,40 @@
 export class FileNavigation {
-  constructor(tree, tabs, open, close, folders, saveFolders) {
+  constructor(tree, tabs, open, close, folders, saveFolders, scrollbar) {
     this.tree = tree;
     this.tabs = tabs;
     this.open = open;
     this.close = close;
     this.folders = folders;
     this.saveFolders = saveFolders;
+
+    // Keep overflow hints current without changing the active editor.
+    this.updateTabScroll = () => {
+      const extent = Math.max(0, tabs.scrollWidth - tabs.clientWidth);
+      scrollbar.hidden = extent <= 1;
+      scrollbar.max = extent;
+      scrollbar.value = tabs.scrollLeft;
+      if (extent > 1)
+        scrollbar.style.setProperty(
+          "--thumb-width",
+          `${Math.max(24, tabs.clientWidth ** 2 / tabs.scrollWidth)}px`,
+        );
+      tabs.parentElement.toggleAttribute(
+        "data-scroll-left",
+        tabs.scrollLeft > 1,
+      );
+      tabs.parentElement.toggleAttribute(
+        "data-scroll-right",
+        tabs.scrollLeft + tabs.clientWidth < tabs.scrollWidth - 1,
+      );
+    };
+    scrollbar.oninput = () => {
+      tabs.scrollLeft = Number(scrollbar.value);
+      this.updateTabScroll();
+    };
+    tabs.addEventListener("scroll", this.updateTabScroll);
+    new ResizeObserver(() => this.revealActiveTab()).observe(
+      tabs.parentElement,
+    );
     tree.onkeydown = (event) => {
       const items = [...tree.querySelectorAll('[role="treeitem"]')].filter(
         (item) => item.getClientRects().length,
@@ -62,6 +91,18 @@ export class FileNavigation {
       items[next].click();
       tabs.querySelector('[aria-selected="true"]')?.focus();
     };
+  }
+
+  revealActiveTab() {
+    const active = this.tabs.querySelector(".editor-tab.active");
+    if (active) {
+      const end = active.offsetLeft + active.offsetWidth;
+      if (active.offsetLeft < this.tabs.scrollLeft)
+        this.tabs.scrollLeft = active.offsetLeft;
+      else if (end > this.tabs.scrollLeft + this.tabs.clientWidth)
+        this.tabs.scrollLeft = end - this.tabs.clientWidth;
+    }
+    this.updateTabScroll();
   }
 
   folder(key, label, content) {
@@ -204,8 +245,6 @@ export class FileNavigation {
       return wrapper;
     });
     this.tabs.replaceChildren(...tabs);
-    this.tabs
-      .querySelector('[aria-selected="true"]')
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    this.revealActiveTab();
   }
 }

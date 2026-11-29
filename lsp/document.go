@@ -207,6 +207,7 @@ func (d *document) inspect(offset int) Inspection {
 	}
 	inspection.ContextGroups = d.contextGroups(offset)
 	inspection.EvaluationTargets = d.evaluationTargets()
+	inspection.Evaluable = d.canEvaluate(offset, offset)
 	return inspection
 }
 

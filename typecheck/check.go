@@ -331,7 +331,9 @@ func (c *checker) parameters(nodes []parser.Parameter, env environment) ([]param
 	var params []parameter
 	state := Checked
 	for _, node := range nodes {
+		before := env
 		typ := c.typeExpression(node.Type, env)
+		paramState := typ.status
 		name := ""
 		if node.Name != nil {
 			name = node.Name.Name
@@ -343,11 +345,13 @@ func (c *checker) parameters(nodes []parser.Parameter, env environment) ([]param
 			if env.current(name) {
 				c.error(node.Name.Range(), "duplicate-name", "duplicate parameter "+name)
 				state = Invalid
+				paramState = Invalid
 			} else {
 				env = env.add(&symbol{variable: param, value: param, slot: param.ID, status: typ.status, typeState: typ.status, span: node.Name.Range(), frame: env.frame})
 			}
 			c.info(node.Name, typ.value, typ.status, env)
 		}
+		c.info(node, typ.value, paramState, before)
 	}
 	return params, env, state
 }

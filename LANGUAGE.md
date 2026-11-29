@@ -1609,10 +1609,40 @@ The implementation is written in Go and built in successive layers:
 | Interpreter | `./interpreter` | Evaluation and a Scheme-style interactive REPL |
 | Web IDE | `./web` | Source editing, diagnostics, types, context and open goals |
 
-The parser, checker, language server and Web IDE are implemented. The
-interpreter and REPL remain a subsequent layer. Native editors and the
-browser use the same Go language service; the browser runs it as
-WebAssembly inside a Web Worker.
+The parser, checker, interpreter, REPL, language server and Web IDE are
+implemented. Native editors and the browser use the same Go language service;
+the browser runs it as WebAssembly inside a Web Worker.
+
+### Evaluation and the REPL
+
+Evaluation uses the reduction kernel that checks definitional equality. The
+checker retains elaborated expression values and lexical contexts. The
+interpreter normalizes a complete expression or declaration, returning each
+binding's name, value and type. It rejects holes, unchecked dependencies and
+errors in the selected region; independent checked terms elsewhere still run.
+Selecting a subexpression uses its existing lexical context, including local
+parameters. Reduction is bounded; deep displays can contain `…`.
+
+In the Web IDE, Shift+Enter evaluates the enclosing top-level term or declaration.
+A nonempty selection evaluates that complete expression instead. Hovering over
+a checked term shows a green run arrow in the gutter. Results appear below the
+term using public Monaco view-zone and overlay-widget APIs. They do not alter
+source or downloads. Results remain separate per editor tab and are cleared on
+edits, including cached dependent outputs. Pending requests are tied to a source
+revision, wait for its check, and cannot display a result from an older revision.
+The Play button follows the exact checked cursor or selection target and is
+disabled while its inspection is pending. A result's expand action opens a
+read-only Monaco editor containing indented, syntax-highlighted value and type
+text. The Go formatter preserves literal contents and handles dependent type
+applications without requiring Go-compatible type syntax. Edits also close an
+expanded result so it cannot retain a stale value.
+
+`go run ./cmd/iccgo` starts a Scheme-style REPL with Go-like source syntax.
+Declarations and expressions share a session; multiline input continues until
+its syntax is complete. Invalid or unfinished submissions are not committed to
+the environment. `:context`, `:reset`, `:help` and `:quit` inspect and control the
+session. An optional file argument preloads a checked source file, reading its
+local module snapshot from the nearest `ccgo.mod`; reset preserves this base.
 
 ### Current Checker Milestone
 
@@ -1718,15 +1748,22 @@ definitions below them can still be green. Editing revokes the enclosing verifie
 later regions until the next result; earlier completed regions retain green.
 The language service supplies revision-specific `checkedRanges` in UTF-16
 coordinates and zero-based `checkedLines` with each `ccgo/inspect` result.
+Checked parameter regions cover their names, grouped declarations and types,
+with whitespace and separators between adjacent completed regions. Valid
+comments and empty lines are complete independently of their surrounding code.
+Cursor-context ranges do not certify syntax: an unfinished function's prefix,
+body braces and indentation before an unfinished statement remain unshaded.
 Status markers appear only in Monaco's right-hand overview, with orange for
 actual goals and red for errors. Clicking one opens its source or dependency
 goal; the left margin retains line numbers and folding controls.
 
 The toolbar's question-mark arrows navigate to the previous or next open goal,
-wrapping at the ends of the current file. They also open the first unfinished
+stopping at the ends of the current file. They also open the first unfinished
 proof of an incomplete dependency. Each icon contains both a question mark and
 a direction arrow, separate from the plain history arrows. The controls are
-disabled while checking or when no goals remain.
+disabled while checking or when no goals remain. Each arrow is grayed out if
+there is no goal in its direction from the cursor, including immediately after
+cursor movement; navigation never wraps around.
 
 The left pane provides Monaco's command palette, find and replace,
 folding, completion, hover, go to definition and document symbols. The
@@ -1789,6 +1826,11 @@ Explorer. Opening multiple individual files is supported. Source text,
 project snapshots, tab order and the active file are saved in browser storage;
 older single-draft storage is migrated without discarding its source.
 
+When the tab strip overflows, a visible horizontal scrollbar and subtle edge
+shadows indicate further tabs. Scrolling does not change the active editor.
+Opening or selecting a file reveals its whole tab, including the close button.
+Overflow updates when the window or Explorer width changes.
+
 Browser Back and Forward, the editor's navigation arrows and Alt+Left/Right
 share one navigation history. Before a jump, the editor records the source
 file and selection; returning restores that location, reopening a closed
@@ -1845,6 +1887,16 @@ Browser tests exercise the built site. On macOS they use installed Google
 Chrome; other platforms use Playwright's Chromium.
 
 ### Language Server
+
+`ccgo/evaluate` accepts `textDocument`, `position`, `version` and an optional
+selection `range`. Coordinates use the negotiated UTF-16 encoding. It returns
+`{uri, version, range, values: [{name?, value, type}], error?}`. Evaluation errors
+are ordinary inline results, while obsolete source versions are rejected with
+the same version error as other editor requests. `ccgo/inspect` additionally
+reports `evaluationTargets` with top-level source ranges and checking status.
+The inspection's `evaluable` flag applies to its cursor or optional selection;
+each target additionally reports its own availability. Evaluated values include
+`formattedValue` and `formattedType` strings for the expanded display.
 
 `go run ./cmd/ccgo-lsp` starts the native language server on standard input
 and output using LSP `Content-Length` framing. It supports initialization,

@@ -251,20 +251,74 @@ body[data-explorer="false"] .workspace {
   font-size: 0.6875rem;
   line-height: 1.6;
 }
-.editor-tabs {
+.editor-tab-strip {
+  position: relative;
   display: flex;
+  flex-direction: column;
   flex-shrink: 0;
   min-height: 39px;
-  overflow-x: auto;
+  min-width: 0;
   background: var(--chrome);
   border-bottom: 1px solid var(--border);
-  scrollbar-width: thin;
+}
+.editor-tabs {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.editor-tabs::-webkit-scrollbar {
+  display: none;
+}
+.tab-scrollbar {
+  appearance: none;
+  flex-shrink: 0;
+  width: 100%;
+  height: 6px;
+  margin: 0;
+  background: var(--chrome);
+  cursor: pointer;
+}
+.tab-scrollbar::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--thumb-width);
+  height: 6px;
+  border-radius: 3px;
+  background: var(--muted);
+}
+.tab-scrollbar::-moz-range-thumb {
+  width: var(--thumb-width);
+  height: 6px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--muted);
+}
+.editor-tab-strip::before,
+.editor-tab-strip::after {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 6px;
+  width: 14px;
+  pointer-events: none;
+}
+.editor-tab-strip[data-scroll-left]::before {
+  content: "";
+  left: 0;
+  background: linear-gradient(to right, var(--chrome), transparent);
+}
+.editor-tab-strip[data-scroll-right]::after {
+  content: "";
+  right: 0;
+  background: linear-gradient(to left, var(--chrome), transparent);
 }
 .editor-tab {
   display: flex;
   align-items: stretch;
   flex-shrink: 0;
-  max-width: 240px;
+  max-width: min(240px, 100%);
   border-right: 1px solid var(--border);
   border-top: 2px solid transparent;
 }
@@ -312,6 +366,9 @@ body[data-explorer="false"] .workspace {
   flex-shrink: 0;
   gap: 2px;
   border-radius: 4px;
+  background: var(--raised);
+}
+.goal-navigation:has(button:enabled) {
   background: var(--goal-soft);
 }
 .goal-navigation-button {
@@ -319,6 +376,9 @@ body[data-explorer="false"] .workspace {
   height: 25px;
   padding: 2px;
   color: var(--goal);
+}
+.goal-navigation-button:disabled {
+  color: var(--muted);
 }
 .goal-navigation-button svg {
   width: 32px;
@@ -862,6 +922,86 @@ dialog code {
 .monaco-editor .ccgo-checked,
 .monaco-editor .ccgo-checked-line {
   background: #3676511c;
+}
+.evaluate-button,
+.monaco-editor .ccgo-run-glyph {
+  color: var(--success);
+}
+.monaco-editor .ccgo-run-glyph {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.monaco-editor .ccgo-run-glyph::after {
+  content: "▶";
+  color: var(--success);
+  font-size: 15px;
+}
+.monaco-editor .evaluation-output {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--success);
+  background: var(--accent-soft);
+  color: var(--text);
+  font: 13px/25px var(--code-font);
+}
+.monaco-editor .evaluation-output.error {
+  border-left-color: var(--error);
+}
+.evaluation-content {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  white-space: pre;
+  user-select: text;
+}
+.evaluation-type {
+  color: var(--muted);
+}
+.evaluation-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.evaluation-actions {
+  display: flex;
+  align-self: flex-start;
+  flex-shrink: 0;
+}
+.evaluation-close,
+.evaluation-expand {
+  align-self: flex-start;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  width: 25px;
+  height: 25px;
+  padding: 0;
+}
+.evaluation-expand {
+  color: var(--accent);
+  font-size: 20px;
+}
+.evaluation-dialog {
+  width: min(1050px, calc(100vw - 32px));
+  max-width: none;
+  height: min(800px, 85dvh);
+  padding: 18px;
+}
+.evaluation-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.evaluation-dialog .dialog-heading {
+  flex-shrink: 0;
+}
+#evaluation-expanded-editor {
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--border);
 }
 .ccgo-selected-goal {
   background: #d5a03322;
