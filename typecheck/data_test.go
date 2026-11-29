@@ -80,6 +80,7 @@ var no Pick(IsOne(two), int, string) = "no"
 func TestNonStructuralAndMissingCasesAreRejected(t *testing.T) {
 	for _, body := range []string{
 		`func Loop(n Nat) Nat { return Loop(n) }`,
+		`func Loop(n Nat) Nat { var self = Loop; return n }`,
 		`func Loop(n Nat) Nat { switch n { case x: return Loop(x) } }`,
 		`func Loop(n Nat) Nat { switch n { case Nat{Zero: _}: return n; case Nat{Succ: k}: return Loop(Nat{Succ: k}) } }`,
 		`func Missing(n Nat) bool { switch n { case Nat{Zero: _}: return true } }`,
@@ -100,6 +101,8 @@ func Use(T Type(u), x T) T { return Identity(x) }
 type Box(T Type(u)) struct { Value T }
 var boxed Box(Type(1)) = Box(Type(1)){Value: Type(0)}
 var universe Type(1) = boxed.Value
+type UniverseAt Type(u)
+var onlyLevelParameter Type(2) = UniverseAt(1)
 `)
 }
 

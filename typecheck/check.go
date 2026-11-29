@@ -211,7 +211,7 @@ func (c *checker) expression(expr parser.Expr, env environment, expected term) (
 			return bad()
 		}
 		if binding.active {
-			c.error(node.Range(), "unsupported-recursion", "recursive definitions require structural termination checking, which is not implemented yet")
+			c.error(node.Range(), "recursive-reference", "a recursive function can only be used in a direct call on a structurally smaller argument")
 			return judgment{value: unknown{}, typ: binding.typ, status: Invalid}
 		}
 		if binding.prelude && node.Name == "Sort" {
@@ -362,10 +362,10 @@ func (c *checker) declaration(decl parser.Decl, env environment) (environment, S
 		body := c.typeExpression(node.Type, inner)
 		typ, value, state = body.typ, body.value, combine(paramState, body.status)
 		if len(node.Indices) != 0 || node.Universe != nil {
-			c.error(node.Range(), "unsupported-feature", "indexed and explicitly sorted inductive declarations are not implemented yet")
+			c.error(node.Range(), "data-declaration", "indices and data-universe annotations require a struct or sum declaration")
 			state = Invalid
 		}
-		if len(node.Params) != 0 {
+		if len(params) != 0 {
 			typ = c.functionType(params, body.typ)
 			value = &functionValue{typ: typ.(*functionType), body: body.value}
 		}
