@@ -264,6 +264,101 @@ test("context groups stay expanded per editor while local context follows the cu
   await expect(axioms).toHaveAttribute("open", "");
 });
 
+test("typing inside an identifier retains context until the real checker updates it", async ({
+  page,
+}) => {
+  // Slow the real language-worker transport so the pending view is observable.
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message, ...options) {
+      if (message?.method === "textDocument/didChange") {
+        setTimeout(() => send.call(this, message, ...options), 500);
+      } else send.call(this, message, ...options);
+    };
+  });
+  await page.goto("./");
+  await openSource(
+    page,
+    "package demo\nvar global = 42\nfunc Identity(T Type, value T) T {\n    return value\n}\n",
+  );
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await goToLine(page, "4:14");
+  await expect(page.locator("#expected-type")).toHaveText("T");
+  const local = page.locator('[data-context-group="local"]');
+  const file = page.locator('[data-context-group="file"]');
+  await file.locator("summary").click();
+  await expect(file).toContainText("global");
+  await page.evaluate(() => {
+    const root = document.getElementById("context-list");
+    const local = root.querySelector('[data-context-group="local"]');
+    const row = [...local.querySelectorAll(".context-binding")].find(
+      (node) => node.querySelector(".binding-name").textContent === "value",
+    );
+    window.contextTrace = { local, row, detached: false, placeholder: false };
+    new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.removedNodes) {
+          if (
+            node === local ||
+            node === row ||
+            node.contains?.(local) ||
+            node.contains?.(row)
+          )
+            window.contextTrace.detached = true;
+        }
+      }
+      if (root.textContent.includes("Checking the current context"))
+        window.contextTrace.placeholder = true;
+    }).observe(root, { childList: true, subtree: true });
+  });
+  const input = page.getByRole("textbox", {
+    name: "ccgo source editor",
+    exact: true,
+  });
+  await input.press("x");
+  await input.press("y");
+  await input.press("z");
+  await page.getByRole("tab", { name: "test.ccgo", exact: true }).click();
+  await expect(page.locator("#check-status")).toHaveText("Checking…");
+  await expect(page.locator(".inspector")).toHaveAttribute("aria-busy", "true");
+  await expect(page.locator("#expected-type")).toHaveText("T");
+  await expect(page.locator("#context-count")).toHaveText("3");
+  await expect(local).toContainText("value");
+  await expect(file).toHaveAttribute("open", "");
+  await expect(page.locator("#context-list")).not.toContainText("Checking");
+  await expect(page.locator("#check-status")).toHaveText("1 error");
+  await expect(page.locator(".inspector")).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
+  expect(
+    await page.evaluate(() => ({
+      detached: window.contextTrace.detached,
+      placeholder: window.contextTrace.placeholder,
+      sameLocal:
+        window.contextTrace.local ===
+        document.querySelector('[data-context-group="local"]'),
+      sameRow: window.contextTrace.row.isConnected,
+    })),
+  ).toEqual({
+    detached: false,
+    placeholder: false,
+    sameLocal: true,
+    sameRow: true,
+  });
+
+  // A genuine context change still replaces the old binding with the new one.
+  await input.press("ControlOrMeta+A");
+  await page.keyboard.insertText(
+    "package demo\nvar global = 42\nfunc Identity(T Type, item T) T {\n    return item\n}\n",
+  );
+  await goToLine(page, "4:14");
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await expect(local).toContainText("item");
+  await expect(local).not.toContainText("value");
+  await expect(file).toHaveAttribute("open", "");
+});
+
 test("each import has a collapsible context row and a direct source opener", async ({
   page,
 }) => {

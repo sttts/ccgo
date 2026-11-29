@@ -16,6 +16,7 @@ import {
 import "./styles.css";
 
 const $ = (id) => document.getElementById(id);
+const inspectorPane = document.querySelector(".inspector");
 const storageKey = "ccgo.workspace.v2";
 const workspace = new Workspace(
   readStorage(storageKey, null),
@@ -43,6 +44,7 @@ let dark = readStorage(
   matchMedia("(prefers-color-scheme: dark)").matches,
 );
 let client, queue, inspection, serviceStarted;
+let displayedInspectionURI = null;
 let ready = false;
 let generation = 0;
 let cursorRequest = 0;
@@ -172,25 +174,35 @@ function status(state, text, millis) {
 function pending() {
   inspection = null;
   cursorRequest++;
-  $("expected-type").textContent = "…";
-  $("selection-status").textContent = ready ? "Checking…" : "Starting…";
-  $("type-caption").textContent = "Waiting for the current source revision.";
-  $("context-list").replaceChildren(empty("Checking the current context…"));
-  $("context-count").textContent = "…";
-  $("goal-count").textContent = "…";
-  $("problem-count").textContent = "…";
-  $("goal-list").replaceChildren(
-    empty("Waiting for the current source revision."),
+  inspectorPane.setAttribute(
+    "aria-busy",
+    String(document.body.dataset.service !== "error"),
   );
-  $("problem-list").replaceChildren(
-    empty("Waiting for the current source revision."),
-  );
-  $("complete-button").hidden = true;
+
+  // Keep the last view of this file until its next revision has been checked.
+  if (!model || displayedInspectionURI !== uri.toString()) {
+    displayedInspectionURI = null;
+    $("expected-type").textContent = "…";
+    $("selection-status").textContent = ready ? "Checking…" : "Starting…";
+    $("type-caption").textContent = "Waiting for the current source revision.";
+    $("context-list").replaceChildren(empty("Checking the current context…"));
+    $("context-count").textContent = "…";
+    $("goal-count").textContent = "…";
+    $("problem-count").textContent = "…";
+    $("goal-list").replaceChildren(
+      empty("Waiting for the current source revision."),
+    );
+    $("problem-list").replaceChildren(
+      empty("Waiting for the current source revision."),
+    );
+    $("complete-button").hidden = true;
+    goalDecorations.clear();
+    gutterDecorations.clear();
+    gutterLines.clear();
+    if (model) monaco.editor.setModelMarkers(model, "ccgo", []);
+  }
+  $("complete-button").disabled = true;
   $("next-goal-button").disabled = true;
-  goalDecorations.clear();
-  gutterDecorations.clear();
-  gutterLines.clear();
-  if (model) monaco.editor.setModelMarkers(model, "ccgo", []);
   if (document.body.dataset.service !== "error")
     status("checking", ready ? "Checking…" : "Starting language service…");
 }
@@ -206,6 +218,7 @@ function fatal(error) {
   $("selection-status").textContent = "Service stopped";
   $("type-caption").textContent =
     "Your draft is still editable and can be downloaded.";
+  inspectorPane.setAttribute("aria-busy", "false");
   status("error", "Language service unavailable");
 }
 
@@ -273,6 +286,7 @@ async function startService() {
     document.body.dataset.service = "ready";
     $("check-button").disabled = !model;
     if (!model) {
+      inspectorPane.setAttribute("aria-busy", "false");
       status("ready", "Open or create a file");
       $("expected-type").textContent = "—";
       $("selection-status").textContent = "No file";
@@ -358,6 +372,7 @@ function listButton(kind, symbol, text, detail, range) {
 
 function renderInspection() {
   const value = inspection;
+  displayedInspectionURI = value.uri;
   const selected = value.selection;
   document
     .querySelector(".type-section")
@@ -378,6 +393,7 @@ function renderInspection() {
       ? "Inferred in the visible context below."
       : "Select an expression or an open goal to inspect it.";
   $("complete-button").hidden = !selected?.goal;
+  $("complete-button").disabled = false;
   $("context-count").textContent = value.contextGroups.reduce(
     (sum, group) => sum + group.bindings.length,
     0,
@@ -442,6 +458,7 @@ function renderInspection() {
       (value.status === "checked" ? "Checked" : "Checking blocked"),
     value.checkMillis,
   );
+  inspectorPane.setAttribute("aria-busy", "false");
 }
 
 function incompleteDependency(diagnostic) {
@@ -888,7 +905,10 @@ function activateDocument(id, selection, record = true) {
   const previous = model;
   useModel(workspace.document, selection);
   if (previous !== model) restartService();
-  else inspect();
+  else {
+    if (ready) queue.flush();
+    inspect();
+  }
   if (record) navigation?.push();
   if (model) editor.focus();
   changingDocument = false;
@@ -920,6 +940,12 @@ function selectProjectFile(name) {
 }
 
 function openLocation(location) {
+  if (
+    model &&
+    location.uri === uri.toString() &&
+    queue?.checked !== model.getVersionId()
+  )
+    return false;
   const doc = Object.values(workspace.documents).find(
     (doc) => documentURI(doc).toString() === location.uri,
   );

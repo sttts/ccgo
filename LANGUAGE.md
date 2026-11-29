@@ -1685,6 +1685,11 @@ Checking runs in a worker automatically as the program is edited, without
 blocking typing. Results belong to a particular source revision; results from an
 older revision cannot overwrite the current diagnostics or context.
 
+While checking edits to the same file, the inspector retains its previous
+view until the current revision's result arrives. Unchanged context sections
+remain mounted, preserving expansion, focus and scroll position while typing.
+Loading another file clears the previous file's inspection instead.
+
 The left pane provides Monaco's command palette, find and replace,
 folding, completion, hover, go to definition and document symbols. The
 right pane shows the current type, visible bindings, navigable goals
