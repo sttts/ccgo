@@ -1,4 +1,5 @@
 import CCGo.Source.Examples
+import CCGo.Source.Confluence
 
 -- The model and hierarchy arguments remain explicit hypotheses. The axioms
 -- audited here are Lean's standard axioms, not new consistency assumptions.
@@ -37,6 +38,14 @@ import CCGo.Source.Examples
 /-- info: 'CCGo.Source.preservation' does not depend on any axioms -/
 #guard_msgs in
 #print axioms CCGo.Source.preservation
+
+/-- info: 'CCGo.Source.confluence' does not depend on any axioms -/
+#guard_msgs in
+#print axioms CCGo.Source.confluence
+
+/-- info: 'CCGo.Source.ComputationalEq.piInjective' does not depend on any axioms -/
+#guard_msgs in
+#print axioms CCGo.Source.ComputationalEq.piInjective
 
 /-- info: 'CCGo.Source.TreeHierarchy.familySmall' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

@@ -66,7 +66,8 @@ the derivation theorem.
 
 The formula model uses Lean computation. The dependent source calculus also
 proves type preservation for a typed computational relation and for outer let
-contractions. The following properties for the full ccgo reduction relation
+contractions. Its beta/zeta reduction is confluent on all raw terms.
+The following properties for the full ccgo reduction relation
 remain separate goals. [Reduction theorem and scope](source-calculus.md#reduction)
 
 | Property | What a proof would establish for well-typed ccgo terms |
