@@ -25,6 +25,21 @@ The editor uses [Monaco](https://microsoft.github.io/monaco-editor/).
 [Tutorial](web/tutorial.ccgo) · [Language](LANGUAGE.md) ·
 [IDE guide](IDE.md) · [Tactic design](TACTICS.md)
 
+## Contents
+
+- [Go Like Terms with Few Extensions](#go-like-terms-with-few-extensions)
+- [Programs are proofs](#programs-are-proofs)
+- [Types are values](#types-are-values)
+- [The lambda cube](#the-lambda-cube)
+- [Induction and recursion](#induction-and-recursion)
+- [Lean Go: interactive proofs](#lean-go-interactive-proofs)
+- [The Riemann hypothesis](#the-riemann-hypothesis)
+- [Correctness](#correctness)
+- [Run it locally](#run-it-locally)
+- [Build and test](#build-and-test)
+- [Advanced: extending Lean Go tactics](#advanced-extending-lean-go-tactics)
+- [License](#license)
+
 ## Go Like Terms with Few Extensions
 
 ```go
