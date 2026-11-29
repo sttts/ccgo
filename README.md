@@ -25,6 +25,50 @@ The editor uses [Monaco](https://microsoft.github.io/monaco-editor/).
 [Tutorial](web/tutorial.ccgo) · [Language](LANGUAGE.md) ·
 [IDE guide](IDE.md) · [Tactic design](TACTICS.md)
 
+## Go Like Terms with Few Extensions
+
+```go
+package terms
+
+type Point struct { X int; Y int }
+type Maybe(T Type) sum { None struct{}; Some T }
+
+func UnwrapOr(T Type, value Maybe(T), fallback T) T {
+    switch value {
+    case Maybe(T){None: _}: return fallback
+    case Maybe(T){Some: x}: return x
+    }
+}
+
+var increment func(int) int = func(n int) int { return n + 1 }
+var point Point = Point{X: increment(41), Y: 0}
+var optional Maybe(Point) = Maybe(Point){Some: point}
+var chosen Point = UnwrapOr(optional, Point{X: 0, Y: 0})
+```
+
+A `struct` contains all its fields; a `sum` chooses one constructor.
+`func(int) int` is a function type, and `func(n int) int { ... }` is a function
+abstraction. `T Type` abstracts over a type, making `Maybe` a type constructor.
+Calls use Go-style argument lists; the type argument to `UnwrapOr` is inferred.
+
+### The Ellipse: `?`
+
+`?` is a placeholder for a term of **any expected type**. Think of
+`panic("TODO")` in a Go function stub: **there is work left to do here**.
+
+```go
+package unfinished
+
+var number int = ?
+var message string = ?
+func Todo(T Type) T { return ? }
+```
+
+Each `?` leaves an open goal. The IDE shows its expected type and local
+context: `int`, `string`, and `T` above, with `T Type` available inside `Todo`.
+The enclosing declaration stays incomplete until the goal is solved.
+Completed programs and proofs have no open goals.
+
 ## Programs are proofs
 
 Read a type as a proposition and a value as its evidence. The universe `Prop`
