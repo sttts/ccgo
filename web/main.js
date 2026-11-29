@@ -87,6 +87,7 @@ const editor = monaco.editor.create($("editor"), {
   bracketPairColorization: { enabled: true },
   quickSuggestions: { other: true, comments: false, strings: false },
   suggest: { showWords: false },
+  fixedOverflowWidgets: true,
   wordBasedSuggestions: "off",
   wordWrap: examples[currentExample]?.wordWrap ?? "off",
   stickyScroll: { enabled: false },
