@@ -128,12 +128,26 @@
         </p>
       </aside>
       <section class="source-pane" aria-label="Source code">
-        <div
-          id="editor-tabs"
-          class="editor-tabs"
-          role="tablist"
-          aria-label="Open files"
-        ></div>
+        <div class="editor-tab-strip">
+          <div
+            id="editor-tabs"
+            class="editor-tabs"
+            role="tablist"
+            aria-label="Open files"
+          ></div>
+          <input
+            id="tabs-scrollbar"
+            class="tab-scrollbar"
+            type="range"
+            min="0"
+            max="0"
+            value="0"
+            step="any"
+            aria-label="Scroll open tabs"
+            aria-controls="editor-tabs"
+            hidden
+          />
+        </div>
         <div class="source-tools">
           <button
             id="explorer-button"

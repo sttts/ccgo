@@ -58,6 +58,8 @@ including files reached through imports, proof goals and F12. Each file
 retains its edits, undo history and cursor while switching tabs. Closing a
 tab keeps the file in the Explorer; open tabs and source text are restored
 after reloading. **Open file** also accepts several files at once.
+When tabs do not fit, a visible scrollbar and subtle edge shadows show where
+more tabs are available. Scrolling keeps the current file active.
 
 Use the browser's Back and Forward buttons, the editor's arrow buttons or
 Alt+Left/Right to return to earlier files and cursor positions. This also

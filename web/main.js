@@ -116,6 +116,7 @@ const fileNavigation = new FileNavigation(
       localStorage.setItem("ccgo.tree.v1", JSON.stringify(state));
     } catch {}
   },
+  $("tabs-scrollbar"),
 );
 
 renderFiles();

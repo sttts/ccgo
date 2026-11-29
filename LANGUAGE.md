@@ -1796,6 +1796,11 @@ Explorer. Opening multiple individual files is supported. Source text,
 project snapshots, tab order and the active file are saved in browser storage;
 older single-draft storage is migrated without discarding its source.
 
+When the tab strip overflows, a visible horizontal scrollbar and subtle edge
+shadows indicate further tabs. Scrolling does not change the active editor.
+Opening or selecting a file reveals its whole tab, including the close button.
+Overflow updates when the window or Explorer width changes.
+
 Browser Back and Forward, the editor's navigation arrows and Alt+Left/Right
 share one navigation history. Before a jump, the editor records the source
 file and selection; returning restores that location, reopening a closed
