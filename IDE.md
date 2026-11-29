@@ -1,0 +1,148 @@
+# Using the ccgo IDE
+
+[**Open the web IDE →**](https://sttts.github.io/ccgo/) · [Language overview](README.md)
+
+The IDE runs directly in your browser, without installation. Edit source on
+the left; inspect types, contexts and open goals on the right. Completion,
+hover and error underlines use the Go checker running as WebAssembly in a
+worker. Checking runs automatically as you type.
+
+## Tutorial and examples
+
+New sessions open the [complete tutorial](web/tutorial.ccgo) at the beginning.
+It covers dependent functions, propositions, proofs, inductive types, the
+lambda cube, universes and terminating control flow. Seven goals are exercises,
+with hints and solutions in the same file. Returning sessions restore saved
+files and cursor positions.
+
+A [Riemann](web/riemann/riemann.ccgo) tab starts beside the tutorial. Its statement
+and supporting definitions are checked; `RiemannProof` has one open goal.
+Supporting files are available in **Examples → riemann** or through F12.
+Closing the tab is remembered.
+
+The Explorer's **Examples** group contains the tutorial, the cross-package
+proof example under **imports**, and the Riemann project. Examples reuse their
+saved documents so opening one retains edits. Edited copies of retired examples
+remain available under **Files**.
+
+## Files and tabs
+
+Use **New file** in the Explorer header to create a named `.ccgo` file.
+With an open project, it joins that project and inherits a sibling's package
+name when available. Otherwise it starts a local `playground` module.
+The header's compact icons also provide **Open file**, **Open project** and
+**Download**; hovering shows their names.
+
+Files open in separate tabs, including files reached through imports, proof
+goals and F12. Each file retains its edits, undo history, cursor and scroll
+position while switching tabs. Closing a tab keeps its source in the Explorer.
+Open tabs and source text are restored after reloading. **Open file** accepts
+several files at once.
+
+When tabs do not fit, a visible scrollbar and subtle edge shadows show where
+more tabs are available. Scrolling keeps the current file active. Opening a
+file reveals its full tab, including the close button.
+
+Explorer folders can be collapsed with a click or arrow keys. Their state
+survives cursor movement, tab changes and reloads. Definition and proof jumps
+reveal the destination's folders.
+
+Edits are saved in this browser. **Download** exports the current source file;
+it does not include inline evaluation results.
+
+## Checked regions and open goals
+
+Green backgrounds mark fully checked terms. When all code on a line is checked,
+its background spans the editor width, including valid `package` clauses.
+Comments and empty lines are green too. Checked parameter declarations include
+their names and the spaces between them. An unfinished function's name and body
+braces remain unshaded, as does the indentation before an open `return ?`.
+Open goals, errors and uses of unfinished definitions stay outside the green
+regions; independent completed parts below them can still be green.
+Editing revokes the enclosing checked region and later regions until the next
+check; earlier completed regions retain green.
+
+Select `?` to see its expected type and local context. Replace it with a term,
+or use **Ctrl Space** for completion. Each hole is a separate goal. `_` is an
+ignored binder or pattern wildcard, rather than an open term.
+
+Status markers appear in the overview on the right. Orange marks open goals;
+red marks errors. Click a marker to open its source or unfinished import proof.
+The question-mark arrows above the editor jump to the previous or next goal.
+Each arrow is gray when no goal lies in its direction from the cursor.
+Without open goals, both are disabled; navigation stops at the first and last.
+Unfinished imports lead directly to their open proof.
+
+## Types and context
+
+The context pane groups visible bindings under **Local**, **Axioms**,
+**Current File**, **Package** and one collapsible row per import. Local stays
+open; the other sections remember their expanded state per editor file,
+including after reload. Imported files and binding definitions open with a
+click. Axioms is currently empty: the language has no axiom declarations;
+function parameters and local proof assumptions appear under Local.
+
+## Navigation and direct links
+
+Use F12 to open a definition or an imported package's source. The browser's
+Back and Forward buttons, the editor's plain arrow buttons and Alt+Left/Right
+return to earlier files and cursor positions, including jumps within one file.
+Monaco remains the unmodified npm package; ccgo's Explorer, tabs and navigation
+use its public APIs.
+
+Files and positions can be opened directly, for example
+[the tutorial](https://sttts.github.io/ccgo/#file=tutorial.ccgo&line=20&column=1)
+or [Riemann's proof](https://sttts.github.io/ccgo/#file=riemann/riemann.ccgo&line=32&column=6).
+Lines and columns start at one. A direct link focuses the editor at its target,
+so typing works without another click. Switching tabs and moving the cursor
+update the address; cursor movement replaces the current history entry so Back
+returns to earlier jumps. Built-in example links work in a fresh browser.
+Links to personal files and projects require those files in that browser's
+workspace; their contents are not embedded in the URL.
+
+## Evaluate values
+
+Press **Shift+Enter** in a term or declaration to show its value and type below
+the code. Select a complete expression to evaluate that expression in its local
+context. The green gutter arrow shown on hover and the editor's **▶** button
+perform the same action. Results use the Go reduction kernel running as WASM.
+They are separate from the source and omitted from downloads. Tabs retain
+their results; editing clears results, including outputs that may depend on
+another edited file. Terms with open goals or unchecked dependencies cannot run.
+The Play button is enabled only for an evaluable term or complete selection.
+Use the small **⤢** button beside a result to open its value and type in a larger,
+indented view with syntax highlighting. Escape closes this read-only view.
+
+The [native REPL](README.md#run-it-locally) accepts multiline functions,
+dependent types and inductive data. A failed submission leaves the previous
+environment intact. Use **:context** for bindings, **:reset** to discard
+submissions, and **:help** for commands.
+`go run ./cmd/iccgo path/to/file.ccgo` preloads a checked file and resolves local
+imports through its nearest `ccgo.mod`. Reset returns to that preloaded
+environment. Long or deeply nested values may be abbreviated with `…`.
+
+## Projects and imports
+
+Source files accept Go-style `package` clauses and import syntax. A
+`ccgo.mod` identifies the module with a single line and no dependency list:
+
+```text
+module example.com/project
+```
+
+Use **Open project** to select a local folder with `ccgo.mod` and `.ccgo` files.
+The Explorer shows the project's source folders. Imports resolve packages within
+that module, with Go-style exported names and aliases. No remote dependencies
+are fetched.
+
+An orange marker at an import means the loaded dependency contains actual open
+`?` goals, including in transitive imports. Click the marker or **Open ? goal**
+in Problems to jump to the unfinished proof. F12 on the import path opens its
+source file. The message identifies the first goal's file and line.
+Complete the proof to clear the marker; the checker updates automatically.
+Missing packages and invalid proofs produce red errors.
+Try **Examples → imports → main.ccgo** to follow this workflow.
+
+If a project or local dependency is missing, **Open project folder** in Problems
+loads the module folder. Project edits persist in this browser;
+**Download** saves the current file.
