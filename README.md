@@ -45,6 +45,9 @@ header; hovering shows their names. Checking runs automatically as you type.
 
 Green backgrounds mark fully checked terms. When all code on a line is checked,
 its background spans the editor width, including valid `package` clauses.
+Comments and empty lines are green too. Checked parameter declarations include
+their names and the spaces between them. An unfinished function's name and body
+braces remain unshaded, as does the indentation before an open `return ?`.
 Open goals, errors and uses of unfinished definitions stay outside the green
 regions; independent completed parts below them can still be green.
 Status markers appear only in the overview on the right. Orange marks open goals;

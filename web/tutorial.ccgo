@@ -9,6 +9,7 @@
 // Seven open goals are exercises. The ? arrows above the code go to the
 // previous or next goal, wrapping at either end.
 // Green backgrounds mark checked terms, spanning the width of checked lines.
+// Comments and blank lines are green too; unfinished function syntax is not.
 // Orange markers on the right locate goals; red markers locate errors.
 // Use Ctrl Space for completion and F1 for commands. Checking is automatic.
 // Hints accompany the exercises; solutions are at the bottom of this file.

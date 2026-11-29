@@ -8,32 +8,34 @@ func (c *checker) block(node *parser.Block, expected term, env environment) judg
 	startEnv := env
 	previous := node.Range().Start
 	for _, stmt := range node.Statements {
-		c.result.Infos = append(c.result.Infos, Info{Span: parser.Span{Start: previous, End: stmt.Range().Start}, Status: state, scope: env.head, typ: expected})
+		c.result.Infos = append(c.result.Infos, Info{Span: parser.Span{Start: previous, End: stmt.Range().Start}, Status: state, ScopeOnly: true, scope: env.head, typ: expected})
 		before := env
+		statementState := Checked
 		switch stmt := stmt.(type) {
 		case *parser.DeclStmt:
 			var declared Status
 			env, declared = c.declaration(stmt.Decl, env)
-			state = combine(state, declared)
+			statementState = declared
 		case *parser.ExprStmt:
-			state = combine(state, c.infer(stmt.Value, env).status)
+			statementState = c.infer(stmt.Value, env).status
 		case *parser.ReturnStmt:
 			value := c.values(stmt.Values, expected, env)
 			if returned == nil {
 				returned = value.value
 			}
-			state = combine(state, value.status)
+			statementState = value.status
 		case *parser.SwitchStmt:
 			value := c.switchStatement(stmt, expected, env)
 			if returned == nil {
 				returned = value.value
 			}
-			state = combine(state, value.status)
+			statementState = value.status
 		}
-		c.info(stmt, expected, state, before)
+		c.info(stmt, expected, statementState, before)
+		state = combine(state, statementState)
 		previous = stmt.Range().End
 	}
-	c.result.Infos = append(c.result.Infos, Info{Span: parser.Span{Start: previous, End: node.Range().End}, Status: state, scope: env.head, typ: expected})
+	c.result.Infos = append(c.result.Infos, Info{Span: parser.Span{Start: previous, End: node.Range().End}, Status: state, ScopeOnly: true, scope: env.head, typ: expected})
 	if returned == nil {
 		span := node.Range()
 		span.Start = span.End

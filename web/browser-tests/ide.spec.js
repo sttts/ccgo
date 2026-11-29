@@ -96,6 +96,21 @@ async function clickOverview(page, kind) {
   await page.mouse.click(point.x, point.y);
 }
 
+async function checkedLineNumbers(page) {
+  return page.locator("#editor").evaluate((editor) => {
+    const backgrounds = [...editor.querySelectorAll(".ccgo-checked-line")].map(
+      (node) => node.getBoundingClientRect(),
+    );
+    return [...editor.querySelectorAll(".line-numbers")]
+      .filter((node) =>
+        backgrounds.some(
+          (rect) => Math.abs(rect.top - node.getBoundingClientRect().top) < 1,
+        ),
+      )
+      .map((node) => Number(node.textContent.trim()));
+  });
+}
+
 async function load(page) {
   await page.goto("./");
   await openFixture(page, "identity");
@@ -412,7 +427,7 @@ test("verified terms are green and complete lines fill the editor width past hol
   await expect(page.locator("#check-status")).toHaveText(
     "1 error · 1 open goal",
   );
-  await expect(page.locator(".ccgo-checked-line")).toHaveCount(3);
+  await expect(page.locator(".ccgo-checked-line")).toHaveCount(4);
   const terms = await page
     .locator(".view-lines .ccgo-checked")
     .allTextContents();
@@ -447,9 +462,51 @@ test("verified terms are green and complete lines fill the editor width past hol
     source.replace("?", "7").replace('"bad"', "8"),
   );
   await expect(page.locator("#check-status")).toHaveText("Checked");
-  await expect(page.locator(".ccgo-checked-line")).toHaveCount(6);
+  await expect(page.locator(".ccgo-checked-line")).toHaveCount(7);
   await expectOverview(page, "goal", false);
   await expectOverview(page, "error", false);
+});
+
+test("closed parameters include names and separators while unfinished function syntax stays unshaded", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1760, height: 900 });
+  await page.goto("./");
+  const source = `package demo
+type Implies(P, Q Prop) func(P) Q
+
+// Exercise: use the proof of P, then the implication to Q, then to R.
+func ComposePractice(P, Q, R Prop, pq Implies(P, Q), qr Implies(Q, R), p P) R {
+    return ?
+}
+
+// The following definition checks independently.
+var later int = 42
+`;
+  await openSource(page, source);
+  await expect(page.locator("#check-status")).toHaveText("1 open goal");
+  await page.getByRole("button", { name: "Switch to dark theme" }).click();
+  await expect
+    .poll(() => checkedLineNumbers(page))
+    .toEqual([1, 2, 3, 4, 8, 9, 10, 11]);
+  const shaded = (
+    await page.locator(".view-lines .ccgo-checked").allTextContents()
+  )
+    .join("")
+    .replaceAll("\u00a0", " ");
+  expect(shaded).toContain(
+    "P, Q, R Prop, pq Implies(P, Q), qr Implies(Q, R), p P",
+  );
+  expect(shaded).not.toMatch(/func ComposePractice|return|[{}]/);
+  await expect(
+    page
+      .locator(".view-line")
+      .filter({ hasText: "return ?" })
+      .locator(".ccgo-checked"),
+  ).toHaveCount(0);
+  await page
+    .locator(".source-pane")
+    .screenshot({ path: testInfo.outputPath("compose-highlighting.png") });
 });
 
 test("dependent branches show different types and contexts", async ({
@@ -693,7 +750,7 @@ test("typing inside an identifier retains context until the real checker updates
   await expect(local).toContainText("item");
   await expect(local).not.toContainText("value");
   await expect(file).toHaveAttribute("open", "");
-  await expect(page.locator(".ccgo-checked-line")).toHaveCount(5);
+  await expect(page.locator(".ccgo-checked-line")).toHaveCount(6);
 });
 
 test("each import has a collapsible context row and a direct source opener", async ({
@@ -859,7 +916,7 @@ test("unfinished imports show right-hand markers linking to the actual proof", a
     "1 incomplete dependency",
   );
   await expect(page.locator("#goal-count")).toHaveText("0");
-  await expect(page.locator(".ccgo-checked-line")).toHaveCount(1);
+  await expect(page.locator(".ccgo-checked-line")).toHaveCount(6);
   await expect(page.locator("#goal-list")).toContainText(
     "Dependencies are still incomplete",
   );
@@ -885,7 +942,7 @@ test("unfinished imports show right-hand markers linking to the actual proof", a
   await expect(page.locator("#check-status")).toHaveText("Checked");
   await openFile(page, "main.ccgo");
   await expect(page.locator("#check-status")).toHaveText("Checked");
-  await expect(page.locator(".ccgo-checked-line")).toHaveCount(3);
+  await expect(page.locator(".ccgo-checked-line")).toHaveCount(8);
   await expect(page.locator("#problem-count")).toHaveText("0");
   await expectOverview(page, "goal", false);
   await page.reload();
@@ -909,7 +966,7 @@ test("unfinished imports show right-hand markers linking to the actual proof", a
   await expectOverview(page, "error");
   await expect(page.locator("#problem-list")).toContainText("invalid-import");
   await expectOverview(page, "goal", false);
-  await expect(page.locator(".ccgo-checked-line")).toHaveCount(1);
+  await expect(page.locator(".ccgo-checked-line")).toHaveCount(6);
 });
 
 test("local folders resolve transitive proofs and invalid folders preserve the draft", async ({

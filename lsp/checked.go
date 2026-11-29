@@ -2,6 +2,7 @@ package lsp
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/sttts/ccgo/parser"
 	"github.com/sttts/ccgo/typecheck"
@@ -18,9 +19,12 @@ func (d *document) checkedRanges() []Range {
 		candidates = append(candidates, span)
 	}
 	for _, info := range d.result.Infos {
-		if info.Status == typecheck.Checked && info.Span.Start.Offset < info.Span.End.Offset {
+		if !info.ScopeOnly && info.Status == typecheck.Checked && info.Span.Start.Offset < info.Span.End.Offset {
 			candidates = append(candidates, info.Span)
 		}
+	}
+	for _, comment := range d.result.File.Comments {
+		candidates = append(candidates, comment.Range())
 	}
 	for _, diagnostic := range d.result.Diagnostics {
 		if diagnostic.Span.Start.Filename == d.filename || diagnostic.Span.Start.Filename == d.uri {
@@ -47,21 +51,29 @@ func (d *document) checkedRanges() []Range {
 	// Reject recovered regions intersecting errors or goals, then merge successes.
 	var merged []parser.Span
 	block := 0
+	lastBlockedEnd := 0
 	for _, span := range candidates {
 		for block < len(blocked) && blocked[block].End.Offset <= span.Start.Offset {
+			lastBlockedEnd = max(lastBlockedEnd, blocked[block].End.Offset)
 			block++
 		}
 		if block < len(blocked) && blocked[block].Start.Offset < span.End.Offset {
 			continue
 		}
-		if len(merged) > 0 && span.Start.Offset <= merged[len(merged)-1].End.Offset {
+		if len(merged) > 0 {
 			last := &merged[len(merged)-1]
-			if span.End.Offset > last.End.Offset {
-				last.End = span.End
+			joins := span.Start.Offset <= last.End.Offset
+			if !joins && last.End.Offset >= lastBlockedEnd {
+				joins = strings.Trim(d.text[last.End.Offset:span.Start.Offset], " \t,;") == ""
 			}
-		} else {
-			merged = append(merged, span)
+			if joins {
+				if span.End.Offset > last.End.Offset {
+					last.End = span.End
+				}
+				continue
+			}
 		}
+		merged = append(merged, span)
 	}
 	d.checked = make([]Range, 0, len(merged))
 	for _, span := range merged {
@@ -71,18 +83,16 @@ func (d *document) checkedRanges() []Range {
 	return d.checked
 }
 
-// A whole line is verified when all its code is covered. Comments, whitespace
-// and statement separators do not turn a completed line into a partial one.
+// A whole line is complete when all its code is covered. Comments and empty
+// lines are complete independently of any surrounding unfinished definition.
 func (d *document) closedLines(regions, blocked []parser.Span) []int {
 	lines := []int{}
-	region, comment, block := 0, 0, 0
-	comments := d.result.File.Comments
+	region, block := 0, 0
 	for line, start := range d.lines {
 		end := d.lineEnd(line)
 		for region < len(regions) && regions[region].End.Offset <= start {
 			region++
 		}
-		hasTerm := region < len(regions) && regions[region].Start.Offset <= start && regions[region].End.Offset > start
 		for block < len(blocked) && blocked[block].End.Offset <= start {
 			block++
 		}
@@ -91,23 +101,17 @@ func (d *document) closedLines(regions, blocked []parser.Span) []int {
 			for region < len(regions) && regions[region].End.Offset <= offset {
 				region++
 			}
-			for comment < len(comments) && comments[comment].End.Offset <= offset {
-				comment++
-			}
 			switch {
 			case region < len(regions) && regions[region].Start.Offset <= offset:
-				hasTerm = true
 				offset = min(end, regions[region].End.Offset)
-			case comment < len(comments) && comments[comment].Start.Offset <= offset:
-				offset = min(end, comments[comment].End.Offset)
-			case d.text[offset] == ' ' || d.text[offset] == '\t' || d.text[offset] == '\r' || d.text[offset] == ';':
+			case d.text[offset] == ' ' || d.text[offset] == '\t' || d.text[offset] == '\r' || d.text[offset] == ';' || d.text[offset] == ',':
 				offset++
 			default:
 				closed = false
 				offset = end
 			}
 		}
-		if closed && hasTerm {
+		if closed {
 			lines = append(lines, line)
 		}
 	}

@@ -336,9 +336,11 @@
         Green backgrounds mark fully checked terms. Whole checked source lines
         are green across the editor width, including valid package clauses.
         Closed parts can be green even when other parts still have goals or
-        errors. Orange <code>?</code> marks open goals; red marks errors.
-        Editing removes green from the changed region and later code until
-        checking completes again.
+        errors. Comments and empty lines are green. Checked parameters include
+        their names and spacing; an unfinished function's name, body braces and
+        indentation before an open statement remain unshaded. Orange
+        <code>?</code> marks open goals; red marks errors. Editing removes green
+        from the changed region and later code until checking completes again.
       </p>
       <dl class="shortcuts">
         <dt>Completion</dt>

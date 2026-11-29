@@ -1718,6 +1718,11 @@ definitions below them can still be green. Editing revokes the enclosing verifie
 later regions until the next result; earlier completed regions retain green.
 The language service supplies revision-specific `checkedRanges` in UTF-16
 coordinates and zero-based `checkedLines` with each `ccgo/inspect` result.
+Checked parameter regions cover their names, grouped declarations and types,
+with whitespace and separators between adjacent completed regions. Valid
+comments and empty lines are complete independently of their surrounding code.
+Cursor-context ranges do not certify syntax: an unfinished function's prefix,
+body braces and indentation before an unfinished statement remain unshaded.
 Status markers appear only in Monaco's right-hand overview, with orange for
 actual goals and red for errors. Clicking one opens its source or dependency
 goal; the left margin retains line numbers and folding controls.
