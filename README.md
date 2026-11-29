@@ -61,6 +61,10 @@ Alt+Left/Right to return to earlier files and cursor positions. This also
 works for definition jumps within one file. Monaco remains the unmodified
 npm package; ccgo's Explorer, tabs and navigation use its public APIs.
 
+The orange question-mark arrows above the editor jump to the previous or next
+open goal, wrapping at either end. Unfinished imports lead directly to their
+open proof. Both buttons are disabled when there are no goals to visit.
+
 The context pane groups visible bindings under **Local**, **Axioms**,
 **Current File**, **Package** and one collapsible row per import. Local stays
 open; the other sections remember their expanded state per editor file,

@@ -307,6 +307,28 @@ body[data-explorer="false"] .workspace {
   height: 25px;
   font-size: 1rem;
 }
+.goal-navigation {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+  border-radius: 4px;
+  background: var(--goal-soft);
+}
+.goal-navigation-button {
+  width: 37px;
+  height: 25px;
+  padding: 2px;
+  color: var(--goal);
+}
+.goal-navigation-button svg {
+  width: 32px;
+  height: 20px;
+}
+.goal-navigation-button text {
+  fill: currentColor;
+  stroke: none;
+  font: 700 13px var(--code-font);
+}
 .filename {
   flex: 1;
   min-width: 0;

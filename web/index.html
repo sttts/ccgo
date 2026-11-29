@@ -157,6 +157,39 @@
             →
           </button>
           <span id="filename" class="filename">tutorial.ccgo</span>
+          <div
+            id="goal-navigation"
+            class="goal-navigation"
+            role="group"
+            aria-label="Navigate open ? goals"
+          >
+            <button
+              id="previous-goal-button"
+              class="icon-button goal-navigation-button"
+              aria-label="Previous goal"
+              title="Previous ? goal"
+              disabled
+            >
+              <svg viewBox="0 0 32 20" aria-hidden="true">
+                <path d="m7 5-5 5 5 5M2 10h10" />
+                <circle cx="23" cy="10" r="8" />
+                <text x="23" y="14" text-anchor="middle">?</text>
+              </svg>
+            </button>
+            <button
+              id="next-goal-button"
+              class="icon-button goal-navigation-button"
+              aria-label="Next goal"
+              title="Next ? goal"
+              disabled
+            >
+              <svg viewBox="0 0 32 20" aria-hidden="true">
+                <circle cx="9" cy="10" r="8" />
+                <text x="9" y="14" text-anchor="middle">?</text>
+                <path d="M20 10h10m-5-5 5 5-5 5" />
+              </svg>
+            </button>
+          </div>
           <button
             id="commands-button"
             class="text-button compact"
@@ -213,13 +246,6 @@
               <h2 id="goals-heading">
                 Open goals <span id="goal-count" class="count">0</span>
               </h2>
-              <button
-                id="next-goal-button"
-                class="text-button compact"
-                disabled
-              >
-                Next goal
-              </button>
             </div>
             <div id="goal-list" class="goal-list">
               <p class="empty-state">Waiting for the first check.</p>
@@ -295,6 +321,11 @@
         The source is checked as you type. Select <code>?</code> to see its
         expected type and local context. Use completion to replace the goal with
         a binding.
+      </p>
+      <p>
+        The question-mark arrows above the editor jump to the previous or next
+        open goal, wrapping at the ends. For an unfinished import they open its
+        proof directly. The plain arrows on the left navigate your history.
       </p>
       <p>
         Green backgrounds mark fully checked terms. Whole checked source lines

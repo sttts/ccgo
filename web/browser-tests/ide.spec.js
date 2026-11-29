@@ -466,6 +466,99 @@ test("dependent branches show different types and contexts", async ({
   ).toContainText("string");
 });
 
+test("question-mark arrows above the editor navigate goals in both directions and wrap", async ({
+  page,
+}, testInfo) => {
+  await page.goto("./");
+  const source =
+    'package demo\n// ? in a comment is not a goal.\nvar label = "?"\nvar first int = ?\nvar second int = ?\n';
+  await openSource(page, source);
+  await expect(page.locator("#goal-count")).toHaveText("2");
+  const controls = page.getByRole("group", { name: "Navigate open ? goals" });
+  const previous = controls.getByRole("button", {
+    name: "Previous goal",
+    exact: true,
+  });
+  const next = controls.getByRole("button", { name: "Next goal", exact: true });
+  await expect(previous).toBeEnabled();
+  await expect(next).toBeEnabled();
+  await expect(controls.locator("svg text")).toHaveText(["?", "?"]);
+  expect((await controls.boundingBox()).y).toBeLessThan(
+    (await page.locator("#editor").boundingBox()).y,
+  );
+  for (const [button, line] of [
+    [next, 4],
+    [next, 5],
+    [previous, 4],
+    [previous, 5],
+    [next, 4],
+  ]) {
+    await button.click();
+    await expect(page.locator("#selection-status")).toHaveText("Open goal");
+    await expect(page.locator("#selection-location")).toHaveText(`Ln ${line}`);
+  }
+  await page
+    .locator(".source-tools")
+    .screenshot({ path: testInfo.outputPath("question-navigation.png") });
+  const input = page.getByRole("textbox", {
+    name: "ccgo source editor",
+    exact: true,
+  });
+  await input.press("ControlOrMeta+A");
+  await page.keyboard.insertText(source.replaceAll("int = ?", "int = 42"));
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await expect(previous).toBeDisabled();
+  await expect(next).toBeDisabled();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".source-tools").scrollIntoViewIfNeeded();
+  await expect(controls).toBeInViewport();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBeTruthy();
+});
+
+test("question-mark arrows open an unfinished import proof and disable when it is complete", async ({
+  page,
+}) => {
+  await page.goto("./");
+  await openExample(page, "imports");
+  await expect(page.locator("#check-status")).toHaveText(
+    "1 incomplete dependency",
+  );
+  const previous = page.getByRole("button", {
+    name: "Previous goal",
+    exact: true,
+  });
+  const next = page.getByRole("button", { name: "Next goal", exact: true });
+  await expect(page.locator("#goal-count")).toHaveText("0");
+  await next.click();
+  await expect(page.locator("#filename")).toHaveText("logic/identity.ccgo");
+  await expect(page.locator("#selection-status")).toHaveText("Open goal");
+  await page.goBack();
+  await expect(page.locator("#filename")).toHaveText("main.ccgo");
+  await previous.click();
+  await expect(page.locator("#filename")).toHaveText("logic/identity.ccgo");
+  await expect(page.locator("#selection-status")).toHaveText("Open goal");
+  const input = page.getByRole("textbox", {
+    name: "ccgo source editor",
+    exact: true,
+  });
+  await input.press("ControlOrMeta+A");
+  await page.keyboard.insertText(
+    "package logic\nfunc Identity(T Type, x T) T { return x }\n",
+  );
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await expect(previous).toBeDisabled();
+  await expect(next).toBeDisabled();
+  await page.goBack();
+  await expect(page.locator("#filename")).toHaveText("main.ccgo");
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await expect(previous).toBeDisabled();
+  await expect(next).toBeDisabled();
+});
+
 test("context groups stay expanded per editor while local context follows the cursor", async ({
   page,
 }) => {
