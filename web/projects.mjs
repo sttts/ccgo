@@ -1,6 +1,10 @@
 export const projectRoot = "file:///workspace/";
 
 export function sourceName(uri) {
+  if (uri.startsWith("file:///projects/"))
+    return decodeURI(
+      uri.slice("file:///projects/".length).split("/").slice(1).join("/"),
+    );
   return decodeURI(
     uri.startsWith(projectRoot)
       ? uri.slice(projectRoot.length)

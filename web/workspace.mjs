@@ -1,0 +1,188 @@
+// Source text belongs to documents and projects; editor models retain undo in memory.
+export class Workspace {
+  constructor(saved, legacy, tutorial) {
+    this.documents = saved?.documents ?? {};
+    this.projects = saved?.projects ?? {};
+    this.aliases = saved?.aliases ?? {};
+    this.tabs = [...new Set(saved?.tabs?.filter((id) => this.documents[id]))];
+    this.active = saved?.active ?? null;
+    this.currentProject = saved?.currentProject ?? null;
+    this.lastLoose = saved?.lastLoose ?? null;
+    if (!saved) {
+      const draft = legacy?.draft ?? legacy;
+      const id = draft?.example
+        ? `example:${draft.example}`
+        : draft?.source
+          ? "draft"
+          : "example:tutorial";
+      this.documents[id] = {
+        id,
+        source: draft?.source ?? tutorial.source,
+        filename: draft?.filename || tutorial.filename,
+        example: draft?.example ?? (draft?.source ? "" : tutorial.example),
+        position: draft?.position,
+      };
+      this.open(id);
+      if (legacy?.project?.files) {
+        const project = this.addProject(legacy.project.files, "Project");
+        if (
+          legacy.activeFile &&
+          project.files[legacy.activeFile] !== undefined
+        ) {
+          const file = this.projectDocument(project.id, legacy.activeFile);
+          this.documents[file].position = legacy.position;
+          this.open(file);
+        }
+      }
+    }
+    if (!this.documents[this.active]) this.active = this.tabs.at(-1) ?? null;
+  }
+
+  get document() {
+    return this.documents[this.active] ?? null;
+  }
+  get project() {
+    return (
+      this.projects[this.document?.projectId ?? this.currentProject] ?? null
+    );
+  }
+
+  open(id) {
+    id = this.documentID(id);
+    if (!this.documents[id]) return false;
+    if (!this.tabs.includes(id)) this.tabs.push(id);
+    this.active = id;
+    if (this.document.projectId) this.currentProject = this.document.projectId;
+    else this.lastLoose = id;
+    return true;
+  }
+
+  close(id) {
+    const index = this.tabs.indexOf(id);
+    if (index < 0) return;
+    this.tabs.splice(index, 1);
+    if (this.active === id)
+      this.active = this.tabs[Math.min(index, this.tabs.length - 1)] ?? null;
+  }
+
+  addLoose(filename, source, example = "", id) {
+    id ??=
+      Object.values(this.documents).find(
+        (doc) =>
+          !doc.projectId &&
+          !doc.example &&
+          doc.filename === filename &&
+          doc.source === source,
+      )?.id ?? crypto.randomUUID();
+    this.documents[id] ??= { id, filename, source, example };
+    return id;
+  }
+
+  documentID(id) {
+    while (this.aliases[id]) id = this.aliases[id];
+    return id;
+  }
+
+  addExamples(examples) {
+    for (const [key, example] of Object.entries(examples)) {
+      if (!example.files) {
+        this.addLoose(
+          example.filename ?? `${key}.ccgo`,
+          example.source,
+          key,
+          `example:${key}`,
+        );
+        continue;
+      }
+
+      // Adopt the old demo project so edits and navigation keep their identities.
+      const candidates = Object.values(this.projects).filter(
+        (project) =>
+          project.example === key ||
+          (project.files["ccgo.mod"] === example.files["ccgo.mod"] &&
+            Object.keys(example.files).every((name) =>
+              Object.hasOwn(project.files, name),
+            )),
+      );
+      const project = candidates[0] ?? {
+        id: `example:${key}`,
+        label: key,
+        files: { ...example.files },
+      };
+      project.example = key;
+      this.projects[project.id] = project;
+      for (const name of Object.keys(project.files))
+        if (name.endsWith(".ccgo")) this.projectDocument(project.id, name);
+
+      // Collapse identical old copies; keep every project with different edits.
+      for (const duplicate of candidates.slice(1)) {
+        const names = Object.keys(project.files);
+        if (
+          names.length !== Object.keys(duplicate.files).length ||
+          names.some((name) => project.files[name] !== duplicate.files[name])
+        )
+          continue;
+        for (const doc of Object.values(this.documents)) {
+          if (doc.projectId !== duplicate.id) continue;
+          const target = this.projectDocument(project.id, doc.filename);
+          if (doc.id === this.active)
+            Object.assign(this.documents[target], {
+              view: doc.view,
+              position: doc.position,
+            });
+          this.aliases[doc.id] = target;
+          delete this.documents[doc.id];
+        }
+        if (this.currentProject === duplicate.id)
+          this.currentProject = project.id;
+        delete this.projects[duplicate.id];
+      }
+    }
+    this.tabs = [...new Set(this.tabs.map((id) => this.documentID(id)))];
+    this.active = this.documentID(this.active);
+  }
+
+  addProject(files, label) {
+    const id = crypto.randomUUID();
+    const project = { id, label, files };
+    this.projects[id] = project;
+    this.currentProject = id;
+    for (const name of Object.keys(files))
+      if (name.endsWith(".ccgo")) this.projectDocument(id, name);
+    return project;
+  }
+
+  projectDocument(projectId, filename) {
+    const id = `project:${projectId}:${filename}`;
+    this.documents[id] ??= { id, filename, projectId, example: "" };
+    return id;
+  }
+
+  source(id = this.active) {
+    const doc = this.documents[id];
+    return doc?.projectId
+      ? this.projects[doc.projectId].files[doc.filename]
+      : (doc?.source ?? "");
+  }
+
+  update(source, view) {
+    const doc = this.document;
+    if (!doc) return;
+    if (doc.projectId)
+      this.projects[doc.projectId].files[doc.filename] = source;
+    else doc.source = source;
+    doc.view = view;
+  }
+
+  snapshot() {
+    return {
+      documents: this.documents,
+      projects: this.projects,
+      aliases: this.aliases,
+      tabs: this.tabs,
+      active: this.active,
+      currentProject: this.currentProject,
+      lastLoose: this.lastLoose,
+    };
+  }
+}

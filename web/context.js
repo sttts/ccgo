@@ -46,30 +46,41 @@ export class ContextView {
         entry = { node, label, status, count, content };
         this.nodes.set(key, entry);
       }
-      entry.label.textContent = group.label;
-      entry.label.title = group.label;
-      entry.count.textContent = group.bindings.length;
-      entry.status.textContent = group.status ?? "";
-      entry.status.dataset.status = group.status ?? "";
-      entry.content.replaceChildren();
-      for (const file of group.files) {
-        const button = document.createElement("button");
-        button.className = "context-file";
-        button.textContent = `Open ${sourceName(file.uri)}`;
-        button.onclick = () => this.navigate(file);
-        entry.content.append(button);
-      }
-      for (const binding of group.bindings)
-        entry.content.append(this.binding(binding));
-      if (!group.bindings.length) {
-        const message = document.createElement("p");
-        message.className = "empty-state";
-        message.textContent = group.message;
-        entry.content.append(message);
+      const signature = JSON.stringify(group);
+      if (entry.signature !== signature) {
+        entry.signature = signature;
+        entry.label.textContent = group.label;
+        entry.label.title = group.label;
+        entry.count.textContent = group.bindings.length;
+        entry.status.textContent = group.status ?? "";
+        entry.status.dataset.status = group.status ?? "";
+        entry.content.replaceChildren();
+        for (const file of group.files) {
+          const button = document.createElement("button");
+          button.className = "context-file";
+          button.textContent = `Open ${sourceName(file.uri)}`;
+          button.onclick = () => this.navigate(file);
+          entry.content.append(button);
+        }
+        for (const binding of group.bindings)
+          entry.content.append(this.binding(binding));
+        if (!group.bindings.length) {
+          const message = document.createElement("p");
+          message.className = "empty-state";
+          message.textContent = group.message;
+          entry.content.append(message);
+        }
       }
       return entry.node;
     });
-    this.root.replaceChildren(...sections);
+
+    // Leave unchanged sections mounted, preserving focus, scroll and expansion.
+    sections.forEach((node, index) => {
+      const current = this.root.children[index];
+      if (current !== node) this.root.insertBefore(node, current ?? null);
+    });
+    while (this.root.children.length > sections.length)
+      this.root.lastElementChild.remove();
   }
 
   binding(binding) {

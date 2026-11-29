@@ -1,0 +1,207 @@
+export class FileNavigation {
+  constructor(tree, tabs, open, close) {
+    this.tree = tree;
+    this.tabs = tabs;
+    this.open = open;
+    this.close = close;
+    this.folders = new Map();
+    tree.onkeydown = (event) => {
+      const items = [...tree.querySelectorAll('[role="treeitem"]')].filter(
+        (item) => item.getClientRects().length,
+      );
+      const index = items.indexOf(document.activeElement);
+      if (index < 0) return;
+      const item = items[index];
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        items[
+          Math.max(
+            0,
+            Math.min(
+              items.length - 1,
+              index + (event.key === "ArrowDown" ? 1 : -1),
+            ),
+          )
+        ].focus();
+      } else if (event.key === "ArrowRight" && item.tagName === "SUMMARY") {
+        event.preventDefault();
+        if (!item.parentElement.open) item.parentElement.open = true;
+        else items[index + 1]?.focus();
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        if (item.tagName === "SUMMARY" && item.parentElement.open)
+          item.parentElement.open = false;
+        else
+          (item.tagName === "SUMMARY"
+            ? item.parentElement.parentElement
+            : item.parentElement
+          )
+            .closest("details")
+            ?.querySelector("summary")
+            ?.focus();
+      } else if (event.key === "Home" || event.key === "End") {
+        event.preventDefault();
+        items[event.key === "Home" ? 0 : items.length - 1]?.focus();
+      }
+    };
+    tabs.onkeydown = (event) => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key))
+        return;
+      const items = [...tabs.querySelectorAll('[role="tab"]')];
+      const index = items.indexOf(document.activeElement);
+      if (index < 0) return;
+      event.preventDefault();
+      const next =
+        event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? items.length - 1
+            : (index + (event.key === "ArrowRight" ? 1 : -1) + items.length) %
+              items.length;
+      items[next].click();
+      tabs.querySelector('[aria-selected="true"]')?.focus();
+    };
+  }
+
+  folder(key, label, content, reveal = false) {
+    const node = document.createElement("details");
+    node.open = reveal || (this.folders.get(key) ?? true);
+    const heading = document.createElement("summary");
+    heading.setAttribute("role", "treeitem");
+    heading.tabIndex = 0;
+    heading.textContent = label;
+    const sync = () => {
+      this.folders.set(key, node.open);
+      heading.setAttribute("aria-expanded", String(node.open));
+    };
+    node.ontoggle = sync;
+    sync();
+    const group = document.createElement("div");
+    group.setAttribute("role", "group");
+    group.append(...content);
+    node.append(heading, group);
+    return node;
+  }
+
+  render(workspace) {
+    const containsActive = (docs) =>
+      docs.some((doc) => doc.id === workspace.active);
+    const fileButton = (doc, label) => {
+      const button = document.createElement("button");
+      button.className = "explorer-file";
+      button.textContent = label;
+      button.title = doc.filename;
+      button.setAttribute("role", "treeitem");
+      button.setAttribute("aria-selected", String(doc.id === workspace.active));
+      button.onclick = () => this.open(doc.id);
+      return button;
+    };
+    const build = (files, prefix = "") => {
+      const children = new Map();
+      for (const doc of files) {
+        const relative = doc.filename.slice(prefix.length);
+        const part = relative.split("/")[0];
+        if (!children.has(part)) children.set(part, []);
+        children.get(part).push(doc);
+      }
+      return [...children]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([part, docs]) => {
+          if (docs[0].filename !== prefix + part)
+            return this.folder(
+              `${docs[0].projectId}:${prefix}${part}`,
+              part,
+              build(docs, `${prefix}${part}/`),
+              containsActive(docs),
+            );
+          return fileButton(docs[0], part);
+        });
+    };
+    const roots = [];
+    const documents = Object.values(workspace.documents);
+    const projectLabels = new Map();
+    for (const project of Object.values(workspace.projects)) {
+      const same = Object.values(workspace.projects).filter(
+        (other) => other.label === project.label,
+      );
+      const suffix = same.length > 1 ? ` (${same.indexOf(project) + 1})` : "";
+      projectLabels.set(project.id, project.label + suffix);
+    }
+    const projectFolder = (project) =>
+      this.folder(
+        project.id,
+        project.example ?? projectLabels.get(project.id),
+        build(documents.filter((doc) => doc.projectId === project.id)),
+        workspace.document?.projectId === project.id,
+      );
+    const exampleFiles = documents.filter(
+      (doc) => !doc.projectId && doc.example,
+    );
+    const exampleProjects = Object.values(workspace.projects).filter(
+      (project) => project.example,
+    );
+    roots.push(
+      this.folder(
+        "examples",
+        "Examples",
+        [
+          ...exampleFiles.map((doc) => fileButton(doc, doc.filename)),
+          ...exampleProjects.map(projectFolder),
+        ],
+        containsActive(exampleFiles) ||
+          (!!workspace.project?.example && !!workspace.document?.projectId),
+      ),
+    );
+    const loose = documents.filter((doc) => !doc.projectId && !doc.example);
+    if (loose.length)
+      roots.push(
+        this.folder(
+          "loose",
+          "Files",
+          loose.map((doc) => fileButton(doc, doc.filename)),
+          containsActive(loose),
+        ),
+      );
+    for (const project of Object.values(workspace.projects))
+      if (!project.example) roots.push(projectFolder(project));
+    this.tree.replaceChildren(...roots);
+    const tabs = workspace.tabs.map((id) => {
+      const doc = workspace.documents[id];
+      const wrapper = document.createElement("div");
+      wrapper.className = "editor-tab";
+      wrapper.classList.toggle("active", id === workspace.active);
+      const button = document.createElement("button");
+      button.setAttribute("role", "tab");
+      button.setAttribute("aria-controls", "editor");
+      button.setAttribute("aria-selected", String(id === workspace.active));
+      button.tabIndex = id === workspace.active ? 0 : -1;
+      const basename = doc.filename.split("/").at(-1);
+      const same = workspace.tabs
+        .map((id) => workspace.documents[id])
+        .filter((other) => other.filename.split("/").at(-1) === basename);
+      const label = same.some(
+        (other) => other.id !== id && other.filename === doc.filename,
+      )
+        ? `${doc.filename} · ${doc.projectId ? projectLabels.get(doc.projectId) : `file ${same.indexOf(doc) + 1}`}`
+        : same.length > 1
+          ? doc.filename
+          : basename;
+      button.textContent = label;
+      button.title = doc.projectId
+        ? `${projectLabels.get(doc.projectId)}/${doc.filename}`
+        : doc.filename;
+      button.onclick = () => this.open(id);
+      const close = document.createElement("button");
+      close.className = "close-tab";
+      close.setAttribute("aria-label", `Close ${doc.filename}`);
+      close.textContent = "×";
+      close.onclick = () => this.close(id);
+      wrapper.append(button, close);
+      return wrapper;
+    });
+    this.tabs.replaceChildren(...tabs);
+    this.tabs
+      .querySelector('[aria-selected="true"]')
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+}

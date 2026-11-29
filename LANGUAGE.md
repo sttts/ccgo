@@ -1704,6 +1704,11 @@ Checking runs in a worker automatically as the program is edited, without
 blocking typing. Results belong to a particular source revision; results from an
 older revision cannot overwrite the current diagnostics or context.
 
+While checking edits to the same file, the inspector retains its previous
+view until the current revision's result arrives. Unchanged context sections
+remain mounted, preserving expansion, focus and scroll position while typing.
+Loading another file clears the previous file's inspection instead.
+
 The left pane provides Monaco's command palette, find and replace,
 folding, completion, hover, go to definition and document symbols. The
 right pane shows the current type, visible bindings, navigable goals
@@ -1711,8 +1716,8 @@ and diagnostics. Drafts and the selected theme are stored locally in
 the browser; source files can also be opened and downloaded.
 
 **Open project** accepts a local folder containing `ccgo.mod` and `.ccgo`
-files. The selector lists project files alongside the examples and the
-previous single-file draft. Imports resolve entirely in the WASM worker.
+files. The Explorer lists project files alongside the examples and saved
+individual files. Imports resolve entirely in the WASM worker.
 An orange gutter `?` at an import marks an incomplete dependency, even
 when the current file contains no holes. Diagnostics link to open goals
 in the dependency, including through transitive imports. Missing or
@@ -1743,8 +1748,32 @@ New sessions open `tutorial.ccgo` at the beginning; returning sessions
 restore their saved draft or project. **New file** creates a named source
 file in the open project, using an existing sibling's package name when
 available. Without a project it starts a local `playground` module.
-The file selector retains the previous draft and all project files.
+The Explorer retains all drafts and project files.
 Existing filenames are rejected rather than overwritten.
+
+The Explorer displays all bundled examples from the start under Examples,
+including both source files of the import example. Opening an example reuses
+its saved document or project, retaining edits. Identical copies of the old
+import demo are merged; projects with different edits remain separate.
+Compact file actions in the Explorer header create, open and download files
+or open a project folder. Checking runs automatically, with no Check button.
+
+The Explorer also displays loaded projects and their `.ccgo` source folders
+on the left. Each opened source has its own Monaco model and tab, including
+files reached through proof goals and definition navigation. Models keep
+independent undo histories and cursor/scroll state while switching files.
+Closing a tab removes it from the tab bar while retaining its source in the
+Explorer. Opening multiple individual files is supported. Source text,
+project snapshots, tab order and the active file are saved in browser storage;
+older single-draft storage is migrated without discarding its source.
+
+Browser Back and Forward, the editor's navigation arrows and Alt+Left/Right
+share one navigation history. Before a jump, the editor records the source
+file and selection; returning restores that location, reopening a closed
+tab when necessary. The history survives reloads in the same browser tab.
+Separate project IDs keep equally named files in different projects distinct.
+The Explorer, tabs and history are implemented using public Monaco APIs and
+standard browser APIs; Monaco is not forked or patched.
 
 The language service also accepts `ccgo/setWorkspace` with
 `{files: {"ccgo.mod": "module ...", "main.ccgo": "..."}, rootUri:

@@ -4,14 +4,12 @@ export const defaultExample = "tutorial";
 
 export const examples = {
   tutorial: {
-    title: "Tutorial · from functions to proofs",
     filename: "tutorial.ccgo",
     startAtTop: true,
     wordWrap: "on",
     source: tutorial,
   },
   identity: {
-    title: "Identity · one open goal",
     source: `package playground
 
 // A type and a value of that type, in one parameter list.
@@ -24,8 +22,6 @@ var answer int = 42
 `,
   },
   imports: {
-    title: "Imports · an unfinished dependency",
-    filename: "main.ccgo",
     files: {
       "ccgo.mod": "module example.com/proofs\n",
       "main.ccgo": `package demo
@@ -45,7 +41,6 @@ func Identity(T Type, x T) T {
     },
   },
   swap: {
-    title: "Multiple results · swap",
     source: `package playground
 
 // Return values retain their order and their dependent types.
@@ -64,7 +59,6 @@ var message string = Keep(Swap(42, "hello"))
 `,
   },
   dependent: {
-    title: "Dependent types · two branches",
     source: `package playground
 
 // Compute a type from a boolean.
@@ -85,7 +79,6 @@ func Identity(b bool, value Select(b, int, string)) Select(b, int, string) {
 `,
   },
   proofs: {
-    title: "Propositions · implication",
     source: `package playground
 
 // A proof of implication is a function between proofs.
@@ -97,7 +90,6 @@ func ApplyProof(P Prop, Q Prop, implication Implies(P, Q), proof P) Q {
 `,
   },
   errors: {
-    title: "Diagnostics · keep checking",
     source: `package playground
 
 // The underline points at the mismatching value.
@@ -113,7 +105,6 @@ var message string = Identity("still checked")
 `,
   },
   complete: {
-    title: "Complete · polymorphic functions",
     source: `package playground
 
 type Endomorphism(T Type) func(T) T
