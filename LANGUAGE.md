@@ -1788,6 +1788,13 @@ share one navigation history. Before a jump, the editor records the source
 file and selection; returning restores that location, reopening a closed
 tab when necessary. The history survives reloads in the same browser tab.
 Separate project IDs keep equally named files in different projects distinct.
+The URL fragment names the file and its one-based cursor position, for example
+`#file=riemann/riemann.ccgo&line=40&column=12`. Opening such a URL restores
+that file and position, including in a fresh browser for bundled examples.
+Cursor changes replace the current history entry; tab switches and definition
+jumps create entries. Selections also retain their anchor line and column.
+Personal file links refer to browser-local documents and require the same
+workspace files; source content is not included in the URL.
 The Explorer, tabs and history are implemented using public Monaco APIs and
 standard browser APIs; Monaco is not forked or patched.
 

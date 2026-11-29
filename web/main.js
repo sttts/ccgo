@@ -2,7 +2,7 @@ import { monaco } from "./monaco.js";
 import { LanguageClient } from "./client.js";
 import { ContextView } from "./context.js";
 import { Workspace } from "./workspace.mjs";
-import { Navigation } from "./navigation.mjs";
+import { Navigation, locationFragment, resolveFragment } from "./navigation.mjs";
 import { FileNavigation } from "./files.js";
 import { defaultExample, examples, retiredExamples } from "./examples.js";
 import { editorRange, protocolPosition, RevisionQueue } from "./protocol.mjs";
@@ -29,7 +29,8 @@ const workspace = new Workspace(
 );
 await workspace.updateExamples(examples, retiredExamples);
 workspace.addExamples(examples);
-const historyLocation = history.state?.ccgo?.location;
+const requestedLink = resolveFragment(workspace, window.location.hash);
+const historyLocation = requestedLink.location ?? history.state?.ccgo?.location;
 if (
   historyLocation?.id &&
   workspace.documents[workspace.documentID(historyLocation.id)]
@@ -54,7 +55,7 @@ let ready = false;
 let generation = 0;
 let cursorRequest = 0;
 let loadRequest = 0;
-let checkTimer, inspectTimer, saveTimer;
+let checkTimer, inspectTimer, saveTimer, cursorTimer;
 let diagnostics = [];
 let overviewLines = new Map();
 let checkedRanges = [];
@@ -143,8 +144,19 @@ navigation = new Navigation(
     $("back-button").disabled = !back;
     $("forward-button").disabled = !forward;
   },
+  {
+    format: (location) => locationFragment(workspace, location),
+    resolve: (fragment) => resolveFragment(workspace, fragment),
+    invalid: showLinkError,
+  },
 );
+showLinkError(requestedLink.error);
 setExplorer(readStorage("ccgo.explorer", window.innerWidth > 720));
+
+function showLinkError(message) {
+  $("link-message").textContent = message || "";
+  $("link-banner").hidden = !message;
+}
 
 function startOffset(source) {
   return examples[currentExample]?.startAtTop
@@ -846,9 +858,22 @@ editor.onDidChangeCursorPosition(({ position }) => {
   clearTimeout(inspectTimer);
   inspectTimer = setTimeout(inspect, 70);
 });
+editor.onDidChangeCursorSelection(() => {
+  if (changingDocument || blurredLocation || !navigation) return;
+  clearTimeout(cursorTimer);
+  cursorTimer = setTimeout(() => {
+    showLinkError(null);
+    navigation.capture();
+  }, 500);
+});
 let blurredLocation;
 editor.onDidBlurEditorText(() => {
-  if (!changingDocument) blurredLocation = navigationLocation();
+  clearTimeout(cursorTimer);
+  if (!changingDocument) {
+    navigation?.capture();
+    blurredLocation = navigationLocation();
+    persist();
+  }
 });
 editor.onDidFocusEditorText(() => {
   if (changingDocument || !blurredLocation || !navigation) return;
@@ -958,6 +983,8 @@ function restoreNavigation(location) {
 function activateDocument(id, selection, record = true) {
   id = workspace.documentID(id);
   if (id && !workspace.documents[id]) return false;
+  clearTimeout(cursorTimer);
+  showLinkError(null);
   changingDocument = true;
   blurredLocation = null;
   if (record) navigation?.capture();
@@ -1067,6 +1094,11 @@ async function loadProject(files, ticket) {
 }
 
 $("open-button").onclick = () => $("file-input").click();
+$("link-project-button").onclick = () => $("project-button").click();
+$("link-dismiss-button").onclick = () => {
+  showLinkError(null);
+  navigation.capture();
+};
 $("new-button").onclick = () => {
   loadRequest++;
   $("new-filename").value = suggestFilename(project?.files ?? {});

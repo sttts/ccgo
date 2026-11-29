@@ -61,6 +61,15 @@ Alt+Left/Right to return to earlier files and cursor positions. This also
 works for definition jumps within one file. Monaco remains the unmodified
 npm package; ccgo's Explorer, tabs and navigation use its public APIs.
 
+Files and positions can be opened directly, for example
+`#file=tutorial.ccgo&line=20&column=1` or
+`#file=riemann/riemann.ccgo&line=40&column=12` after the IDE URL.
+Lines and columns start at one. Switching tabs and moving the cursor update
+the address; cursor movement replaces the current history entry so Back
+returns to earlier jumps. Built-in example links work in a fresh browser.
+Links to personal files and projects require those files in that browser's
+workspace; their contents are not embedded in the URL.
+
 The context pane groups visible bindings under **Local**, **Axioms**,
 **Current File**, **Package** and one collapsible row per import. Local stays
 open; the other sections remember their expanded state per editor file,
