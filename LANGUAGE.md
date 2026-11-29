@@ -844,7 +844,7 @@ of explicitly applying generated eliminators.
 
 ```go
 // Add computes addition by structural recursion.
-func Add(n Nat, m Nat) Nat {
+func Add(n rec Nat, m Nat) Nat {
     switch n {
     case Nat{Zero: _}:
         return m
@@ -1368,7 +1368,7 @@ apply uniformly to data, type-level computation and proofs.
 
 ```go
 // Add terminates by structural recursion.
-func Add(n Nat, m Nat) Nat {
+func Add(n rec Nat, m Nat) Nat {
     switch n {
     case Nat{Zero: _}:
         return m
@@ -1392,15 +1392,67 @@ The language excludes:
 
 - Unrestricted recursion
 - Unrestricted loops
-- Mutable state
+- Observable shared mutable state
 - Panics and exceptions
 - Goroutines and channels
 - I/O
 - Unsafe operations
 - Calls to potentially effectful or non-terminating functions
 
-Iteration and recursion use inductive eliminators, either directly or
-through the checked surface syntax for structural recursion.
+Local assignment is pure surface syntax. Each assignment creates a new
+immutable variable version. Existing dependent types retain references to
+the versions under which they were formed. Parallel assignments read all
+right-hand sides before introducing the new versions.
+
+Imperative branches pass one record of local values to a shared continuation.
+An `if` statement may omit `else`, in which case that branch preserves the
+state. A loop becomes a recursive helper over the carried local slots. The
+checker and the independent kernel must prove a common structural decrease
+for every next iteration. Accumulators may grow. `continue` runs a loop's post
+statement; `break` leaves the nearest loop or switch.
+
+```go
+func Count(rest Nat) int {
+    var count = 0
+    for {
+        switch rest {
+        case Nat{Zero: _}: return count
+        case Nat{Succ: k}: rest = k; count++
+        }
+    }
+}
+```
+
+`n rec Nat` selects an explicit decreasing parameter without changing its type
+or the function's fixed arity. Existing unmarked recursive definitions still
+infer a common decreasing inductive argument. An unchanged or reconstructed
+argument is rejected. General integer loops, arbitrary well-founded measures
+and lexicographic annotations require further syntax and are currently rejected
+when structural decrease cannot be proved.
+
+Functional `if` and `switch` are expressions anywhere a term is expected:
+
+```go
+func SelectExpression(b bool, A Type, B Type) Type {
+    return if b { A } else { B }
+}
+func PredExpression(n Nat) Nat {
+    return switch n {
+    case Nat{Zero: _}: zero
+    case Nat{Succ: k}: k
+    }
+}
+```
+
+Expression arms contain one expression, with no `return`. Expression `if`
+requires `else`; expression `switch` requires exhaustive cases, including
+index-based impossibility checking. All branches are checked against the
+appropriate specialization of the dependent result family. There is no
+`fallthrough`.
+
+The functional core's general `Case` node inspects only the outer constructor.
+It binds constructor fields without computing induction hypotheses. Inductive
+`.Rec` elimination and guarded recursive definitions remain separate.
 
 A diverging computation is not a proof of `False`.
 
@@ -1604,7 +1656,8 @@ The implementation is written in Go and built in successive layers:
 | Component | Location | Responsibility |
 |-----------|----------|----------------|
 | Parser | `./parser` | Source syntax, AST, source ranges and recoverable syntax diagnostics |
-| Typechecker | `./typecheck` | Elaboration, type checking, conversion, hole goals and contexts |
+| Typechecker | `./typecheck` | Type-directed Surface-to-Core elaboration, hole goals and source contexts |
+| Kernel | `./core` | Functional terms, independent verification, conversion and evaluation |
 | Language server | `./lsp` | Shared JSON-RPC service for native editors and the browser |
 | Interpreter | `./interpreter` | Evaluation and a Scheme-style interactive REPL |
 | Web IDE | `./web` | Source editing, diagnostics, types, context and open goals |
@@ -1652,7 +1705,8 @@ complete tutorial:
 - Concrete and symbolic universes, including impredicative products into `Prop`.
 - Dependent function types with Go-style argument lists and multiple results.
 - Function abstraction, application and leading type/universe argument inference.
-- Transparent type constructors and immutable local and global bindings.
+- Transparent type constructors, shared global references and local SSA bindings.
+- Functional `if`/`switch`, local assignments, common branch states and structurally terminating loops.
 - Dependent records, complete record literals, projections and fixed-size arrays.
 - Strictly positive sums, recursive and indexed inductives with uniform parameters.
 - Generated `.Rec` eliminators, computation rules and induction hypotheses.
@@ -1687,6 +1741,21 @@ subsequent layers. Nested strictly positive containers are accepted, but
 fields, record components and positive function results, rather than
 traversing arbitrary nested inductives. Unsupported constructs produce
 a diagnostic instead of being accepted as checked.
+
+### Surface and Core
+
+The Go types `parser.Expr` and `parser.Stmt` represent source syntax and spans.
+`core.Term` is a separate sealed interface: imperative AST statements cannot
+implement it. Elaboration preserves source information for diagnostics and
+contexts while producing functional `Let`, dependent `Case`, applications and
+explicit recursive function values. References retain shared closed definitions.
+
+Before a closed definition becomes available to later source, `core.Verify`
+checks it independently. It recomputes types, constructor indices, universe
+bounds, positivity, elimination restrictions and structural descent. Holes,
+unbound variables, unfinished inference and forged annotations are rejected.
+The conversion kernel normalizes only as needed. The interpreter uses an
+explicit value-machine stack; tail calls replace its control expression.
 
 ### Checking Incomplete Programs
 

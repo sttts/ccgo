@@ -41,7 +41,7 @@ monaco.languages.setLanguageConfiguration("ccgo", {
 monaco.languages.setMonarchTokensProvider("ccgo", {
   ...language,
   tokenPostfix: ".ccgo",
-  keywords: [...language.keywords, "sum", "Type", "Prop", "Sort"],
+  keywords: [...language.keywords, "sum", "rec", "Type", "Prop", "Sort"],
   tokenizer: {
     ...language.tokenizer,
     root: [

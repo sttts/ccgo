@@ -566,7 +566,7 @@ func NatAdd(n Nat, m Nat) Nat {
 
 // Direct recursive calls must decrease the same inductive argument.
 // A call on n again, or on Nat{Succ: k}, is rejected here.
-func NatAddDirect(n Nat, m Nat) Nat {
+func NatAddDirect(n rec Nat, m Nat) Nat {
     switch n {
     case Nat{Zero: _}: return m
     case Nat{Succ: k}: return Nat{Succ: NatAddDirect(k, m)}
@@ -632,6 +632,77 @@ func ExistsDataIntro(T Type, P func(T) Prop, x T, proof P(x)) ExistsData(T, P) {
 // Extracting ExistsData.Witness as ordinary data is rejected. Such an
 // existential is eliminated into Prop. Empty and eligible singleton
 // propositions, including indexed equality, support larger elimination.
+
+// 18. FUNCTIONAL EXPRESSIONS AND IMPERATIVE SURFACE
+// ------------------------------------------------
+// Both forms use the same parser and the same pure, terminating core.
+// if expressions need else; each arm is an expression, without return.
+func SelectExpression(b bool, A Type, B Type) Type {
+    return if b { A } else { B }
+}
+var chosenExpression SelectExpression(true, int, string) = 42
+func Predecessor(n Nat) Nat {
+    return switch n {
+    case Nat{Zero: _}: zero
+    case Nat{Succ: k}: k
+    }
+}
+var predecessorOfTwo Equal(Nat, Predecessor(two), one) = Refl(Nat, one)
+
+// A local assignment creates a new immutable version internally. The two
+// right-hand sides of a parallel assignment both read the previous versions.
+func Versioned(a int) int {
+    var x = a
+    x++
+    var y = 2
+    x, y = y, x
+    return x * y
+}
+var versionedResult Equal(int, Versioned(20), 42) = Refl(int, 42)
+
+// Earlier types keep their original meaning when a surface name is assigned.
+func OldType() int {
+    var T Type = int
+    var value T = 42
+    T = string
+    var text T = "hello"
+    return value
+}
+var preservedType Equal(int, OldType(), 42) = Refl(int, 42)
+
+// An imperative if may omit else. Both slots are passed together to one
+// shared continuation; the condition and the following code are not copied.
+func BranchState(b bool) int {
+    var x = 1
+    var y = 10
+    if b { x = 2; y = 20 }
+    return x + y
+}
+var branchTrue Equal(int, BranchState(true), 22) = Refl(int, 22)
+var branchFalse Equal(int, BranchState(false), 11) = Refl(int, 11)
+
+// Loops become recursive helpers over their carried local state. Every next
+// iteration must decrease one common inductive argument. Accumulators may grow.
+func NaturalCount(rest Nat) int {
+    var count = 0
+    for {
+        switch rest {
+        case Nat{Zero: _}: return count
+        case Nat{Succ: k}: rest = k; count++
+        }
+    }
+}
+var countedTwo Equal(int, NaturalCount(two), 2) = Refl(int, 2)
+// continue runs the post statement before the next iteration. break leaves
+// the nearest loop or switch, as in Go. Block-local names do not escape.
+// A loop with an unchanged or growing rest is rejected. General integer loops
+// need a termination measure; syntax for such measures is still a future step.
+// The rec marker on NatAddDirect chooses its decreasing parameter. It does
+// not change Nat, argument count, or introduce currying. Older unmarked direct
+// definitions still infer a common decreasing inductive argument.
+// Core Let nodes retain sharing; Case examines constructors without computing
+// induction hypotheses. Only .Rec or explicit recursion performs induction.
+// The independent core checker rechecks types, cases, positivity and descent.
 
 // PACKAGES AND TOOLS
 // -------------------

@@ -9,7 +9,10 @@ Don't bet your next Millennium Prize Problem proof on it. 😉
 
 ccgo is an independent language with immutable values and pure, terminating
 computations. Its syntax borrows from Go; its type system comes from dependent
-type theory. The implementation is written in Go.
+type theory. The implementation is written in Go. Local assignments and loops
+are pure surface syntax: the elaborator creates immutable variable versions,
+shared branch states and structurally terminating recursive helpers. The
+separate functional core independently checks the elaborated result.
 
 The IDE runs directly in your browser, without installation. Edit source on
 the left; inspect types, contexts and open goals on the right. Completion,
@@ -347,7 +350,10 @@ The parser, checker, interpreter, REPL, language server and Web IDE are
 implemented. The checker supports dependent functions, concrete and symbolic universes,
 leading type and universe argument inference, immutable dependent records,
 fixed arrays, sums, recursive and indexed inductive types, generated `.Rec`
-eliminators, exhaustive dependent patterns and structural recursion.
+eliminators, exhaustive dependent patterns and structural recursion. Chapter 18
+adds expression `if`/`switch`, assignments, dependent variable versions and
+terminating loops. `n rec Nat` selects a decreasing parameter without changing
+its type or call arity. Tail calls use an explicit interpreter stack.
 Propositional inductives enforce the restrictions on eliminating proofs
 into ordinary data. Chapter 17 of the default tutorial contains executable
 examples, including natural-number induction and indexed vectors.

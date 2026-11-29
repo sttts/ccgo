@@ -1,0 +1,58 @@
+import { test, expect } from "@playwright/test";
+
+const editor = (page) => page.getByRole("textbox", { name: "ccgo source editor", exact: true });
+
+async function lastTerm(page, source) {
+  await editor(page).press("Control+g");
+  const field=page.locator(".quick-input-widget input");
+  await field.fill(`:${source.trimEnd().split("\n").length}:5`);
+  await field.press("Enter");
+  await editor(page).press("Shift+Enter");
+}
+
+async function open(page, source) {
+  await page.goto("./");
+  await expect(page.locator("#check-status")).toHaveText("7 open goals");
+  await page.locator("#file-input").setInputFiles({
+    name: "control.ccgo", mimeType: "text/plain", buffer: Buffer.from(source),
+  });
+}
+
+const naturals = `type Nat sum { Zero struct{}; Succ Nat }
+var zero Nat = Nat{Zero:{}}
+var one Nat = Nat{Succ:zero}
+`;
+
+test("WASM elaborates pure control flow and runs the resulting loop", async ({ page }) => {
+  const source = naturals + `func Add(n rec Nat, m Nat) Nat {
+ return switch n {case Nat{Zero:_}:m;case Nat{Succ:k}:Nat{Succ:Add(k,m)}}
+}
+func Select(b bool, A Type, B Type) Type {return if b {A} else {B}}
+func Count(rest Nat) int {
+ var count=0
+ for {switch rest {case Nat{Zero:_}:return count;case Nat{Succ:k}:rest=k;count++}}
+}
+func Branch(b bool) int {var x=1;var y=10;if b {x=2;y=20};x,y=y,x;return x+y}
+var value Select(true,int,string) = Branch(true) + Count(Add(one,one))
+`;
+  await open(page, source);
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await lastTerm(page, source);
+  await expect(page.getByRole("status", { name: "Evaluation result", exact: true })).toContainText("value = 24 : int");
+  await expect(page.locator("#problem-count")).toHaveText("0");
+});
+
+test("WASM keeps assignment goals and checks past a nonterminating loop", async ({ page }) => {
+  const source=naturals + `func Open(b bool) int {var x=0;if b {x=?};return x}
+func Bad(n Nat) int {for {switch n {case Nat{Zero:_}:return 0;case Nat{Succ:k}:n=n}}}
+var later int=42
+`;
+  await open(page,source);
+  await expect(page.locator("#goal-count")).toHaveText("1");
+  await expect(page.locator("#problem-list")).toContainText("termination");
+  await page.locator("#goal-list").getByRole("button").first().click();
+  await expect(page.locator("#context-list")).toContainText("x");
+  await expect(page.locator("#goal-list")).toContainText("int");
+  await lastTerm(page, source);
+  await expect(page.getByRole("status", { name: "Evaluation result", exact: true })).toContainText("later = 42 : int");
+});

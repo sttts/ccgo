@@ -1,5 +1,5 @@
-// Package interpreter evaluates checked ccgo terms using the typechecker's
-// reduction kernel, both for editor requests and interactive sessions.
+// Package interpreter evaluates checked ccgo terms using the independently checked
+// functional core, both for editor requests and interactive sessions.
 package interpreter
 
 import (
