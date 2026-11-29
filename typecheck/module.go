@@ -90,7 +90,12 @@ type checkedPackage struct {
 	exports map[string]*symbol
 	files   map[string]*Result
 	related []RelatedDiagnostic
+	goals   map[parser.Span]RelatedDiagnostic
 }
+
+type packageLoadError struct{ message string }
+
+func (e *packageLoadError) Error() string { return e.message }
 
 type moduleCheck struct {
 	module *Module
@@ -125,7 +130,14 @@ func (m *Module) Check(filename string, source []byte) *Result {
 		if pkg.status == Invalid {
 			severity, code = "error", "invalid-package"
 		}
-		result.Diagnostics = append(result.Diagnostics, Diagnostic{Span: span, Code: code, Message: "another file in this package is not fully checked", Severity: severity, Related: pkg.related})
+		message := "Another file in this package has errors. Open the reported location to fix them."
+		if pkg.status != Invalid {
+			message = pkg.goalMessage("This package")
+			if len(pkg.goals) == 0 {
+				code = "blocked-package"
+			}
+		}
+		result.Diagnostics = append(result.Diagnostics, Diagnostic{Span: span, Code: code, Message: message, Severity: severity, Related: pkg.related})
 		result.Status = pkg.status
 	}
 	return result
@@ -142,7 +154,7 @@ func (s *moduleCheck) load(importPath string) (*checkedPackage, error) {
 		return nil, fmt.Errorf("maximum import depth exceeded")
 	}
 	if importPath != s.module.Path && !strings.HasPrefix(importPath, s.module.Path+"/") {
-		return nil, fmt.Errorf("package %q is outside module %q; external dependencies are not configured", importPath, s.module.Path)
+		return nil, fmt.Errorf("External package %q is not supported. Imports currently resolve only within module %q; packages are not downloaded automatically", importPath, s.module.Path)
 	}
 	dir := strings.TrimPrefix(importPath, s.module.Path)
 	dir = strings.TrimPrefix(dir, "/")
@@ -159,14 +171,23 @@ func (s *moduleCheck) load(importPath string) (*checkedPackage, error) {
 		}
 	}
 	if len(names) == 0 {
-		return nil, fmt.Errorf("package %q has no .ccgo source files", importPath)
+		return nil, &packageLoadError{message: fmt.Sprintf("Package %q is missing from this project. Open the module's project folder containing ccgo.mod and its .ccgo files", importPath)}
 	}
 	s.active[importPath] = true
 	defer delete(s.active, importPath)
-	pkg := &checkedPackage{status: Checked, exports: map[string]*symbol{}, files: map[string]*Result{}}
+	pkg := &checkedPackage{status: Checked, exports: map[string]*symbol{}, files: map[string]*Result{}, goals: map[parser.Span]RelatedDiagnostic{}}
+	load := func(importPath string) (*checkedPackage, error) {
+		dependency, err := s.load(importPath)
+		if dependency != nil {
+			for span, goal := range dependency.goals {
+				pkg.goals[span] = goal
+			}
+		}
+		return dependency, err
+	}
 	globals := (&checker{}).prelude()
 	for _, name := range names {
-		result, final := checkSource(name, s.module.files[name], globals, s.load)
+		result, final := checkSource(name, s.module.files[name], globals, load)
 		if result.File.Package == nil || pkg.name != "" && result.File.Package.Name != pkg.name {
 			span := result.File.Range()
 			if result.File.Package != nil {
@@ -189,9 +210,7 @@ func (s *moduleCheck) load(importPath string) (*checkedPackage, error) {
 			globals = globals.add(added[i])
 		}
 		for _, goal := range result.Goals {
-			if len(pkg.related) < 8 {
-				pkg.related = append(pkg.related, RelatedDiagnostic{Span: goal.Span, Message: "Open goal. Expected: " + goal.Expected})
-			}
+			pkg.goals[goal.Span] = RelatedDiagnostic{Span: goal.Span, Code: "hole", Message: "Open ? goal. Expected: " + goal.Expected}
 		}
 		for _, diagnostic := range result.Diagnostics {
 			if len(pkg.related) >= 8 {
@@ -200,10 +219,28 @@ func (s *moduleCheck) load(importPath string) (*checkedPackage, error) {
 			if len(diagnostic.Related) > 0 {
 				pkg.related = append(pkg.related, diagnostic.Related[:min(len(diagnostic.Related), 8-len(pkg.related))]...)
 			} else {
-				pkg.related = append(pkg.related, RelatedDiagnostic{Span: diagnostic.Span, Message: diagnostic.Message})
+				pkg.related = append(pkg.related, RelatedDiagnostic{Span: diagnostic.Span, Message: diagnostic.Message, Code: diagnostic.Code, Action: diagnostic.Action})
 			}
 		}
 	}
+	// Keep real holes first, including ones beyond the diagnostic preview limit.
+	var goals []RelatedDiagnostic
+	for _, goal := range pkg.goals {
+		goals = append(goals, goal)
+	}
+	slices.SortFunc(goals, func(a, b RelatedDiagnostic) int {
+		if n := strings.Compare(a.Span.Start.Filename, b.Span.Start.Filename); n != 0 {
+			return n
+		}
+		return a.Span.Start.Offset - b.Span.Start.Offset
+	})
+	preview := goals[:min(8, len(goals))]
+	for _, issue := range pkg.related {
+		if issue.Code != "hole" && len(preview) < 8 {
+			preview = append(preview, issue)
+		}
+	}
+	pkg.related = preview
 	for entry := globals.head; entry != nil; entry = entry.parent {
 		if !entry.symbol.prelude {
 			pkg.exports[entry.symbol.name] = entry.symbol
@@ -211,4 +248,17 @@ func (s *moduleCheck) load(importPath string) (*checkedPackage, error) {
 	}
 	s.cache[importPath] = pkg
 	return pkg, nil
+}
+
+func (p *checkedPackage) goalMessage(subject string) string {
+	for _, related := range p.related {
+		if related.Code == "hole" {
+			plural := ""
+			if len(p.goals) != 1 {
+				plural = "s"
+			}
+			return fmt.Sprintf("%s is loaded, but depends on %d open '?' goal%s. First goal: %s:%d. Open and complete that proof; Check alone cannot fill a '?'.", subject, len(p.goals), plural, related.Span.Start.Filename, related.Span.Start.Line)
+		}
+	}
+	return subject + " is blocked by an unchecked definition. Open the reported location to resolve it."
 }

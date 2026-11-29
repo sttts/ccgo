@@ -117,10 +117,14 @@ func (d *document) sourceRange(span parser.Span) Range {
 func (d *document) bindings(bindings []typecheck.Binding) []Binding {
 	result := make([]Binding, 0, len(bindings))
 	for _, binding := range bindings {
-		location := d.location(binding.Span)
-		result = append(result, Binding{Name: binding.Name, Type: binding.Type, Status: string(binding.Status), TypeStatus: string(binding.TypeStatus), Local: binding.Local, Range: location.Range, URI: location.URI})
+		result = append(result, d.binding(binding))
 	}
 	return result
+}
+
+func (d *document) binding(binding typecheck.Binding) Binding {
+	location := d.location(binding.Span)
+	return Binding{Name: binding.Name, Type: binding.Type, Status: string(binding.Status), TypeStatus: string(binding.TypeStatus), Local: binding.Local, Range: location.Range, URI: location.URI}
 }
 
 func (d *document) context(offset int) []typecheck.Binding {
@@ -129,7 +133,20 @@ func (d *document) context(offset int) []typecheck.Binding {
 	}
 	var result []typecheck.Binding
 	for _, binding := range d.result.Bindings {
+		if binding.Local {
+			continue
+		}
+		if binding.Imported {
+			for _, imported := range d.result.Imports {
+				if imported.Path == binding.ImportPath && imported.Span.End.Offset <= offset {
+					result = append(result, binding)
+					break
+				}
+			}
+			continue
+		}
 		if binding.Span.Start.Filename != d.filename {
+			result = append(result, binding)
 			continue
 		}
 		for _, item := range d.result.File.Items {
@@ -184,6 +201,7 @@ func (d *document) inspect(offset int) Inspection {
 			inspection.PendingImports++
 		}
 	}
+	inspection.ContextGroups = d.contextGroups(offset)
 	return inspection
 }
 
@@ -194,9 +212,9 @@ func (d *document) diagnostics() []Diagnostic {
 		if diagnostic.Severity == "information" {
 			severity = 3
 		}
-		item := Diagnostic{Range: d.sourceRange(diagnostic.Span), Severity: severity, Code: diagnostic.Code, Source: "ccgo", Message: diagnostic.Message}
+		item := Diagnostic{Range: d.sourceRange(diagnostic.Span), Severity: severity, Code: diagnostic.Code, Source: "ccgo", Message: diagnostic.Message, Action: diagnostic.Action}
 		for _, related := range diagnostic.Related {
-			item.RelatedInformation = append(item.RelatedInformation, RelatedInformation{Location: d.location(related.Span), Message: related.Message})
+			item.RelatedInformation = append(item.RelatedInformation, RelatedInformation{Location: d.location(related.Span), Message: related.Message, Code: related.Code, Action: related.Action})
 		}
 		result = append(result, item)
 	}

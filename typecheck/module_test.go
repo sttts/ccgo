@@ -32,6 +32,9 @@ func TestIncompleteImports(t *testing.T) {
 		t.Fatalf("dependency status did not propagate correctly: %+v", result.Bindings)
 	}
 	diagnostic := result.Diagnostics[0]
+	if !strings.Contains(diagnostic.Message, "is loaded") || !strings.Contains(diagnostic.Message, "1 open '?' goal") || !strings.Contains(diagnostic.Message, "logic/proof.ccgo:3") || diagnostic.Related[0].Code != "hole" {
+		t.Fatalf("import did not explain the actual open proof: %+v", diagnostic)
+	}
 	if diagnostic.Related[0].Span.Start.Filename != "logic/proof.ccgo" || source[diagnostic.Span.Start.Offset:diagnostic.Span.End.Offset] != `"example.com/demo/logic"` {
 		t.Fatalf("lost import or origin location: %+v", diagnostic)
 	}
@@ -45,6 +48,32 @@ func TestIncompleteImports(t *testing.T) {
 	info := result.At(strings.Index(source, "Identity"))
 	if info.Definition == nil || info.Definition.Start.Filename != "logic/proof.ccgo" {
 		t.Fatalf("lost imported definition: %+v", info)
+	}
+}
+
+func TestImportGoalsAreRealAndDeduplicated(t *testing.T) {
+	main := "package demo\nimport _ \"example.com/demo/left\"\nimport _ \"example.com/demo/right\""
+	m := moduleFor(t, map[string]string{
+		"main.ccgo":     main,
+		"left/l.ccgo":   "package left\nimport _ \"example.com/demo/common\"",
+		"right/r.ccgo":  "package right\nimport _ \"example.com/demo/common\"",
+		"common/c.ccgo": "package common\n// ? is just a comment\nvar text = \"?\"\nvar proof int = ?\n",
+	})
+	result := m.Check("main.ccgo", []byte(main))
+	for _, diagnostic := range result.Diagnostics {
+		if diagnostic.Code != "incomplete-import" || !strings.Contains(diagnostic.Message, "1 open '?' goal") || diagnostic.Related[0].Span.Start.Filename != "common/c.ccgo" {
+			t.Fatalf("miscounted or invented goals: %+v", diagnostic)
+		}
+	}
+	if err := m.Update("common/c.ccgo", []byte("package common\n// ?\nvar text = \"?\"\nvar proof int = 42\n")); err != nil {
+		t.Fatal(err)
+	}
+	if checked := m.Check("main.ccgo", []byte(main)); checked.Status != Checked {
+		t.Fatalf("comments and strings must not keep imports incomplete: %+v", checked.Diagnostics)
+	}
+	missing := Check("main.ccgo", []byte(main))
+	if missing.Diagnostics[0].Action != "open-project" || hasCode(missing, "incomplete-import") {
+		t.Fatalf("a missing project is not a proof hole: %+v", missing.Diagnostics)
 	}
 }
 

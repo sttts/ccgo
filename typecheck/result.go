@@ -19,11 +19,14 @@ type Diagnostic struct {
 	Message  string
 	Severity string
 	Related  []RelatedDiagnostic
+	Action   string
 }
 
 type RelatedDiagnostic struct {
 	Span    parser.Span
 	Message string
+	Code    string
+	Action  string
 }
 
 type Binding struct {
@@ -33,6 +36,18 @@ type Binding struct {
 	TypeStatus Status
 	Span       parser.Span
 	Local      bool
+	Imported   bool
+	ImportPath string
+}
+
+type Import struct {
+	Span     parser.Span
+	PathSpan parser.Span
+	Path     string
+	Name     string
+	Status   Status
+	Bindings []Binding
+	Files    []parser.Span
 }
 
 type Goal struct {
@@ -57,6 +72,7 @@ type Result struct {
 	Goals       []Goal
 	Infos       []Info
 	Bindings    []Binding
+	Imports     []Import
 }
 
 // At returns the smallest checked source region containing a byte offset.

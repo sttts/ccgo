@@ -8,15 +8,16 @@ import (
 
 type symbol struct {
 	variable
-	value     term
-	status    Status
-	typeState Status
-	span      parser.Span
-	frame     uint64
-	prelude   bool
-	active    bool
-	imported  bool
-	pkg       *checkedPackage
+	value      term
+	status     Status
+	typeState  Status
+	span       parser.Span
+	frame      uint64
+	prelude    bool
+	active     bool
+	imported   bool
+	importPath string
+	pkg        *checkedPackage
 }
 
 // Scopes and symbols are immutable once published to an expression's context.
@@ -64,10 +65,14 @@ func context(head *scope) []Binding {
 		if symbol.prelude || symbol.active {
 			continue
 		}
-		result = append(result, Binding{Name: symbol.name, Type: display(symbol.typ), Status: symbol.status, TypeStatus: symbol.typeState, Span: symbol.span, Local: symbol.frame != 0})
+		result = append(result, symbolBinding(symbol))
 	}
 	slices.Reverse(result)
 	return result
+}
+
+func symbolBinding(symbol *symbol) Binding {
+	return Binding{Name: symbol.name, Type: display(symbol.typ), Status: symbol.status, TypeStatus: symbol.typeState, Span: symbol.span, Local: symbol.frame != 0, Imported: symbol.imported, ImportPath: symbol.importPath}
 }
 
 func (c *checker) refine(env environment, id uint64, value term) environment {

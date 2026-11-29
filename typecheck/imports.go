@@ -20,27 +20,68 @@ func (c *checker) importDeclaration(node *parser.ImportDecl, env environment) (e
 		var pkg *checkedPackage
 		var err error
 		if c.loadPackage == nil {
-			err = fmt.Errorf("open a local project with ccgo.mod to resolve imports")
+			err = &packageLoadError{message: "No project is open. Use Open project to select the module folder containing ccgo.mod and the imported .ccgo files"}
 		} else {
 			pkg, err = c.loadPackage(importPath)
 		}
 		status, name := Invalid, path.Base(importPath)
 		if err != nil {
 			c.error(spec.Range(), "unresolved-import", err.Error())
+			if _, ok := err.(*packageLoadError); ok {
+				c.result.Diagnostics[len(c.result.Diagnostics)-1].Action = "open-project"
+			}
 		} else {
 			status, name = pkg.status, pkg.name
 			if status != Checked {
 				severity, code := "information", "incomplete-import"
+				message := pkg.goalMessage(fmt.Sprintf("Dependency %q", importPath))
+				if len(pkg.goals) == 0 {
+					code = "blocked-import"
+				}
 				if status == Invalid {
 					severity, code = "error", "invalid-import"
+					message = fmt.Sprintf("Dependency %q has errors. Open the reported source location to fix them.", importPath)
 				}
-				c.result.Diagnostics = append(c.result.Diagnostics, Diagnostic{Span: spec.Range(), Code: code, Message: fmt.Sprintf("import %q is not fully checked (%s), including its dependencies", importPath, status), Severity: severity, Related: pkg.related})
+				c.result.Diagnostics = append(c.result.Diagnostics, Diagnostic{Span: spec.Range(), Code: code, Message: message, Severity: severity, Related: pkg.related})
 			}
 		}
 		state = combine(state, status)
 		if spec.Name != nil {
 			name = spec.Name.Name
 		}
+		entry := Import{Span: spec.Range(), PathSpan: spec.Path.Range(), Path: importPath, Name: name, Status: status}
+		if pkg != nil {
+			var files []string
+			for file := range pkg.files {
+				files = append(files, file)
+			}
+			slices.Sort(files)
+			for _, file := range files {
+				span := pkg.files[file].File.Range()
+				if clause := pkg.files[file].File.Package; clause != nil {
+					span = clause.Range()
+				}
+				entry.Files = append(entry.Files, span)
+			}
+			var members []string
+			for member := range pkg.exports {
+				if exported(member) {
+					members = append(members, member)
+				}
+			}
+			slices.Sort(members)
+			for _, member := range members {
+				binding := symbolBinding(pkg.exports[member])
+				binding.Imported, binding.ImportPath, binding.Status = true, importPath, combine(binding.Status, status)
+				if name != "." {
+					binding.Name = name + "." + member
+				}
+				if name != "_" {
+					entry.Bindings = append(entry.Bindings, binding)
+				}
+			}
+		}
+		c.result.Imports = append(c.result.Imports, entry)
 		if name == "_" {
 			continue
 		}
@@ -71,7 +112,7 @@ func (c *checker) importDeclaration(node *parser.ImportDecl, env environment) (e
 			state = Invalid
 			continue
 		}
-		env = env.add(&symbol{variable: variable{id: c.fresh(), name: name, typ: primitive("package " + name)}, status: status, typeState: Checked, span: span, frame: env.frame, imported: true, pkg: pkg})
+		env = env.add(&symbol{variable: variable{id: c.fresh(), name: name, typ: primitive("package " + name)}, status: status, typeState: Checked, span: span, frame: env.frame, imported: true, importPath: importPath, pkg: pkg})
 		c.info(&parser.Ident{Span: span, Name: name}, primitive("package "+name), status, env)
 	}
 	c.info(node, unknown{}, state, env)
@@ -85,6 +126,7 @@ func (c *checker) importMember(spec parser.ImportSpec, member *symbol, status St
 	}
 	copy := *member
 	copy.status, copy.frame, copy.imported = combine(copy.status, status), env.frame, true
+	copy.importPath, _ = strconv.Unquote(spec.Path.Text)
 	return env.add(&copy), copy.status
 }
 

@@ -25,11 +25,14 @@ type Diagnostic struct {
 	Source             string               `json:"source"`
 	Message            string               `json:"message"`
 	RelatedInformation []RelatedInformation `json:"relatedInformation,omitempty"`
+	Action             string               `json:"action,omitempty"`
 }
 
 type RelatedInformation struct {
 	Location Location `json:"location"`
 	Message  string   `json:"message"`
+	Code     string   `json:"code,omitempty"`
+	Action   string   `json:"action,omitempty"`
 }
 
 type Binding struct {
@@ -56,15 +59,27 @@ type Selection struct {
 }
 
 type Inspection struct {
-	URI            string     `json:"uri"`
-	Version        int        `json:"version"`
-	Status         string     `json:"status"`
-	Selection      *Selection `json:"selection"`
-	Context        []Binding  `json:"context"`
-	Goals          []Goal     `json:"goals"`
-	Errors         int        `json:"errors"`
-	CheckMillis    float64    `json:"checkMillis"`
-	PendingImports int        `json:"pendingImports"`
+	URI            string         `json:"uri"`
+	Version        int            `json:"version"`
+	Status         string         `json:"status"`
+	Selection      *Selection     `json:"selection"`
+	Context        []Binding      `json:"context"`
+	Goals          []Goal         `json:"goals"`
+	Errors         int            `json:"errors"`
+	CheckMillis    float64        `json:"checkMillis"`
+	PendingImports int            `json:"pendingImports"`
+	ContextGroups  []ContextGroup `json:"contextGroups"`
+}
+
+type ContextGroup struct {
+	ID        string     `json:"id"`
+	Kind      string     `json:"kind"`
+	Label     string     `json:"label"`
+	Bindings  []Binding  `json:"bindings"`
+	Files     []Location `json:"files"`
+	Status    string     `json:"status,omitempty"`
+	Available bool       `json:"available"`
+	Message   string     `json:"message,omitempty"`
 }
 
 type Completion struct {

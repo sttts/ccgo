@@ -6,9 +6,23 @@ import (
 	"strings"
 
 	"github.com/sttts/ccgo/parser"
+	"github.com/sttts/ccgo/typecheck"
 )
 
 func (d *document) hover(offset int) any {
+	if imported := d.importAt(offset); imported != nil {
+		message := "Package " + imported.Path + " is fully checked."
+		for _, diagnostic := range d.result.Diagnostics {
+			if diagnostic.Span == imported.Span {
+				message = diagnostic.Message
+				break
+			}
+		}
+		if len(imported.Files) > 0 {
+			message += "\n\nGo to Definition (F12) opens the imported source file."
+		}
+		return map[string]any{"range": d.sourceRange(imported.PathSpan), "contents": map[string]any{"kind": "plaintext", "value": message}}
+	}
 	inspection := d.inspect(offset)
 	if inspection.Selection == nil || d.ignored(offset) {
 		return nil
@@ -29,6 +43,9 @@ func (d *document) hover(offset int) any {
 
 func (d *document) definition(offset int) []Location {
 	result := []Location{}
+	if imported := d.importAt(offset); imported != nil && len(imported.Files) > 0 {
+		return append(result, d.location(imported.Files[0]))
+	}
 	word, start, end := d.word(offset)
 	if word == "" || d.ignored(offset) {
 		return result
@@ -52,6 +69,16 @@ func (d *document) definition(offset int) []Location {
 		}
 	}
 	return result
+}
+
+func (d *document) importAt(offset int) *typecheck.Import {
+	for i := range d.result.Imports {
+		imported := &d.result.Imports[i]
+		if imported.PathSpan.Start.Offset <= offset && offset < imported.PathSpan.End.Offset {
+			return imported
+		}
+	}
+	return nil
 }
 
 func (d *document) completions(offset int) []Completion {
