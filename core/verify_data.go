@@ -1,5 +1,7 @@
 package core
 
+import "maps"
+
 func (v *verifier) definition(d *DataDefinition) {
 	if d == nil || d.ID == 0 || !d.Complete {
 		v.fail("unfinished inductive definition")
@@ -176,103 +178,87 @@ func (v *verifier) armParameters(canonical, actual []Parameter, env verification
 
 // The guard reconstructs descent from case fields. The elaborator's chosen
 // parameter is only a candidate; it is never itself evidence of termination.
-func (v *verifier) guard(t Term, self uint64, index int, root uint64, d *DataDefinition, small map[uint64]bool, head bool) {
+func (v *verifier) guard(t Term, self uint64, index int, root uint64, small map[uint64]bool) {
 	if !v.k.Step() {
 		v.fail("recursion verification budget exhausted")
 	}
+	visit := func(t Term) { v.guard(t, self, index, root, small) }
+	isSmaller := func(t Term) bool {
+		return v.k.IsSubterm(t, func(id uint64) bool { return small[id] })
+	}
 	if ref, ok := t.(*Reference); ok {
-		v.guard(ref.Type, self, index, root, d, small, false)
+		visit(ref.Type)
 		return
 	}
 	if let, ok := t.(*Let); ok {
-		v.guard(let.Binding.Type, self, index, root, d, small, false)
+		visit(let.Binding.Type)
 		if lambda, ok := let.Value.(*FunctionValue); !ok || !v.containsSelf(lambda.Body, self) {
-			v.guard(let.Value, self, index, root, d, small, false)
+			visit(let.Value)
 		}
 		restore := v.k.definition(let.Binding.ID, let.Value)
 		defer restore()
-		v.guard(let.Body, self, index, root, d, small, false)
+		visit(let.Body)
 		return
 	}
 	if variable, ok := t.(Variable); ok && variable.ID == self {
-		if !head {
-			v.fail("recursive function escaped a direct call")
-		}
-		return
+		v.fail("recursive function escaped a direct call")
 	}
 	if app, ok := t.(*Application); ok {
 		if variable, ok := app.Function.(Variable); ok && variable.ID == self {
-			if index >= len(app.Args) || !v.smaller(app.Args[index], small) {
+			if index >= len(app.Args) || !isSmaller(app.Args[index]) {
 				v.fail("recursive argument does not decrease")
 			}
 			for _, arg := range app.Args {
-				v.guard(arg, self, index, root, d, small, false)
+				visit(arg)
 			}
 			return
 		}
-	}
-	if app, ok := t.(*Application); ok {
 		if lambda, ok := v.k.Reduce(app.Function).(*FunctionValue); ok && lambda.Self != self && len(lambda.Type.Params) == len(app.Args) && v.containsSelf(lambda.Body, self) {
 			replacements := map[uint64]Term{}
 			for i, p := range lambda.Type.Params {
 				replacements[p.ID] = app.Args[i]
-				v.guard(app.Args[i], self, index, root, d, small, false)
+				visit(app.Args[i])
 			}
-			v.guard(v.k.Substitute(lambda.Body, replacements), self, index, root, d, small, false)
+			visit(v.k.Substitute(lambda.Body, replacements))
 			return
 		}
 	}
 	if variable, ok := t.(Variable); ok {
 		if definition := v.k.Definitions[variable.ID]; definition != nil {
-			v.guard(definition, self, index, root, d, small, false)
+			visit(definition)
 			return
 		}
 	}
 
 	if c, ok := t.(*Case); ok {
-		v.guard(c.Test, self, index, root, d, small, false)
-		v.guard(c.Motive.Parameter.Type, self, index, root, d, small, false)
-		v.guard(c.Motive.Body, self, index, root, d, small, false)
-		descends := v.smaller(c.Test, small)
+		visit(c.Test)
+		visit(c.Motive.Parameter.Type)
+		visit(c.Motive.Body)
+		descends := isSmaller(c.Test)
 		if variable, ok := v.k.Reduce(c.Test).(Variable); ok && variable.ID == root {
 			descends = true
 		}
 		for _, arm := range c.Arms {
-			next := map[uint64]bool{}
-			for id, b := range small {
-				next[id] = b
+			next := small
+			if descends && len(arm.Params) != 0 {
+				next = make(map[uint64]bool, len(small)+len(arm.Params))
+				maps.Copy(next, small)
 			}
 			for _, p := range arm.Params {
-				v.guard(p.Type, self, index, root, d, small, false)
-				if descends && v.k.OccursData(p.Type, d) {
+				visit(p.Type)
+				if descends {
 					next[p.ID] = true
 				}
 			}
 			if arm.Body != nil {
-				v.guard(arm.Body, self, index, root, d, next, false)
+				v.guard(arm.Body, self, index, root, next)
 			}
 		}
 		return
 	}
 	for _, child := range termChildren(t) {
-		v.guard(child, self, index, root, d, small, false)
+		visit(child)
 	}
-}
-func (v *verifier) smaller(t Term, small map[uint64]bool) bool {
-	if !v.k.Step() {
-		return false
-	}
-	switch t := v.k.Reduce(t).(type) {
-	case Variable:
-		return small[t.ID]
-	case *FieldProjection:
-		return v.smaller(t.Value, small)
-	case *ArrayProjection:
-		return v.smaller(t.Value, small)
-	case *Application:
-		return v.smaller(t.Function, small)
-	}
-	return false
 }
 
 func (v *verifier) containsSelf(t Term, self uint64) bool {
@@ -314,11 +300,11 @@ func CheckRecursion(function *FunctionValue) (err error) {
 		v.fail("invalid decreasing parameter")
 	}
 	root := function.Type.Params[function.Decreasing]
-	data, ok := v.k.Reduce(root.Type).(*DataType)
+	_, ok := v.k.Reduce(root.Type).(*DataType)
 	if !ok {
 		v.fail("recursion requires an inductive parameter")
 	}
-	v.guard(function.Body, function.Self, function.Decreasing, root.ID, data.Definition, map[uint64]bool{}, false)
+	v.guard(function.Body, function.Self, function.Decreasing, root.ID, nil)
 	return nil
 }
 

@@ -196,12 +196,12 @@ func (v *verifier) infer(t Term, env verificationScope) Term {
 				v.fail("invalid decreasing parameter")
 			}
 			root := t.Type.Params[t.Decreasing]
-			data, ok := v.k.Reduce(root.Type).(*DataType)
+			_, ok := v.k.Reduce(root.Type).(*DataType)
 			if !ok {
 				v.fail("recursion requires an inductive parameter")
 			}
 			inner = v.bind(inner, Parameter{ID: t.Self, Name: "self", Type: t.Type})
-			v.guard(t.Body, t.Self, t.Decreasing, root.ID, data.Definition, map[uint64]bool{}, false)
+			v.guard(t.Body, t.Self, t.Decreasing, root.ID, nil)
 		}
 		v.check(t.Body, t.Type.Result, inner)
 		return t.Type

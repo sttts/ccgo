@@ -27,24 +27,14 @@ type patternRow struct {
 }
 
 func (c *checker) descends(t term, root uint64, env environment) bool {
-	if !c.k.Step() {
-		return false
-	}
-	switch t := c.k.Reduce(t).(type) {
-	case variable:
+	return c.k.IsSubterm(t, func(id uint64) bool {
 		for entry := env.head; entry != nil; entry = entry.parent {
-			if entry.symbol.ID == t.ID && entry.symbol.smaller[root] {
+			if entry.symbol.ID == id && entry.symbol.smaller[root] {
 				return true
 			}
 		}
-	case *application:
-		return c.descends(t.Function, root, env)
-	case *fieldProjection:
-		return c.descends(t.Value, root, env)
-	case *arrayProjection:
-		return c.descends(t.Value, root, env)
-	}
-	return false
+		return false
+	})
 }
 
 func (c *checker) ancestors(value term, env environment) map[uint64]bool {
@@ -247,12 +237,13 @@ func (c *checker) patternMatrix(values []judgment, rows []patternRow, expected t
 		children := make([]judgment, len(fresh.Fields))
 		fields := make([]term, len(fresh.Fields))
 		inner := env
+		ancestry := c.ancestors(value.value, env)
 		for i, field := range fresh.Fields {
 			children[i] = judgment{value: field, typ: field.Type, status: value.status}
 			fields[i] = field
 			hidden := field
 			hidden.Name = ""
-			inner = inner.add(&symbol{variable: hidden, value: field, status: value.status, typeState: Checked, frame: inner.frame})
+			inner = inner.add(&symbol{variable: hidden, value: field, status: value.status, typeState: Checked, frame: inner.frame, smaller: ancestry})
 		}
 		active := map[uint64]term{}
 		for id, replacement := range replacements {
@@ -280,15 +271,9 @@ func (c *checker) patternMatrix(values []judgment, rows []patternRow, expected t
 			inner := env
 			ancestry := c.ancestors(value.value, env)
 			for _, param := range params {
-				smaller := map[uint64]bool{}
-				for root := range ancestry {
-					if c.k.OccursData(param.Type, c.recursive.roots[root]) {
-						smaller[root] = true
-					}
-				}
 				hidden := param
 				hidden.Name = ""
-				inner = inner.add(&symbol{variable: hidden, value: param, status: value.status, typeState: Checked, frame: inner.frame, smaller: smaller})
+				inner = inner.add(&symbol{variable: hidden, value: param, status: value.status, typeState: Checked, frame: inner.frame, smaller: ancestry})
 			}
 			active := map[uint64]term{}
 			for id, t := range replacements {

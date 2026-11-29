@@ -304,3 +304,47 @@ func TestNonStructuralRecursionReportsTheCallOnce(t *testing.T) {
 		t.Fatalf("expected one diagnostic at the recursive call: %+v", result.Diagnostics)
 	}
 }
+
+func TestRecursiveArgumentCannotComeFromAnUnrelatedFunctionField(t *testing.T) {
+	result := Check("contradiction.ccgo", []byte(`package proof
+type False func(P Prop) P
+type Empty = Prop sum {}
+type D = Prop sum {
+    Wrap struct { Box struct { Children [0]D; Id func(P Prop, p P) P } }
+}
+func Loop(t D) False {
+    switch t {
+    case D{Wrap: {Box: b}}:
+        return Loop(b.Id(D, t))
+    }
+}
+func Identity(P Prop, p P) P { return p }
+var node D = D{Wrap: {Box: {Children: [0]D{}, Id: Identity}}}
+var contradiction False = Loop(node)
+var impossible Empty = contradiction(Empty)
+`))
+	if result.Status != Invalid || !hasCode(result, "non-structural-recursion") {
+		t.Fatalf("expected a diagnostic at the recursive call: %s: %+v", result.Status, result.Diagnostics)
+	}
+	if binding(t, result, "node").Status != Checked || binding(t, result, "impossible").Status == Checked {
+		t.Fatalf("the node should check and the purported proof should fail: %+v", result.Diagnostics)
+	}
+}
+
+func TestStructuralRecursionFollowsStoredChildren(t *testing.T) {
+	checked(t, `type Unit struct{}
+type Tree sum { Leaf Unit; Branch struct { Box struct { Children [1]Tree } } }
+func Depth(tree Tree) int {
+    switch tree {
+    case Tree{Leaf: _}:
+        return 0
+    case Tree{Branch: {Box: {Children: children}}}:
+        var child = children[0]
+        return 1 + Depth(child)
+    }
+}
+var leaf = Tree{Leaf: Unit{}}
+var branch = Tree{Branch: {Box: {Children: [1]Tree{leaf}}}}
+var proof [Depth(branch) - 1]int = [0]int{}
+`)
+}

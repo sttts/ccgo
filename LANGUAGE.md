@@ -866,8 +866,11 @@ func Length(T Type, list List(T)) Nat {
 }
 ```
 
-The compiler verifies that recursive calls operate on structurally
-smaller values.
+The compiler verifies that recursive arguments come from a constructor's
+stored fields, including through nested patterns and record or array
+projections. A function call can establish descent if it reduces to a
+known subterm. To recurse on the result of a positive function field,
+use the induction hypothesis supplied by `.Rec`.
 
 The checker compiles patterns into dependent case terms and represents
 accepted structural recursion with guarded recursive function terms.

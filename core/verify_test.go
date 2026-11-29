@@ -80,3 +80,33 @@ func TestVerifierRejectsNegativeMutualDefinitions(t *testing.T) {
 		t.Fatal("negative mutual cycle bypassed independent positivity checking")
 	}
 }
+
+func TestVerifierRejectsRecursionThroughUnrelatedFunctionField(t *testing.T) {
+	k := &Kernel{Remaining: 100000}
+	d := &DataDefinition{ID: FreshIdentity(), Name: "D", Kind: Universe(0), Complete: true}
+	data := &DataType{Definition: d}
+	p := Parameter{ID: FreshIdentity(), Name: "P", Type: Universe(0)}
+	idType := k.FunctionType([]Parameter{p, {ID: FreshIdentity(), Type: p}}, p)
+	children := &ArrayType{Length: Literal{Type: "int", Text: "0"}, Element: data, Kind: Universe(1)}
+	boxType := &RecordType{Kind: Universe(1), Fields: []Parameter{
+		{ID: FreshIdentity(), Name: "Children", Type: children},
+		{ID: FreshIdentity(), Name: "Id", Type: idType},
+	}}
+	payload := &RecordType{Kind: Universe(1), Fields: []Parameter{{ID: FreshIdentity(), Name: "Box", Type: boxType}}}
+	d.Constructors = []Constructor{{Name: "Wrap", Payload: payload}}
+	root := Parameter{ID: FreshIdentity(), Name: "root", Type: data}
+	box := Parameter{ID: FreshIdentity(), Name: "box", Type: boxType}
+	result := k.FunctionType([]Parameter{p}, p)
+	signature := k.FunctionType([]Parameter{root}, result)
+	self := Parameter{ID: FreshIdentity(), Name: "loop", Type: signature}
+	argument := &Application{Function: &FieldProjection{Value: box, Index: 1, Type: idType}, Args: []Term{data, root}}
+	call := &Application{Function: self, Args: []Term{argument}}
+	body := k.NewCase(root, result, []CaseArm{{Params: []Parameter{box}, Body: call}})
+	value := &FunctionValue{Type: signature, Body: body, Self: self.ID}
+	if CheckRecursion(value) == nil {
+		t.Error("calling a function field cannot establish structural descent")
+	}
+	if err := Verify(value, signature); err == nil || err.Error() != "recursive argument does not decrease" {
+		t.Fatalf("expected the kernel to reject the recursive argument, got %v", err)
+	}
+}
