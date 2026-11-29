@@ -1,6 +1,8 @@
 package typecheck
 
-import "github.com/sttts/ccgo/parser"
+import (
+	"github.com/sttts/ccgo/parser"
+)
 
 func (c *checker) block(node *parser.Block, expected term, env environment) judgment {
 	state := Checked
@@ -48,7 +50,7 @@ func (c *checker) block(node *parser.Block, expected term, env environment) judg
 
 func (c *checker) switchStatement(node *parser.SwitchStmt, expected term, env environment) judgment {
 	test := c.infer(node.Value, env)
-	if !c.k.equal(test.typ, primitive("bool")) {
+	if !c.k.Equal(test.typ, primitive("bool")) {
 		return c.dataSwitch(node, test, expected, env)
 	}
 	state := test.status
@@ -81,9 +83,9 @@ func (c *checker) switchStatement(node *parser.SwitchStmt, expected term, env en
 			case *parser.NamePattern:
 				known := false
 				if binding := env.lookup(pattern.Name); binding != nil && binding.status == Checked {
-					if value, ok := c.k.reduce(binding.value).(literal); ok && value.typ == "bool" {
+					if value, ok := c.k.Reduce(binding.value).(literal); ok && value.Type == "bool" {
 						match := 0
-						if value.text == "true" {
+						if value.Text == "true" {
 							match = 1
 						}
 						matches = append(matches, match)
@@ -111,9 +113,9 @@ func (c *checker) switchStatement(node *parser.SwitchStmt, expected term, env en
 			if matches[0] == 1 {
 				text = "true"
 			}
-			value := literal{typ: "bool", text: text}
-			inner = c.refine(inner, scrutinee.id, value)
-			resultType = c.k.substitute(expected, map[uint64]term{scrutinee.id: value})
+			value := literal{Type: "bool", Text: text}
+			inner = c.refine(inner, scrutinee.ID, value)
+			resultType = c.k.Substitute(expected, map[uint64]term{scrutinee.ID: value})
 		}
 		body := c.block(&parser.Block{Span: clause.Range(), Statements: clause.Statements}, resultType, inner)
 		state = combine(state, body.status)
@@ -130,5 +132,5 @@ func (c *checker) switchStatement(node *parser.SwitchStmt, expected term, env en
 		c.error(node.Range(), "non-exhaustive", "boolean switch must cover both true and false")
 		state = Invalid
 	}
-	return judgment{value: &choice{test: test.value, yes: branches[1], no: branches[0], typ: expected}, typ: expected, status: state}
+	return judgment{value: &choice{Test: test.value, Yes: branches[1], No: branches[0], Type: expected}, typ: expected, status: state}
 }

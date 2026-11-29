@@ -50,7 +50,7 @@ func checkSource(filename string, src []byte, env environment, load func(string)
 		env = c.prelude()
 	}
 	for _, item := range file.Items {
-		c.k = &kernel{remaining: conversionBudget}
+		c.k = &kernel{Remaining: conversionBudget}
 		var state Status
 		if decl, ok := item.(parser.Decl); ok {
 			env, state = c.declaration(decl, env)
@@ -60,7 +60,7 @@ func checkSource(filename string, src []byte, env environment, load func(string)
 			state = Invalid
 			c.info(item, unknown{}, state, env)
 		}
-		if c.k.exhausted {
+		if c.k.Exhausted {
 			c.error(item.Range(), "resource-limit", "conversion budget exhausted while checking this item")
 			state = Invalid
 		}
@@ -72,7 +72,7 @@ func checkSource(filename string, src []byte, env environment, load func(string)
 	for _, pending := range c.goals {
 		expected := pending.expected
 		if expected == "" {
-			expected = display(pending.hole.typ)
+			expected = display(pending.hole.Type)
 		}
 		c.result.Goals = append(c.result.Goals, Goal{Span: pending.span, Expected: expected, Context: context(pending.scope)})
 	}
@@ -96,17 +96,17 @@ func (c *checker) prelude() environment {
 		case "Sort":
 			value, typ = unknown{}, unknown{}
 		case "true", "false":
-			value, typ = literal{typ: "bool", text: name}, primitive("bool")
+			value, typ = literal{Type: "bool", Text: name}, primitive("bool")
 		default:
 			value, typ = primitive(name), universe(1)
 		}
-		env = env.add(&symbol{variable: variable{id: c.fresh(), name: name, typ: typ}, value: value, status: Checked, typeState: Checked, prelude: true})
+		env = env.add(&symbol{variable: variable{ID: c.fresh(), Name: name, Type: typ}, value: value, status: Checked, typeState: Checked, prelude: true})
 	}
 	return env
 }
 
 func (c *checker) error(span parser.Span, code, message string) {
-	if c.k.exhausted && code != "resource-limit" {
+	if c.k.Exhausted && code != "resource-limit" {
 		return
 	}
 	c.result.Diagnostics = append(c.result.Diagnostics, Diagnostic{Span: span, Code: code, Message: message, Severity: "error"})
@@ -120,9 +120,9 @@ func bad() judgment { return judgment{value: unknown{}, typ: unknown{}, status: 
 
 func (c *checker) newHole(node *parser.Hole, expected term, env environment, label string) judgment {
 	if expected == nil {
-		expected = &meta{id: c.fresh(), typ: unknown{}, allowed: env.allowed()}
+		expected = &meta{ID: c.fresh(), Type: unknown{}, Allowed: env.allowed()}
 	}
-	value := &hole{id: c.fresh(), typ: expected}
+	value := &hole{ID: c.fresh(), Type: expected}
 	c.goals = append(c.goals, pendingGoal{span: node.Range(), hole: value, scope: env.head, expected: label})
 	return judgment{value: value, typ: expected, status: Incomplete}
 }
@@ -137,13 +137,13 @@ func (c *checker) check(expr parser.Expr, expected term, env environment) judgme
 }
 
 func (c *checker) constrain(value judgment, expected term, expr parser.Expr) judgment {
-	if !c.k.equal(value.typ, expected) {
+	if !c.k.Equal(value.typ, expected) {
 		if value.status != Invalid && !uncertain(value.typ) && !uncertainty(expected, false) {
 			message := fmt.Sprintf("expected %s, got %s", display(expected), display(value.typ))
-			want, wantVariable := c.k.reduce(expected).(variable)
-			got, gotVariable := c.k.reduce(value.typ).(variable)
-			if wantVariable && gotVariable && want.name == got.name && want.id != got.id {
-				message = "expected " + want.name + ", got a different binding named " + got.name
+			want, wantVariable := c.k.Reduce(expected).(variable)
+			got, gotVariable := c.k.Reduce(value.typ).(variable)
+			if wantVariable && gotVariable && want.Name == got.Name && want.ID != got.ID {
+				message = "expected " + want.Name + ", got a different binding named " + got.Name
 			}
 			c.error(expr.Range(), "type-mismatch", message)
 			value.status = Invalid
@@ -151,7 +151,7 @@ func (c *checker) constrain(value judgment, expected term, expr parser.Expr) jud
 			value.status = Incomplete
 		}
 	}
-	if c.k.exhausted {
+	if c.k.Exhausted {
 		value.status = Invalid
 	}
 	for i := len(c.result.Infos) - 1; i >= 0; i-- {
@@ -170,7 +170,7 @@ func (c *checker) typeExpression(expr parser.Expr, env environment) judgment {
 		return value
 	}
 	value := c.infer(expr, env)
-	if _, ok := c.k.sortLevel(value.typ); !ok {
+	if _, ok := c.k.SortLevel(value.typ); !ok {
 		if value.status == Checked {
 			c.error(expr.Range(), "expected-type", fmt.Sprintf("expected a type, got a value of %s", display(value.typ)))
 			value.status = Invalid
@@ -182,13 +182,13 @@ func (c *checker) typeExpression(expr parser.Expr, env environment) judgment {
 }
 
 func (c *checker) expression(expr parser.Expr, env environment, expected term) (value judgment) {
-	if !c.k.step() {
+	if !c.k.Step() {
 		value = bad()
 		c.info(expr, value.typ, value.status, env)
 		return value
 	}
 	defer func() {
-		if c.k.exhausted {
+		if c.k.Exhausted {
 			value = bad()
 		}
 		c.info(expr, value.typ, value.status, env)
@@ -213,7 +213,7 @@ func (c *checker) expression(expr parser.Expr, env environment, expected term) (
 		}
 		if binding.active {
 			c.error(node.Range(), "recursive-reference", "a recursive function can only be used in a direct call on a structurally smaller argument")
-			return judgment{value: unknown{}, typ: binding.typ, status: Invalid}
+			return judgment{value: unknown{}, typ: binding.Type, status: Invalid}
 		}
 		if binding.prelude && node.Name == "Sort" {
 			c.error(node.Range(), "universe-level", "Sort requires a universe level")
@@ -227,26 +227,26 @@ func (c *checker) expression(expr parser.Expr, env environment, expected term) (
 			}
 			c.result.Diagnostics = append(c.result.Diagnostics, Diagnostic{Span: node.Range(), Code: code, Message: node.Name + " has no checked definition", Severity: "information"})
 			value := binding.variable
-			value.open = true
-			return judgment{value: value, typ: binding.typ, status: state}
+			value.Open = true
+			return judgment{value: value, typ: binding.Type, status: state}
 		}
-		return judgment{value: binding.value, typ: binding.typ, status: Checked}
+		return judgment{value: binding.value, typ: binding.Type, status: Checked}
 	case *parser.Literal:
 		switch node.Kind {
 		case token.INT:
 			integer, ok := new(big.Int).SetString(node.Text, 0)
 			if ok {
-				return judgment{value: literal{typ: "int", text: integer.String()}, typ: primitive("int"), status: Checked}
+				return judgment{value: literal{Type: "int", Text: integer.String()}, typ: primitive("int"), status: Checked}
 			}
 		case token.CHAR:
 			r, _, tail, err := strconv.UnquoteChar(node.Text[1:len(node.Text)-1], '\'')
 			if err == nil && tail == "" {
-				return judgment{value: literal{typ: "int", text: strconv.FormatInt(int64(r), 10)}, typ: primitive("int"), status: Checked}
+				return judgment{value: literal{Type: "int", Text: strconv.FormatInt(int64(r), 10)}, typ: primitive("int"), status: Checked}
 			}
 		case token.STRING:
 			text, err := strconv.Unquote(node.Text)
 			if err == nil {
-				return judgment{value: literal{typ: "string", text: text}, typ: primitive("string"), status: Checked}
+				return judgment{value: literal{Type: "string", Text: text}, typ: primitive("string"), status: Checked}
 			}
 		}
 		c.error(node.Range(), "unsupported-literal", "only integer, string and character literals are implemented")
@@ -258,11 +258,11 @@ func (c *checker) expression(expr parser.Expr, env environment, expected term) (
 		return c.infer(node.Value, env)
 	case *parser.FuncType:
 		signature, _, state := c.signature(node, env)
-		return judgment{value: signature, typ: signature.kind, status: state}
+		return judgment{value: signature, typ: signature.Kind, status: state}
 	case *parser.FuncLiteral:
 		signature, bodyEnv, state := c.signature(node.Signature, env)
-		body := c.block(node.Body, signature.result, bodyEnv)
-		return judgment{value: &functionValue{typ: signature, body: body.value}, typ: signature, status: combine(state, body.status)}
+		body := c.block(node.Body, signature.Result, bodyEnv)
+		return judgment{value: &functionValue{Type: signature, Body: body.value}, typ: signature, status: combine(state, body.status)}
 	case *parser.Call:
 		return c.call(node, env)
 	case *parser.UnaryExpr:
@@ -304,9 +304,9 @@ func (c *checker) signature(node *parser.FuncType, env environment) (*functionTy
 		}
 		result.value = types[0]
 		if len(types) > 1 {
-			result.value = c.k.multipleType(types)
+			result.value = c.k.MultipleType(types)
 		}
-		c.info(list, c.k.typeOf(result.value), result.status, inner)
+		c.info(list, c.k.TypeOf(result.value), result.status, inner)
 	} else {
 		result = c.typeExpression(node.Result, inner)
 	}
@@ -324,7 +324,7 @@ func (c *checker) parameters(nodes []parser.Parameter, env environment) ([]param
 		if node.Name != nil {
 			name = node.Name.Name
 		}
-		param := parameter{id: c.fresh(), name: name, typ: typ.value}
+		param := parameter{ID: c.fresh(), Name: name, Type: typ.value}
 		params = append(params, param)
 		state = combine(state, typ.status)
 		if name != "" && name != "_" {
@@ -341,7 +341,7 @@ func (c *checker) parameters(nodes []parser.Parameter, env environment) ([]param
 }
 
 func (c *checker) functionType(params []parameter, result term) *functionType {
-	return c.k.functionType(params, result)
+	return c.k.FunctionType(params, result)
 }
 
 func (c *checker) declaration(decl parser.Decl, env environment) (environment, Status) {
@@ -368,7 +368,7 @@ func (c *checker) declaration(decl parser.Decl, env environment) (environment, S
 		}
 		if len(params) != 0 {
 			typ = c.functionType(params, body.typ)
-			value = &functionValue{typ: typ.(*functionType), body: body.value}
+			value = &functionValue{Type: typ.(*functionType), Body: body.value}
 		}
 		typeState = state
 	case *parser.FuncDecl:
@@ -382,7 +382,7 @@ func (c *checker) declaration(decl parser.Decl, env environment) (environment, S
 		typ, typeState = signature, signatureState
 		id := c.fresh()
 		if !bodyEnv.current(name.Name) {
-			bodyEnv = bodyEnv.add(&symbol{variable: variable{id: id, name: name.Name, typ: typ}, status: Blocked, typeState: typeState, frame: env.frame, active: true})
+			bodyEnv = bodyEnv.add(&symbol{variable: variable{ID: id, Name: name.Name, Type: typ}, status: Blocked, typeState: typeState, frame: env.frame, active: true})
 		}
 		if node.Body == nil {
 			c.error(name.Range(), "missing-body", "a function signature without a body is not a checked definition")
@@ -390,15 +390,15 @@ func (c *checker) declaration(decl parser.Decl, env environment) (environment, S
 		} else {
 			previous := c.recursive
 			context := &recursionContext{self: id, roots: map[uint64]*dataDefinition{}, candidates: map[uint64]bool{}}
-			for _, param := range signature.params {
-				context.parameters = append(context.parameters, param.id)
-				if data, ok := c.k.reduce(param.typ).(*dataType); ok {
-					context.roots[param.id] = data.definition
-					context.candidates[param.id] = true
+			for _, param := range signature.Params {
+				context.parameters = append(context.parameters, param.ID)
+				if data, ok := c.k.Reduce(param.Type).(*dataType); ok {
+					context.roots[param.ID] = data.Definition
+					context.candidates[param.ID] = true
 				}
 			}
 			c.recursive = context
-			body := c.block(node.Body, signature.result, bodyEnv)
+			body := c.block(node.Body, signature.Result, bodyEnv)
 			c.recursive = previous
 			self := uint64(0)
 			decreasing := 0
@@ -407,15 +407,15 @@ func (c *checker) declaration(decl parser.Decl, env environment) (environment, S
 					body.status = Invalid
 				} else {
 					self = id
-					for i, param := range signature.params {
-						if context.candidates[param.id] {
+					for i, param := range signature.Params {
+						if context.candidates[param.ID] {
 							decreasing = i
 							break
 						}
 					}
 				}
 			}
-			value, state = &functionValue{typ: signature, body: body.value, self: self, decreasing: decreasing}, combine(signatureState, body.status)
+			value, state = &functionValue{Type: signature, Body: body.value, Self: self, Decreasing: decreasing}, combine(signatureState, body.status)
 		}
 	case *parser.ImportDecl:
 		return c.importDeclaration(node, env)
@@ -426,14 +426,14 @@ func (c *checker) declaration(decl parser.Decl, env environment) (environment, S
 }
 
 func (c *checker) bind(name *parser.Ident, typ, value term, state, typeState Status, env environment) (environment, Status) {
-	if c.k.exhausted {
+	if c.k.Exhausted {
 		state = Invalid
 	}
 	if env.current(name.Name) && name.Name != "_" {
 		c.error(name.Range(), "duplicate-name", "duplicate definition "+name.Name)
 		state = Invalid
 	} else if name.Name != "_" {
-		binding := &symbol{variable: variable{id: c.fresh(), name: name.Name, typ: typ}, status: state, typeState: typeState, span: name.Range(), frame: env.frame}
+		binding := &symbol{variable: variable{ID: c.fresh(), Name: name.Name, Type: typ}, status: state, typeState: typeState, span: name.Range(), frame: env.frame}
 		if state == Checked && typeState == Checked {
 			binding.value = value
 		}

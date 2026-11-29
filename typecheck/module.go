@@ -243,7 +243,7 @@ func (s *moduleCheck) load(importPath string) (*checkedPackage, error) {
 	pkg.related = preview
 	for entry := globals.head; entry != nil; entry = entry.parent {
 		if !entry.symbol.prelude {
-			pkg.exports[entry.symbol.name] = entry.symbol
+			pkg.exports[entry.symbol.Name] = entry.symbol
 		}
 	}
 	s.cache[importPath] = pkg

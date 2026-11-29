@@ -54,9 +54,9 @@ func (r *Result) Evaluate(span parser.Span) ([]Value, error) {
 		if value == nil || uncertain(value) || uncertain(typ) {
 			return Value{}, fmt.Errorf("cannot evaluate a term with unresolved values or types")
 		}
-		k := &kernel{remaining: conversionBudget}
-		result := Value{Name: name, Value: k.format(value, 0), Type: k.format(typ, 0)}
-		if k.exhausted {
+		k := &kernel{Remaining: conversionBudget}
+		result := Value{Name: name, Value: k.Format(value, 0), Type: k.Format(typ, 0)}
+		if k.Exhausted {
 			return Value{}, fmt.Errorf("evaluation exceeded the reduction budget")
 		}
 		return result, nil
@@ -77,7 +77,7 @@ func (r *Result) Evaluate(span parser.Span) ([]Value, error) {
 		if binding == nil || binding.status != Checked || binding.typeState != Checked {
 			return nil, fmt.Errorf("%s has no checked value", name.Name)
 		}
-		value, err := format(name.Name, binding.value, binding.typ)
+		value, err := format(name.Name, binding.value, binding.Type)
 		if err != nil {
 			return nil, err
 		}

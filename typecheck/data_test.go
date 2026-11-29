@@ -1,6 +1,8 @@
 package typecheck
 
-import "testing"
+import (
+	"testing"
+)
 
 const naturalNumbers = `type Unit struct{}
 type Nat sum { Zero Unit; Succ Nat }

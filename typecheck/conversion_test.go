@@ -1,6 +1,8 @@
 package typecheck
 
-import "testing"
+import (
+	"testing"
+)
 
 func TestBooleanDefaultOrder(t *testing.T) {
 	checked(t, `func F(b bool) int {

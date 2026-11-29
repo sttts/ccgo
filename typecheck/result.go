@@ -1,8 +1,8 @@
-// Package typecheck checks ccgo programs in source order, retaining diagnostics,
-// expression types and local contexts for incomplete editor input.
 package typecheck
 
-import "github.com/sttts/ccgo/parser"
+import (
+	"github.com/sttts/ccgo/parser"
+)
 
 type Status string
 

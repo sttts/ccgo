@@ -94,7 +94,7 @@ func (c *checker) importDeclaration(node *parser.ImportDecl, env environment) (e
 				slices.Sort(names)
 				for _, name := range names {
 					member := pkg.exports[name]
-					if exported(member.name) {
+					if exported(member.Name) {
 						var imported Status
 						env, imported = c.importMember(spec, member, status, env)
 						state = combine(state, imported)
@@ -112,7 +112,7 @@ func (c *checker) importDeclaration(node *parser.ImportDecl, env environment) (e
 			state = Invalid
 			continue
 		}
-		env = env.add(&symbol{variable: variable{id: c.fresh(), name: name, typ: primitive("package " + name)}, status: status, typeState: Checked, span: span, frame: env.frame, imported: true, importPath: importPath, pkg: pkg})
+		env = env.add(&symbol{variable: variable{ID: c.fresh(), Name: name, Type: primitive("package " + name)}, status: status, typeState: Checked, span: span, frame: env.frame, imported: true, importPath: importPath, pkg: pkg})
 		c.info(&parser.Ident{Span: span, Name: name}, primitive("package "+name), status, env)
 	}
 	c.info(node, unknown{}, state, env)
@@ -120,8 +120,8 @@ func (c *checker) importDeclaration(node *parser.ImportDecl, env environment) (e
 }
 
 func (c *checker) importMember(spec parser.ImportSpec, member *symbol, status Status, env environment) (environment, Status) {
-	if env.current(member.name) {
-		c.error(spec.Range(), "duplicate-name", "duplicate imported name "+member.name)
+	if env.current(member.Name) {
+		c.error(spec.Range(), "duplicate-name", "duplicate imported name "+member.Name)
 		return env, Invalid
 	}
 	copy := *member
@@ -132,7 +132,7 @@ func (c *checker) importMember(spec parser.ImportSpec, member *symbol, status St
 
 func (c *checker) packageMember(node *parser.Selector, binding *symbol, env environment) judgment {
 	member := binding.pkg.exports[node.Field.Name]
-	c.info(node.Value, binding.typ, binding.status, env)
+	c.info(node.Value, binding.Type, binding.status, env)
 	if member == nil || !exported(node.Field.Name) {
 		c.error(node.Field.Range(), "unexported-name", "package has no exported member "+node.Field.Name)
 		return bad()
@@ -145,10 +145,10 @@ func (c *checker) packageMember(node *parser.Selector, binding *symbol, env envi
 			state = Incomplete
 		}
 		open := member.variable
-		open.open = true
+		open.Open = true
 		value = open
 	}
-	c.info(node.Field, member.typ, state, env)
+	c.info(node.Field, member.Type, state, env)
 	c.result.Infos[len(c.result.Infos)-1].Definition = &member.span
-	return judgment{value: value, typ: member.typ, status: state}
+	return judgment{value: value, typ: member.Type, status: state}
 }

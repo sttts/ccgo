@@ -10,23 +10,23 @@ import (
 func (c *checker) call(node *parser.Call, env environment) judgment {
 	if ident, ok := node.Function.(*parser.Ident); ok {
 		if binding := env.lookup(ident.Name); binding != nil && binding.prelude && (ident.Name == "Type" || ident.Name == "Sort") {
-			c.info(ident, binding.typ, Checked, env)
+			c.info(ident, binding.Type, Checked, env)
 			return c.universeCall(node, ident.Name, env)
 		}
 	}
 	var function judgment
 	self := false
 	if ident, ok := node.Function.(*parser.Ident); ok && c.recursive != nil {
-		if binding := env.lookup(ident.Name); binding != nil && binding.active && binding.id == c.recursive.self {
+		if binding := env.lookup(ident.Name); binding != nil && binding.active && binding.ID == c.recursive.self {
 			self = true
-			function = judgment{value: binding.variable, typ: binding.typ, status: Checked}
-			c.info(ident, binding.typ, Checked, env)
+			function = judgment{value: binding.variable, typ: binding.Type, status: Checked}
+			c.info(ident, binding.Type, Checked, env)
 		}
 	}
 	if !self {
 		function = c.infer(node.Function, env)
 	}
-	signature, ok := c.k.reduce(function.typ).(*functionType)
+	signature, ok := c.k.Reduce(function.typ).(*functionType)
 	if !ok {
 		for _, arg := range node.Args {
 			c.infer(arg, env)
@@ -48,12 +48,12 @@ func (c *checker) call(node *parser.Call, env environment) judgment {
 			args[i] = node.Args[0]
 		}
 	}
-	missing := len(signature.params) - len(args)
+	missing := len(signature.Params) - len(args)
 	if missing < 0 {
 		missing = -1
 	} else {
 		for i := 0; i < missing; i++ {
-			if _, ok := c.k.sortLevel(signature.params[i].typ); !ok && !isLevel(signature.params[i].typ) {
+			if _, ok := c.k.SortLevel(signature.Params[i].Type); !ok && !isLevel(signature.Params[i].Type) {
 				missing = -1
 				break
 			}
@@ -65,17 +65,17 @@ func (c *checker) call(node *parser.Call, env environment) judgment {
 				c.infer(arg, env)
 			}
 		}
-		c.error(node.Range(), "arity", fmt.Sprintf("expected %d arguments in one call, got %d", len(signature.params), len(args)))
+		c.error(node.Range(), "arity", fmt.Sprintf("expected %d arguments in one call, got %d", len(signature.Params), len(args)))
 		return bad()
 	}
 	state := function.status
-	values := make([]term, len(signature.params))
+	values := make([]term, len(signature.Params))
 	substitutions := make(map[uint64]term, len(values))
 	var inferred []*meta
-	for i, param := range signature.params {
-		expected := c.k.substitute(param.typ, substitutions)
+	for i, param := range signature.Params {
+		expected := c.k.Substitute(param.Type, substitutions)
 		if i < missing {
-			m := &meta{id: c.fresh(), typ: expected, allowed: env.allowed()}
+			m := &meta{ID: c.fresh(), Type: expected, Allowed: env.allowed()}
 			values[i] = m
 			inferred = append(inferred, m)
 		} else {
@@ -90,16 +90,16 @@ func (c *checker) call(node *parser.Call, env environment) judgment {
 			}
 			values[i], state = arg.value, combine(state, arg.status)
 		}
-		substitutions[param.id] = values[i]
+		substitutions[param.ID] = values[i]
 	}
 	for _, m := range inferred {
-		if m.solution == nil {
+		if m.Solution == nil {
 			if state == Checked {
 				c.error(node.Range(), "cannot-infer", "cannot infer an omitted type argument; supply it explicitly")
 				state = Invalid
 			}
 		}
-		m.locked = true
+		m.Locked = true
 	}
 	if self {
 		c.recursive.used = true
@@ -113,7 +113,7 @@ func (c *checker) call(node *parser.Call, env environment) judgment {
 			state = Invalid
 		}
 	}
-	return judgment{value: &application{function: function.value, args: values}, typ: c.k.substitute(signature.result, substitutions), status: state}
+	return judgment{value: &application{Function: function.value, Args: values}, typ: c.k.Substitute(signature.Result, substitutions), status: state}
 }
 
 func isCall(expr parser.Expr) bool {
@@ -138,10 +138,10 @@ func (c *checker) universeCall(node *parser.Call, name string, env environment) 
 	}
 	value := level.value
 	if name == "Type" {
-		value = &levelPlus{base: value, offset: 1}
+		value = &levelPlus{Base: value, Offset: 1}
 	}
-	sort := c.k.sortTerm(value)
-	return judgment{value: sort, typ: c.k.typeOf(sort), status: Checked}
+	sort := c.k.SortTerm(value)
+	return judgment{value: sort, typ: c.k.TypeOf(sort), status: Checked}
 }
 
 func (c *checker) unary(node *parser.UnaryExpr, env environment) judgment {
@@ -150,7 +150,7 @@ func (c *checker) unary(node *parser.UnaryExpr, env environment) judgment {
 		expected = "bool"
 	}
 	value := c.check(node.Value, expected, env)
-	return judgment{value: &operation{op: node.Op, args: []term{value.value}, typ: expected}, typ: expected, status: value.status}
+	return judgment{value: &operation{Op: node.Op, Args: []term{value.value}, Type: expected}, typ: expected, status: value.status}
 }
 
 func (c *checker) binary(node *parser.BinaryExpr, env environment, expected term) judgment {
@@ -184,7 +184,7 @@ func (c *checker) binary(node *parser.BinaryExpr, env environment, expected term
 	if len(allowed) == 1 {
 		operandType = allowed[0]
 	} else if !comparison {
-		if typ, ok := c.k.reduce(expected).(primitive); ok && accepts(typ) {
+		if typ, ok := c.k.Reduce(expected).(primitive); ok && accepts(typ) {
 			operandType = typ
 		}
 	}
@@ -193,9 +193,9 @@ func (c *checker) binary(node *parser.BinaryExpr, env environment, expected term
 		left, right = c.check(node.Left, operandType, env), c.check(node.Right, operandType, env)
 	} else {
 		left, right = c.infer(node.Left, env), c.infer(node.Right, env)
-		if typ, ok := c.k.reduce(left.typ).(primitive); ok && accepts(typ) {
+		if typ, ok := c.k.Reduce(left.typ).(primitive); ok && accepts(typ) {
 			operandType = typ
-		} else if typ, ok := c.k.reduce(right.typ).(primitive); ok && accepts(typ) {
+		} else if typ, ok := c.k.Reduce(right.typ).(primitive); ok && accepts(typ) {
 			operandType = typ
 		}
 		if operandType != nil {
@@ -214,5 +214,5 @@ func (c *checker) binary(node *parser.BinaryExpr, env environment, expected term
 	if comparison {
 		resultType = primitive("bool")
 	}
-	return judgment{value: &operation{op: node.Op, args: []term{left.value, right.value}, typ: resultType}, typ: resultType, status: state}
+	return judgment{value: &operation{Op: node.Op, Args: []term{left.value, right.value}, Type: resultType}, typ: resultType, status: state}
 }

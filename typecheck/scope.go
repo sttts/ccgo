@@ -38,7 +38,7 @@ func (e environment) add(symbol *symbol) environment {
 
 func (e environment) lookup(name string) *symbol {
 	for entry := e.head; entry != nil; entry = entry.parent {
-		if entry.symbol.name == name {
+		if entry.symbol.Name == name {
 			return entry.symbol
 		}
 	}
@@ -47,7 +47,7 @@ func (e environment) lookup(name string) *symbol {
 
 func (e environment) current(name string) bool {
 	for entry := e.head; entry != nil; entry = entry.parent {
-		if entry.symbol.frame == e.frame && entry.symbol.name == name {
+		if entry.symbol.frame == e.frame && entry.symbol.Name == name {
 			return true
 		}
 	}
@@ -59,10 +59,10 @@ func context(head *scope) []Binding {
 	seen := make(map[string]bool)
 	for entry := head; entry != nil; entry = entry.parent {
 		symbol := entry.symbol
-		if seen[symbol.name] || symbol.name == "" || symbol.name == "_" {
+		if seen[symbol.Name] || symbol.Name == "" || symbol.Name == "_" {
 			continue
 		}
-		seen[symbol.name] = true
+		seen[symbol.Name] = true
 		if symbol.prelude || symbol.active {
 			continue
 		}
@@ -73,7 +73,7 @@ func context(head *scope) []Binding {
 }
 
 func symbolBinding(symbol *symbol) Binding {
-	return Binding{Name: symbol.name, Type: display(symbol.typ), Status: symbol.status, TypeStatus: symbol.typeState, Span: symbol.span, Local: symbol.frame != 0, Imported: symbol.imported, ImportPath: symbol.importPath}
+	return Binding{Name: symbol.Name, Type: display(symbol.Type), Status: symbol.status, TypeStatus: symbol.typeState, Span: symbol.span, Local: symbol.frame != 0, Imported: symbol.imported, ImportPath: symbol.importPath}
 }
 
 func (c *checker) refine(env environment, id uint64, value term) environment {
@@ -85,11 +85,11 @@ func (c *checker) refine(env environment, id uint64, value term) environment {
 	replacements := map[uint64]term{id: value}
 	for i := len(entries) - 1; i >= 0; i-- {
 		updated := *entries[i]
-		updated.typ = c.k.substitute(updated.typ, replacements)
-		if updated.id == id {
+		updated.Type = c.k.Substitute(updated.Type, replacements)
+		if updated.ID == id {
 			updated.value = value
 		} else if updated.value != nil {
-			updated.value = c.k.substitute(updated.value, replacements)
+			updated.value = c.k.Substitute(updated.value, replacements)
 		}
 		result = result.add(&updated)
 	}
@@ -99,7 +99,7 @@ func (c *checker) refine(env environment, id uint64, value term) environment {
 func (e environment) allowed() map[uint64]bool {
 	result := make(map[uint64]bool)
 	for entry := e.head; entry != nil; entry = entry.parent {
-		result[entry.symbol.id] = true
+		result[entry.symbol.ID] = true
 	}
 	return result
 }

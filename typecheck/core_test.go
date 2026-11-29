@@ -1,20 +1,22 @@
 package typecheck
 
-import "testing"
+import (
+	"testing"
+)
 
 func TestSubstitutionAvoidsCaptureAfterReusingDefinitions(t *testing.T) {
-	k := &kernel{remaining: 10000}
-	outer := variable{id: freshIdentity(), name: "x", typ: universe(1)}
-	reused := variable{id: freshIdentity(), name: "T", typ: universe(1)}
-	signature := &functionType{params: []parameter{reused}, result: universe(1), kind: universe(2)}
-	lambda := &functionValue{typ: signature, body: outer}
-	result := k.substitute(lambda, map[uint64]term{outer.id: reused}).(*functionValue)
-	body := result.body.(variable)
-	if body.id != reused.id || result.typ.params[0].id == reused.id {
+	k := &kernel{Remaining: 10000}
+	outer := variable{ID: freshIdentity(), Name: "x", Type: universe(1)}
+	reused := variable{ID: freshIdentity(), Name: "T", Type: universe(1)}
+	signature := &functionType{Params: []parameter{reused}, Result: universe(1), Kind: universe(2)}
+	lambda := &functionValue{Type: signature, Body: outer}
+	result := k.Substitute(lambda, map[uint64]term{outer.ID: reused}).(*functionValue)
+	body := result.Body.(variable)
+	if body.ID != reused.ID || result.Type.Params[0].ID == reused.ID {
 		t.Fatal("a free variable became captured by a reused binder")
 	}
-	identity := &functionValue{typ: signature, body: reused}
-	if k.equal(result, identity) {
+	identity := &functionValue{Type: signature, Body: reused}
+	if k.Equal(result, identity) {
 		t.Fatal("capture changed a constant function into the identity")
 	}
 }
@@ -22,18 +24,18 @@ func TestSubstitutionAvoidsCaptureAfterReusingDefinitions(t *testing.T) {
 func TestMetasRespectScopeUniversesAndOccursCheck(t *testing.T) {
 	for _, failure := range []string{"scope", "universe", "occurs"} {
 		t.Run(failure, func(t *testing.T) {
-			k := &kernel{remaining: 10000}
-			m := &meta{id: freshIdentity(), typ: universe(1), allowed: map[uint64]bool{}}
+			k := &kernel{Remaining: 10000}
+			m := &meta{ID: freshIdentity(), Type: universe(1), Allowed: map[uint64]bool{}}
 			var candidate term
 			switch failure {
 			case "scope":
-				candidate = variable{id: freshIdentity(), name: "local", typ: universe(1)}
+				candidate = variable{ID: freshIdentity(), Name: "local", Type: universe(1)}
 			case "universe":
 				candidate = universe(1)
 			case "occurs":
-				candidate = &functionType{result: m, kind: universe(1)}
+				candidate = &functionType{Result: m, Kind: universe(1)}
 			}
-			if k.equal(m, candidate) || m.solution != nil {
+			if k.Equal(m, candidate) || m.Solution != nil {
 				t.Fatalf("invalid %s inference was accepted", failure)
 			}
 		})
@@ -41,12 +43,12 @@ func TestMetasRespectScopeUniversesAndOccursCheck(t *testing.T) {
 }
 
 func TestMetasAllowClosedDependentTypes(t *testing.T) {
-	k := &kernel{remaining: 10000}
-	typeParam := variable{id: freshIdentity(), name: "T", typ: universe(1)}
-	valueParam := variable{id: freshIdentity(), name: "value", typ: typeParam}
-	typ := &functionType{params: []parameter{typeParam, valueParam}, result: typeParam, kind: universe(2)}
-	m := &meta{id: freshIdentity(), typ: universe(2), allowed: map[uint64]bool{}}
-	if !k.equal(m, typ) || m.solution == nil {
+	k := &kernel{Remaining: 10000}
+	typeParam := variable{ID: freshIdentity(), Name: "T", Type: universe(1)}
+	valueParam := variable{ID: freshIdentity(), Name: "value", Type: typeParam}
+	typ := &functionType{Params: []parameter{typeParam, valueParam}, Result: typeParam, Kind: universe(2)}
+	m := &meta{ID: freshIdentity(), Type: universe(2), Allowed: map[uint64]bool{}}
+	if !k.Equal(m, typ) || m.Solution == nil {
 		t.Fatal("inference rejected a closed polymorphic function type")
 	}
 }
