@@ -2,8 +2,10 @@
 
 # ccgo
 
-The Calculus of Constructions in Go-like syntax: types, dependent functions
-and proofs, using the same language constructs.
+A learning tool for the Calculus of Constructions in Go-like syntax: types,
+dependent functions and proofs, using the same language constructs.
+
+Don't bet your next Millennium Prize Problem proof on it. 😉
 
 ccgo is an independent language with immutable values and pure, terminating
 computations. Its syntax borrows from Go; its type system comes from dependent
