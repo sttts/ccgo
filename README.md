@@ -1,3 +1,5 @@
+<img src="web/assets/ccgo-logo.png" alt="ccgo Gopher with a lambda cube on its chest" width="180" />
+
 [**Open the web IDE →**](https://sttts.github.io/ccgo/)
 
 # ccgo
@@ -167,3 +169,7 @@ The native language server runs with `go run ./cmd/ccgo-lsp` over stdio.
 ## License
 
 [Apache 2.0](LICENSE).
+
+The logo adapts [Renée French's Go Gopher](https://go.dev/blog/gopher),
+licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
+with a hand-drawn lambda-cube emblem.
