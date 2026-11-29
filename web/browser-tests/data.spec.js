@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
 async function openSource(page, source) {
   await page.goto("./");
@@ -50,3 +51,26 @@ test("WASM rejects non-decreasing recursion and computational proof extraction",
   await expect(page.locator("#problem-list")).toContainText("prop-elimination");
   await expect(page.locator("#check-status")).toHaveText("2 errors");
 });
+
+for (const edited of [false, true]) {
+  test(`tutorial updates ${edited ? "preserve edited proofs" : "refresh unchanged saved examples"}`, async ({ page }) => {
+    const source = await readFile(new URL("../tutorial.ccgo", import.meta.url), "utf8");
+    const old = source + "\n// an older saved tutorial\n";
+    const saved = old + (edited ? "// my own proof notes\n" : "");
+    await page.addInitScript(({ old, saved }) => {
+      localStorage.setItem("ccgo.workspace.v2", JSON.stringify({
+        documents: { "example:tutorial": {
+          id: "example:tutorial", filename: "tutorial.ccgo", example: "tutorial",
+          source: saved, exampleSource: old,
+        } },
+        tabs: ["example:tutorial"], active: "example:tutorial",
+      }));
+    }, { old, saved });
+    await page.goto("./");
+    await expect(page.locator("#check-status")).toHaveText("7 open goals");
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download", exact: true }).click();
+    const download = await downloadPromise;
+    expect(await readFile(await download.path(), "utf8")).toBe(edited ? saved : source);
+  });
+}

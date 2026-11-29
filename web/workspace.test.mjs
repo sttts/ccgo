@@ -147,3 +147,31 @@ test("reopening an identical uploaded file reuses its document but keeps differe
   assert.equal(workspace.addLoose("proof.ccgo", "var proof = 42"), first);
   assert.notEqual(workspace.addLoose("proof.ccgo", "var proof = ?"), first);
 });
+
+test("new example versions update original sources and preserve completed proofs", async () => {
+  const old = { ...tutorial, source: "var proof int = ?\n" };
+  const updated = { ...tutorial, source: "var proof int = ?\nvar next int = 42\n" };
+  const workspace = new Workspace(null, null, old);
+  workspace.addExamples({ tutorial: old });
+  await workspace.updateExamples({ tutorial: updated });
+  assert.equal(workspace.source(), updated.source);
+  workspace.update("var proof int = 42\n");
+  const restored = new Workspace(workspace.snapshot(), null, updated);
+  await restored.updateExamples({ tutorial });
+  assert.equal(restored.source(), "var proof int = 42\n");
+  assert.equal(restored.document.exampleSource, tutorial.source);
+});
+
+test("legacy examples update only when the complete source matches a known version", async () => {
+  const old = { ...tutorial, source: "var proof int = ?\n" };
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(old.source));
+  const previousVersions = [Buffer.from(digest).toString("hex")];
+  const updated = { ...tutorial, previousVersions };
+  const original = new Workspace(null, null, old);
+  await original.updateExamples({ tutorial: updated });
+  assert.equal(original.source(), tutorial.source);
+  const edited = new Workspace(null, null, old);
+  edited.update("var proof int = 42\n");
+  await edited.updateExamples({ tutorial: updated });
+  assert.equal(edited.source(), "var proof int = 42\n");
+});

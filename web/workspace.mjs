@@ -83,15 +83,36 @@ export class Workspace {
     return id;
   }
 
+  async updateExamples(examples) {
+    for (const doc of Object.values(this.documents)) {
+      const example = examples[doc.example];
+      if (!example || example.files || doc.projectId) continue;
+      let unchanged = doc.source === doc.exampleSource;
+      if (!doc.exampleSource && example.previousVersions?.length && crypto.subtle) {
+        const digest = await crypto.subtle.digest(
+          "SHA-256",
+          new TextEncoder().encode(doc.source),
+        );
+        const version = Array.from(new Uint8Array(digest), (byte) =>
+          byte.toString(16).padStart(2, "0"),
+        ).join("");
+        unchanged = example.previousVersions.includes(version);
+      }
+      if (unchanged) doc.source = example.source;
+      doc.exampleSource = example.source;
+    }
+  }
+
   addExamples(examples) {
     for (const [key, example] of Object.entries(examples)) {
       if (!example.files) {
-        this.addLoose(
+        const id = this.addLoose(
           example.filename ?? `${key}.ccgo`,
           example.source,
           key,
           `example:${key}`,
         );
+        this.documents[id].exampleSource ??= example.source;
         continue;
       }
 

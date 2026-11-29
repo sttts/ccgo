@@ -27,6 +27,7 @@ const workspace = new Workspace(
     example: defaultExample,
   },
 );
+await workspace.updateExamples(examples);
 workspace.addExamples(examples);
 const historyLocation = history.state?.ccgo?.location;
 if (
