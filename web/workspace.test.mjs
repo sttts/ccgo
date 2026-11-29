@@ -24,10 +24,12 @@ test("migrating browser drafts preserves the draft and every project source", ()
       },
     },
     activeFile: "logic/p.ccgo",
+    position: { lineNumber: 2, column: 17 },
   };
   const workspace = new Workspace(null, legacy, tutorial);
   assert.equal(workspace.document.filename, "logic/p.ccgo");
   assert.equal(workspace.source(), legacy.project.files[legacy.activeFile]);
+  assert.deepEqual(workspace.document.position, legacy.position);
   assert.equal(
     workspace.documents[workspace.lastLoose].source,
     legacy.draft.source,

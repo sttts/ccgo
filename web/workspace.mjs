@@ -24,8 +24,11 @@ export class Workspace {
       this.open(id);
       if (legacy?.project?.files) {
         const project = this.addProject(legacy.project.files, "Project");
-        if (legacy.activeFile && project.files[legacy.activeFile] !== undefined)
-          this.open(this.projectDocument(project.id, legacy.activeFile));
+        if (legacy.activeFile && project.files[legacy.activeFile] !== undefined) {
+          const file = this.projectDocument(project.id, legacy.activeFile);
+          this.documents[file].position = legacy.position;
+          this.open(file);
+        }
       }
     }
     if (!this.documents[this.active]) this.active = this.tabs.at(-1) ?? null;
