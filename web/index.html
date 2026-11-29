@@ -56,10 +56,11 @@
     </div>
     <div class="toolbar">
       <div class="example-control">
-        <label for="example-select">Example</label
+        <label for="example-select">File / example</label
         ><select id="example-select" aria-label="Load an example"></select>
       </div>
       <div class="toolbar-actions">
+        <button id="project-button" class="text-button">Open project</button>
         <button id="open-button" class="text-button">Open file</button
         ><button id="download-button" class="text-button">Download</button
         ><span class="toolbar-divider"></span
@@ -67,6 +68,7 @@
           Check <kbd>⌘↵</kbd>
         </button>
       </div>
+      <input id="project-input" type="file" webkitdirectory multiple hidden />
       <input
         id="file-input"
         type="file"
@@ -209,12 +211,21 @@
       <p>
         Concrete universes, dependent functions, type constructors, Church
         proofs, boolean elimination and open goals. Inductive data, structural
-        recursion, symbolic universes and package loading are still being
-        implemented; unsupported constructs produce diagnostics.
+        recursion and symbolic universes are still being implemented;
+        unsupported constructs produce diagnostics.
       </p>
       <p>
-        Drafts are stored in this browser. Use <strong>Download</strong> to keep
-        a file. Loading an example can be undone in the editor.
+        Use <strong>Open project</strong> to select a folder containing
+        <code>ccgo.mod</code> and <code>.ccgo</code> files. Imports resolve
+        within that module. An orange <code>?</code> at an import means the
+        dependency still has open goals, including transitive dependencies.
+        Select the reported origin to edit its proof. Missing or invalid
+        dependencies appear in red.
+      </p>
+      <p>
+        Drafts and project edits are stored in this browser. Use
+        <strong>Download</strong> to save the current file. Loading a
+        single-file example can be undone in the editor.
       </p>
       <p class="muted">
         Editor: Monaco · Language implementation: Go ·

@@ -23,6 +23,27 @@ func Identity(T Type, value T) T {
 var answer int = 42
 `,
   },
+  imports: {
+    title: "Imports · an unfinished dependency",
+    filename: "main.ccgo",
+    files: {
+      "ccgo.mod": "module example.com/proofs\n",
+      "main.ccgo": `package demo
+
+// This import stays incomplete until every proof in logic is checked.
+// Follow its reported origin, replace the goal with x, then return here.
+import "example.com/proofs/logic"
+
+var answer int = logic.Identity(42)
+`,
+      "logic/identity.ccgo": `package logic
+
+func Identity(T Type, x T) T {
+    return ?
+}
+`,
+    },
+  },
   swap: {
     title: "Multiple results · swap",
     source: `package playground

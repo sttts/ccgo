@@ -224,6 +224,18 @@ Source files accept Go-style `package` clauses and import syntax. A
 module example.com/project
 ```
 
+Use **Open project** in the IDE to select a local folder with `ccgo.mod`
+and `.ccgo` files. The file selector then lists the project's source files.
+Imports resolve packages within that module, with Go-style exported names
+and aliases. No remote dependencies are fetched.
+
+An orange `?` in the gutter at an import means that the dependency is
+incomplete, including any of its transitive imports. The Problems pane
+links to the original open goal. Closing all dependency goals clears the
+marker; missing packages or invalid proofs produce red errors. Try the
+**Imports · an unfinished dependency** example to follow this workflow.
+Project edits are stored in this browser; **Download** saves the current file.
+
 The parser, CC checker, language server and Web IDE are implemented. The
 checker supports concrete universes, dependent functions, type constructors,
 inference of leading type arguments, boolean elimination and open goals,
@@ -232,7 +244,7 @@ including the proofs above.
 The language design also includes products, sums, inductive types and
 dependent eliminators, extending the core toward the Calculus of Inductive
 Constructions. Checking those constructs, structural recursion, symbolic
-universe polymorphism, package loading and the interpreter/REPL are still
+universe polymorphism, external dependencies and the interpreter/REPL are still
 to come. Unsupported constructs produce diagnostics.
 
 See [LANGUAGE.md](LANGUAGE.md) for the full language design and current

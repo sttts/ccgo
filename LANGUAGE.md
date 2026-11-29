@@ -1575,6 +1575,24 @@ Package import paths consist of the module path followed by the
 package's relative directory path. The initial `ccgo.mod` format has
 no dependency declarations or additional directives.
 
+The checker resolves local packages from a snapshot of the module's
+`.ccgo` files. Files in each package are checked in filename order, and
+declarations within each file are checked from top to bottom. Each file
+declares the same package name for that directory. Imports are local to
+their source file; package declarations are shared with subsequent files.
+An omitted import alias uses the imported package's declared name.
+Only identifiers starting with an uppercase letter are exported. Explicit
+aliases, dot imports and blank imports are supported. Import cycles,
+missing packages and imports outside the module produce errors. Resolving
+remote dependencies is not implemented.
+
+An import is fully checked only when the entire imported package and
+its transitive imports are fully checked. An unused export with an open
+goal therefore keeps the import incomplete, as does an unused or blank
+import of an incomplete dependency. Independent local definitions may
+still be checked. Unfinished imported definitions remain unavailable
+for reduction until their dependencies are complete.
+
 
 ## 32. Development Tools
 
@@ -1605,6 +1623,11 @@ WebAssembly inside a Web Worker.
 - Exhaustive boolean switches, including dependent branch refinement.
 - Open `?` terms with expected types, contexts and source ranges.
 
+`typecheck.NewModule(files)` accepts module-relative filenames, including
+`ccgo.mod`. `Module.Check(filename, source)` checks a source overlay and
+its local dependency graph. `Module.Update` replaces a dependency for
+the next check. Each check rebuilds the graph from the current snapshot.
+
 The result contains diagnostics, hole goals, expression information and
 visible bindings. States distinguish checked, incomplete, blocked and
 invalid source. `Result.At` and `Result.ContextAt` locate the type and
@@ -1612,7 +1635,7 @@ context at a source byte offset. Conversion has a per-item resource
 budget; exceeding it does not stop independent later items.
 
 Inductive data types, generated eliminators, structural recursion,
-symbolic universe polymorphism and package loading remain subsequent
+symbolic universe polymorphism and remote dependency resolution remain subsequent
 implementation layers. Encountering an unsupported construct produces
 a diagnostic instead of accepting it as checked.
 
@@ -1667,6 +1690,22 @@ folding, completion, hover, go to definition and document symbols. The
 right pane shows the current type, visible bindings, navigable goals
 and diagnostics. Drafts and the selected theme are stored locally in
 the browser; source files can also be opened and downloaded.
+
+**Open project** accepts a local folder containing `ccgo.mod` and `.ccgo`
+files. The selector lists project files alongside the examples and the
+previous single-file draft. Imports resolve entirely in the WASM worker.
+An orange gutter `?` at an import marks an incomplete dependency, even
+when the current file contains no holes. Diagnostics link to open goals
+in the dependency, including through transitive imports. Missing or
+invalid dependencies receive red error markers. Editing a dependency
+and returning to its importer checks the updated project snapshot.
+Project edits persist in browser storage; Download saves the current file.
+
+The language service also accepts `ccgo/setWorkspace` with
+`{files: {"ccgo.mod": "module ...", "main.ccgo": "..."}, rootUri:
+"file:///workspace/"}`. Open-document edits update the snapshot and
+republish diagnostics for other open documents at their existing versions.
+Diagnostics include LSP `relatedInformation` for dependency origins.
 
 The IDE is published at [sttts.github.io/ccgo](https://sttts.github.io/ccgo/).
 The Pages workflow tests the Go packages and browser behavior before

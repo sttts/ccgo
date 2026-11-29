@@ -575,7 +575,13 @@ type Exists(T Type, P func(T) Prop) = Prop struct { Witness T; Proof P(Witness) 
 // A source file can start with package foo. Imports use Go syntax, e.g.
 // import "example.com/project/logic" (in a separate file, before definitions).
 // A ccgo.mod contains just: module example.com/project
-// Parsing these forms works; resolving and loading packages is still planned.
+// Use Open project to select a folder with ccgo.mod and .ccgo files.
+// Imports resolve within that module. The file selector lists its source files.
+// An orange ? at an import means its package or a transitive dependency is
+// incomplete. Follow the Problems entry to the original open goal.
+// Closing the dependency's goals clears the import marker. Invalid or missing
+// packages appear in red. Remote dependency resolution is still planned.
+// Try the example "Imports · an unfinished dependency" for this workflow.
 // The parser, checker and language server are Go packages in this repository.
 // This editor runs the same checker in a WASM worker, without a server.
 // An interpreter and a Scheme-style REPL are planned.

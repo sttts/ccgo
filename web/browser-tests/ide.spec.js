@@ -1,5 +1,7 @@
 import { test, expect } from "@playwright/test";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -260,4 +262,104 @@ test("theme, source download and mobile layout remain usable", async ({
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBeTruthy();
+});
+
+test("unfinished imports show a gutter question mark and link to the actual proof", async ({
+  page,
+}) => {
+  await load(page);
+  await page.getByLabel("Load an example").selectOption("imports");
+  await expect(page.locator("#filename")).toHaveText("main.ccgo");
+  await expect(page.locator("#check-status")).toHaveText(
+    "1 incomplete dependency",
+  );
+  await expect(page.locator("#goal-count")).toHaveText("0");
+  await expect(page.locator("#goal-list")).toContainText(
+    "Dependencies are still incomplete",
+  );
+  await expect(page.locator(".ccgo-glyph-goal")).toBeVisible();
+  await expect(page.locator(".ccgo-line-goal")).toBeVisible();
+  await page.locator(".ccgo-glyph-goal").click();
+  await expect(page.locator("#selection-location")).toHaveText("Ln 5");
+  await page.getByRole("button", { name: /logic\/identity.ccgo:4/ }).click();
+  await expect(page.locator("#filename")).toHaveText("logic/identity.ccgo");
+  await expect(page.locator("#selection-status")).toHaveText("Open goal");
+  await expect(page.locator("#expected-type")).toHaveText("T");
+  await page.getByRole("button", { name: "Complete from context" }).click();
+  await page
+    .locator(".suggest-widget .monaco-list-row")
+    .filter({ hasText: /^x/ })
+    .first()
+    .dblclick();
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await page.getByLabel("Load an example").selectOption("project:main.ccgo");
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await expect(page.locator("#problem-count")).toHaveText("0");
+  await expect(page.locator(".ccgo-glyph-goal")).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("#filename")).toHaveText("main.ccgo");
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  const input = page.getByRole("textbox", {
+    name: "ccgo source editor",
+    exact: true,
+  });
+  await input.press("Control+g");
+  await page.locator(".quick-input-widget input").fill(":7:24");
+  await page.locator(".quick-input-widget input").press("Enter");
+  await input.press("F12");
+  await expect(page.locator("#filename")).toHaveText("logic/identity.ccgo");
+  await input.press("ControlOrMeta+A");
+  await page.keyboard.insertText(
+    "package logic\nfunc Identity(T Type, x T) T { return false }",
+  );
+  await expect(page.locator("#check-status")).toHaveText("1 error");
+  await page.getByLabel("Load an example").selectOption("project:main.ccgo");
+  await expect(page.locator(".ccgo-glyph-error")).toBeVisible();
+  await expect(page.locator("#problem-list")).toContainText("invalid-import");
+  await expect(page.locator(".ccgo-glyph-goal")).toHaveCount(0);
+});
+
+test("local folders resolve transitive proofs and invalid folders preserve the draft", async ({
+  page,
+}) => {
+  const folder = await mkdtemp(path.join(tmpdir(), "ccgo-browser-"));
+  try {
+    await mkdir(path.join(folder, "middle"));
+    await mkdir(path.join(folder, "logic"));
+    await Promise.all([
+      writeFile(path.join(folder, "ccgo.mod"), "module example.com/demo\n"),
+      writeFile(
+        path.join(folder, "main.ccgo"),
+        'package demo\nimport _ "example.com/demo/middle"\nvar independent = 42\n',
+      ),
+      writeFile(
+        path.join(folder, "middle/m.ccgo"),
+        'package middle\nimport _ "example.com/demo/logic"\n',
+      ),
+      writeFile(
+        path.join(folder, "logic/p.ccgo"),
+        "package logic\nvar unfinished int = ?\n",
+      ),
+    ]);
+    await load(page);
+    await page.locator("#project-input").setInputFiles(folder);
+    await expect(page.locator("#filename")).toHaveText("main.ccgo");
+    await expect(page.locator("#check-status")).toHaveText(
+      "1 incomplete dependency",
+    );
+    await expect(page.locator(".ccgo-glyph-goal")).toBeVisible();
+    await expect(page.locator("#problem-list")).toContainText("logic/p.ccgo:2");
+    await page.getByLabel("Load an example").selectOption("draft");
+    await expect(page.locator("#expected-type")).toHaveText("T");
+    await expect(page.locator("#goal-count")).toHaveText("1");
+    await rm(path.join(folder, "ccgo.mod"));
+    await page.locator("#project-input").setInputFiles(folder);
+    await expect(page.locator("#save-status")).toContainText(
+      "ccgo.mod at its root",
+    );
+    await expect(page.locator("#goal-count")).toHaveText("1");
+    await expect(page.locator("#filename")).toHaveText("program.ccgo");
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
 });

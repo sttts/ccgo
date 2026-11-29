@@ -484,6 +484,24 @@ h2 {
 .problem-item.info .problem-symbol {
   color: var(--accent);
 }
+.problem-item.incomplete .problem-symbol {
+  color: var(--goal);
+}
+.problem-origin {
+  display: block;
+  text-align: left;
+  margin: 0 8px 8px 33px;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: 0.75rem/1.5 var(--code-font);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.problem-origin:hover {
+  text-decoration: underline;
+}
 .problem-item .item-copy {
   font-size: 0.8125rem;
 }
@@ -743,7 +761,7 @@ body.dark .error-banner {
     gap: 8px;
   }
   .example-control {
-    flex: 1;
+    flex: 1 0 100%;
   }
   select {
     max-width: 100%;

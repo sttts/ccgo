@@ -2,31 +2,46 @@ import { monaco } from "./monaco.js";
 import { LanguageClient } from "./client.js";
 import { defaultExample, examples } from "./examples.js";
 import { editorRange, protocolPosition, RevisionQueue } from "./protocol.mjs";
+import { projectRoot, readProject } from "./projects.mjs";
 import "./styles.css";
 
 const $ = (id) => document.getElementById(id);
-const uri = monaco.Uri.parse("file:///program.ccgo");
 const storageKey = "ccgo.playground.v1";
 const stored = readStorage(storageKey, null);
-let currentExample = stored?.example ?? defaultExample;
-let filename = stored?.filename || examples[defaultExample].filename;
+const draft = stored?.draft ?? {
+  source: stored?.source ?? examples[defaultExample].source,
+  filename: stored?.filename || examples[defaultExample].filename,
+  example: stored?.example ?? defaultExample,
+  position: stored?.position,
+};
+let project = stored?.project ?? null;
+let activeFile = Object.hasOwn(project?.files ?? {}, stored?.activeFile)
+  ? stored.activeFile
+  : null;
+let currentExample = activeFile ? "" : draft.example;
+let filename = activeFile || draft.filename;
+const projectModels = new Map();
+const viewStates = new Map();
 let dark = readStorage(
   "ccgo.theme",
   matchMedia("(prefers-color-scheme: dark)").matches,
 );
-let client, queue, inspection;
+let client, queue, inspection, serviceStarted;
 let ready = false;
 let generation = 0;
 let cursorRequest = 0;
+let loadRequest = 0;
 let checkTimer, inspectTimer, saveTimer;
 let diagnostics = [];
 let gutterLines = new Map();
 
-const model = monaco.editor.createModel(
-  stored?.source ?? examples[defaultExample].source,
+const standaloneModel = monaco.editor.createModel(
+  draft.source,
   "ccgo",
-  uri,
+  monaco.Uri.parse("file:///program.ccgo"),
 );
+let model = activeFile ? projectModel(activeFile) : standaloneModel;
+let uri = model.uri;
 $("editor").replaceChildren();
 const editor = monaco.editor.create($("editor"), {
   model,
@@ -58,18 +73,13 @@ const editor = monaco.editor.create($("editor"), {
 const goalDecorations = editor.createDecorationsCollection();
 const gutterDecorations = editor.createDecorationsCollection();
 
-for (const [key, example] of Object.entries(examples)) {
-  const option = document.createElement("option");
-  option.value = key;
-  option.textContent = example.title;
-  $("example-select").append(option);
-}
-$("example-select").value = currentExample;
+renderFiles();
 $("filename").textContent = filename;
 applyTheme();
 editor.setPosition(
   model.validatePosition(
-    stored?.position || model.getPositionAt(startOffset(model.getValue())),
+    (activeFile ? stored?.position : draft.position) ||
+      model.getPositionAt(startOffset(model.getValue())),
   ),
 );
 updateCursor(editor.getPosition());
@@ -89,6 +99,7 @@ function readStorage(key, fallback) {
 }
 
 function persist() {
+  syncSource();
   try {
     localStorage.setItem(
       storageKey,
@@ -97,6 +108,9 @@ function persist() {
         position: editor.getPosition(),
         filename,
         example: currentExample,
+        draft,
+        project,
+        activeFile,
       }),
     );
     $("save-status").textContent = "Saved in this browser";
@@ -216,6 +230,13 @@ async function startService() {
   try {
     await client.start();
     if (session !== generation) return;
+    if (activeFile) {
+      await client.request("ccgo/setWorkspace", {
+        files: project.files,
+        rootUri: projectRoot,
+      });
+      if (session !== generation) return;
+    }
     ready = true;
     document.body.dataset.service = "ready";
     $("check-button").disabled = false;
@@ -370,7 +391,9 @@ function renderInspection() {
       empty(
         value.errors
           ? "No open goals in the parsed regions."
-          : "No open goals. All definitions are complete.",
+          : value.pendingImports
+            ? "No local goals. Dependencies are still incomplete."
+            : "No open goals. All definitions are complete.",
       ),
     );
   goalDecorations.set(
@@ -390,7 +413,15 @@ function renderInspection() {
     parts.push(
       `${value.goals.length} open ${value.goals.length === 1 ? "goal" : "goals"}`,
     );
+  if (value.pendingImports)
+    parts.push(
+      `${value.pendingImports} incomplete ${value.pendingImports === 1 ? "dependency" : "dependencies"}`,
+    );
   status(value.status, parts.join(" · ") || "Checked", value.checkMillis);
+}
+
+function incompleteDependency(diagnostic) {
+  return ["incomplete-import", "incomplete-package"].includes(diagnostic.code);
 }
 
 function renderProblems() {
@@ -410,6 +441,11 @@ function renderProblems() {
       severity: severity[diagnostic.severity],
       code: diagnostic.code,
       source: "ccgo",
+      relatedInformation: diagnostic.relatedInformation?.map((related) => ({
+        ...editorRange(related.location.range),
+        resource: monaco.Uri.parse(related.location.uri),
+        message: related.message,
+      })),
     })),
   );
   const problems = diagnostics.filter((diagnostic) => diagnostic.severity < 4);
@@ -418,13 +454,28 @@ function renderProblems() {
     ...problems.map((diagnostic) => {
       const button = listButton(
         "problem",
-        diagnostic.severity === 1 ? "×" : "i",
+        diagnostic.severity === 1
+          ? "×"
+          : incompleteDependency(diagnostic)
+            ? "?"
+            : "i",
         diagnostic.message,
         `Line ${diagnostic.range.start.line + 1} · ${diagnostic.code}`,
         diagnostic.range,
       );
       if (diagnostic.severity !== 1) button.classList.add("info");
-      return button;
+      if (incompleteDependency(diagnostic)) button.classList.add("incomplete");
+      const entry = document.createElement("div");
+      entry.append(button);
+      for (const related of diagnostic.relatedInformation ?? []) {
+        const origin = document.createElement("button");
+        origin.className = "problem-origin";
+        const name = decodeURI(related.location.uri.replace(projectRoot, ""));
+        origin.textContent = `${name}:${related.location.range.start.line + 1} · ${related.message}`;
+        origin.onclick = () => openLocation(related.location);
+        entry.append(origin);
+      }
+      return entry;
     }),
   );
   if (!problems.length)
@@ -435,7 +486,12 @@ function renderGutter() {
   gutterLines = new Map();
   for (const diagnostic of diagnostics) {
     const error = diagnostic.severity === 1;
-    if (!error && diagnostic.code !== "hole") continue;
+    if (
+      !error &&
+      diagnostic.code !== "hole" &&
+      !incompleteDependency(diagnostic)
+    )
+      continue;
     const { start, end } = diagnostic.range;
     const lastLine =
       end.line > start.line && end.character === 0 ? end.line - 1 : end.line;
@@ -456,6 +512,11 @@ function renderGutter() {
         entry.target = diagnostic.range;
       }
       entry.messages.push(diagnostic.message);
+      for (const related of diagnostic.relatedInformation ?? []) {
+        entry.messages.push(
+          `${related.location.uri.replace(projectRoot, "")}:${related.location.range.start.line + 1}: ${related.message}`,
+        );
+      }
     }
   }
   gutterDecorations.set(
@@ -491,6 +552,7 @@ editor.onMouseDown(({ target }) => {
 
 monaco.languages.registerHoverProvider("ccgo", {
   provideHover: async (model, position, token) => {
+    if (model !== editor.getModel()) return null;
     const hover = await request("textDocument/hover", position, token);
     return hover
       ? {
@@ -509,6 +571,7 @@ monaco.languages.registerHoverProvider("ccgo", {
 monaco.languages.registerCompletionItemProvider("ccgo", {
   triggerCharacters: ["?"],
   provideCompletionItems: async (model, position, context, token) => {
+    if (model !== editor.getModel()) return { suggestions: [] };
     const items = await request("textDocument/completion", position, token, []);
     const kinds = {
       3: "Function",
@@ -536,6 +599,7 @@ monaco.languages.registerCompletionItemProvider("ccgo", {
 });
 monaco.languages.registerDefinitionProvider("ccgo", {
   provideDefinition: async (model, position, token) => {
+    if (model !== editor.getModel()) return [];
     const locations = await request(
       "textDocument/definition",
       position,
@@ -550,6 +614,7 @@ monaco.languages.registerDefinitionProvider("ccgo", {
 });
 monaco.languages.registerDocumentSymbolProvider("ccgo", {
   provideDocumentSymbols: async (model, token) => {
+    if (model !== editor.getModel()) return [];
     const symbols = await request(
       "textDocument/documentSymbol",
       editor.getPosition(),
@@ -612,12 +677,135 @@ function updateCursor(position) {
     `Ln ${position.lineNumber}, Col ${position.column}`;
 }
 
-function replaceSource(source, name = "program.ccgo") {
+function syncSource() {
+  if (activeFile) project.files[activeFile] = model.getValue();
+  else
+    Object.assign(draft, {
+      source: model.getValue(),
+      filename,
+      example: currentExample,
+      position: editor.getPosition(),
+    });
+}
+
+function projectURI(name) {
+  return monaco.Uri.file(`/workspace/${name}`);
+}
+
+function projectModel(name) {
+  if (!projectModels.has(name))
+    projectModels.set(
+      name,
+      monaco.editor.createModel(project.files[name], "ccgo", projectURI(name)),
+    );
+  return projectModels.get(name);
+}
+
+function renderFiles() {
+  const select = $("example-select");
+  select.replaceChildren();
+  const group = (label, options) => {
+    const node = document.createElement("optgroup");
+    node.label = label;
+    for (const [value, title] of options) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = title;
+      node.append(option);
+    }
+    select.append(node);
+  };
+  if (project) {
+    group(
+      "Project files",
+      Object.keys(project.files)
+        .filter((name) => name.endsWith(".ccgo"))
+        .sort()
+        .map((name) => [`project:${name}`, name]),
+    );
+    group("Draft", [["draft", draft.filename]]);
+  }
+  group(
+    "Examples",
+    Object.entries(examples).map(([key, example]) => [key, example.title]),
+  );
+  select.value = activeFile
+    ? `project:${activeFile}`
+    : currentExample || "draft";
+}
+
+function useModel(next, name) {
+  if (editor.getModel()) viewStates.set(uri.toString(), editor.saveViewState());
+  clearTimeout(checkTimer);
+  clearTimeout(inspectTimer);
+  clearTimeout(saveTimer);
+  model = next;
+  uri = model.uri;
   filename = name;
   $("filename").textContent = filename;
+  editor.setModel(model);
   editor.updateOptions({
     wordWrap: examples[currentExample]?.wordWrap ?? "off",
   });
+  const view = viewStates.get(uri.toString());
+  if (view) editor.restoreViewState(view);
+  else editor.setPosition(model.getPositionAt(startOffset(model.getValue())));
+  updateCursor(editor.getPosition());
+  renderFiles();
+}
+
+function restartService() {
+  serviceStarted = startService();
+  return serviceStarted;
+}
+
+function selectProjectFile(name) {
+  if (!Object.hasOwn(project?.files ?? {}, name)) return false;
+  loadRequest++;
+  syncSource();
+  activeFile = name;
+  currentExample = "";
+  useModel(projectModel(name), name);
+  restartService();
+  persist();
+  return true;
+}
+
+function openLocation(location) {
+  if (location.uri !== uri.toString()) {
+    const name = projectFile(location.uri);
+    if (!name || !selectProjectFile(name)) return;
+  }
+  focusRange(location.range);
+}
+
+function projectFile(uri) {
+  return Object.keys(project?.files ?? {}).find(
+    (name) => projectURI(name).toString() === uri,
+  );
+}
+
+monaco.editor.registerEditorOpener({
+  openCodeEditor: (source, resource, selection) => {
+    const name = projectFile(resource.toString());
+    if (!name || !selectProjectFile(name)) return false;
+    if (selection) {
+      if ("startLineNumber" in selection) editor.setSelection(selection);
+      else editor.setPosition(selection);
+      editor.revealPositionInCenter(editor.getPosition());
+    }
+    editor.focus();
+    return true;
+  },
+});
+
+function replaceSource(source, name = "program.ccgo", example = "") {
+  loadRequest++;
+  syncSource();
+  activeFile = null;
+  currentExample = example;
+  const switched = model !== standaloneModel;
+  useModel(standaloneModel, name);
   editor.pushUndoStop();
   editor.executeEdits("ccgo.load", [
     { range: model.getFullModelRange(), text: source },
@@ -626,25 +814,94 @@ function replaceSource(source, name = "program.ccgo") {
   editor.setPosition(model.getPositionAt(startOffset(source)));
   editor.revealLineInCenter(editor.getPosition().lineNumber);
   editor.focus();
+  if (switched) restartService();
   persist();
 }
 
-$("example-select").onchange = () => {
-  currentExample = $("example-select").value;
-  const example = examples[currentExample];
-  replaceSource(example.source, example.filename);
+async function loadProject(files, entry, ticket) {
+  // Validate the folder before replacing any active project or draft.
+  await serviceStarted;
+  if (ticket !== loadRequest) return;
+  if (!ready)
+    throw new Error("Restart the language service before opening a project.");
+  const config = await client.request("ccgo/setWorkspace", {
+    files,
+    rootUri: projectRoot,
+    validateOnly: true,
+  });
+  if (ticket !== loadRequest) return;
+  syncSource();
+  viewStates.set(uri.toString(), editor.saveViewState());
+  editor.setModel(null);
+  for (const previous of projectModels.values()) previous.dispose();
+  projectModels.clear();
+  for (const key of viewStates.keys())
+    if (key.startsWith(projectRoot)) viewStates.delete(key);
+  project = { files };
+  const name = config.files.includes(entry)
+    ? entry
+    : config.files.includes("main.ccgo")
+      ? "main.ccgo"
+      : config.files[0];
+  currentExample = "";
+  activeFile = name;
+  useModel(projectModel(name), name);
+  restartService();
+  persist();
+}
+
+$("example-select").onchange = async () => {
+  const ticket = ++loadRequest;
+  const key = $("example-select").value;
+  if (key.startsWith("project:")) return selectProjectFile(key.slice(8));
+  if (key === "draft") {
+    syncSource();
+    activeFile = null;
+    currentExample = draft.example;
+    useModel(standaloneModel, draft.filename);
+    restartService();
+    persist();
+    return;
+  }
+  const example = examples[key];
+  if (example.files) {
+    try {
+      await loadProject({ ...example.files }, example.filename, ticket);
+    } catch (error) {
+      if (ticket === loadRequest) {
+        $("save-status").textContent = error.message;
+        renderFiles();
+      }
+    }
+  } else replaceSource(example.source, example.filename, key);
 };
 $("open-button").onclick = () => $("file-input").click();
+$("project-button").onclick = () => $("project-input").click();
+$("project-input").onchange = async () => {
+  const ticket = ++loadRequest;
+  try {
+    if ($("project-input").files.length)
+      await loadProject(
+        await readProject($("project-input").files),
+        undefined,
+        ticket,
+      );
+  } catch (error) {
+    if (ticket === loadRequest) $("save-status").textContent = error.message;
+  } finally {
+    $("project-input").value = "";
+  }
+};
 $("file-input").onchange = async () => {
   const file = $("file-input").files[0];
   if (!file) return;
+  const ticket = ++loadRequest;
   if (file.size > 8 * 1024 * 1024) {
     $("save-status").textContent = "File exceeds the 8 MiB limit";
     return;
   }
-  currentExample = "";
-  $("example-select").value = "";
-  replaceSource(await file.text(), file.name);
+  const source = await file.text();
+  if (ticket === loadRequest) replaceSource(source, file.name);
   $("file-input").value = "";
 };
 $("download-button").onclick = () => {
@@ -653,7 +910,7 @@ $("download-button").onclick = () => {
   );
   const link = document.createElement("a");
   link.href = url;
-  link.download = filename;
+  link.download = filename.split("/").at(-1);
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
@@ -685,7 +942,7 @@ $("next-goal-button").onclick = () => {
 };
 $("help-button").onclick = () => $("help-dialog").showModal();
 $("close-help").onclick = () => $("help-dialog").close();
-$("retry-button").onclick = startService;
+$("retry-button").onclick = restartService;
 
 const splitter = $("splitter");
 function resize(width) {
@@ -712,4 +969,4 @@ splitter.onkeydown = (event) => {
   }
 };
 window.addEventListener("beforeunload", persist);
-startService();
+restartService();
