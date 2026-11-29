@@ -1,6 +1,6 @@
 package core
 
-// Only constructor disagreement proves impossibility; unknown neutral equations remain possible.
+// BranchEquation refines a possible branch using equalities between data values.
 func (k *Kernel) BranchEquation(left, right Term, replacements map[uint64]Term) bool {
 	if !k.Step() {
 		return true
@@ -11,6 +11,12 @@ func (k *Kernel) BranchEquation(left, right Term, replacements map[uint64]Term) 
 	equal := k.Equal(left, right)
 	k.Rigid = wasRigid
 	if equal {
+		return true
+	}
+
+	// Proofs can become interchangeable when other index equations make their
+	// types equal. An open sort can also specialize to Prop.
+	if !k.hasNonProofType(left) || !k.hasNonProofType(right) {
 		return true
 	}
 	if variable, ok := right.(Variable); ok {
@@ -49,6 +55,11 @@ func (k *Kernel) BranchEquation(left, right Term, replacements map[uint64]Term) 
 		}
 	}
 	return true
+}
+
+func (k *Kernel) hasNonProofType(t Term) bool {
+	level, ok := k.SortLevel(k.TypeOf(k.TypeOf(t)))
+	return ok && k.NonzeroLevel(level)
 }
 
 func (k *Kernel) TermHasVariable(t Term, id uint64) bool {

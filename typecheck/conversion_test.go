@@ -24,6 +24,66 @@ func TestProofIrrelevanceDoesNotIdentifyPropositions(t *testing.T) {
 	}
 }
 
+func TestIndexedBranchesRespectProofIrrelevance(t *testing.T) {
+	const prelude = `type False func(P Prop) P
+type Unit struct{}
+`
+	for _, test := range []struct {
+		name, definitions, input, witness string
+	}{
+		{
+			name: "dependent proof index",
+			definitions: `type Bit(b bool) = Prop sum { L Unit; R Unit }
+type Mark(; b bool, p Bit(b)) = Prop sum {
+    Found struct { N bool } -> Mark(!N, Bit(!N){L: Unit{}})
+}
+type Target Mark(true, Bit(true){R: Unit{}})
+`,
+			input:   "w Target",
+			witness: `var witness Target = Target{Found: {N: false}}`,
+		},
+		{
+			name: "dependent proof field",
+			definitions: `type Bit(b bool) = Prop sum { L Unit; R Unit }
+type Packed struct { Tag bool; Proof Bit(Tag) }
+type Mark(; p Packed) = Prop sum {
+    Found struct { N bool } -> Mark(Packed{Tag: !N, Proof: Bit(!N){L: Unit{}}})
+}
+type Target Mark(Packed{Tag: true, Proof: Bit(true){R: Unit{}}})
+`,
+			input:   "w Target",
+			witness: `var witness Target = Target{Found: {N: false}}`,
+		},
+		{
+			name: "open sort",
+			definitions: `type Bit(b bool) = Sort(u) sum { L Unit; R Unit }
+type Mark(T Sort(u); b bool, p Bit(u, b)) = Prop sum {
+    Found struct { N bool } -> Mark(u, T, !N, Bit(u, !N){L: Unit{}})
+}
+type Target(T Sort(u)) Mark(u, T, true, Bit(u, true){R: Unit{}})
+`,
+			input:   "T Sort(u), w Target(u, T)",
+			witness: `var witness Target(0, Bit(0, true)) = Target(0, Bit(0, true)){Found: {N: false}}`,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			source := prelude + test.definitions + test.witness + "\n"
+			checked(t, source)
+			result := Check("proof-index.ccgo", []byte(source+"func Absurd("+test.input+") False { switch w {} }"))
+			if result.Status != Invalid || !hasCode(result, "non-exhaustive") {
+				t.Fatalf("omitted a constructor of an inhabited type: %+v", result.Diagnostics)
+			}
+		})
+	}
+
+	checked(t, prelude+`type Bit(b bool) = Type(u) sum { L Unit; R Unit }
+type Mark(T Type(u); b bool, p Bit(u, b)) = Prop sum {
+    Found struct { N bool } -> Mark(u, T, !N, Bit(u, !N){L: Unit{}})
+}
+func NoConfusion(T Type(u), w Mark(u, T, true, Bit(u, true){R: Unit{}})) False { switch w {} }
+`)
+}
+
 func TestDependentBooleanElimination(t *testing.T) {
 	result := checked(t, `func Select(b bool, A Type, B Type) Type {
     switch b { case true: return A; case false: return B }

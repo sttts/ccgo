@@ -833,8 +833,10 @@ func Head(T Type, list List(T)) Optional(T) {
 
 The compiler checks pattern matching for exhaustiveness.
 
-For indexed inductive types, impossible constructor cases need
-not be provided.
+Indexed inductive types can omit a constructor case when its data indices
+are provably incompatible with the scrutinee's indices. The checker keeps
+a branch when the only disagreement is between proofs or between values whose
+sort could specialize to `Prop`.
 
 
 ## 16. Structural Recursion
