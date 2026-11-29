@@ -43,9 +43,11 @@ func (p *parser) file(filename string) *File {
 			continue
 		}
 		read := func() Node {
-			if first && p.take(token.PACKAGE) {
+			if first && p.current().kind == token.PACKAGE {
+				start := p.advance().span.Start
 				file.Package = p.ident()
 				p.separator(token.EOF)
+				file.PackageSpan = Span{Start: start, End: file.Package.Range().End}
 				return nil
 			}
 			var item Node

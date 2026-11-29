@@ -38,14 +38,14 @@ func Partial(b bool) int {
 	if len(inspection.CheckedRanges) == 0 {
 		t.Fatal("inspection did not expose verified regions")
 	}
-	if !slices.Equal(inspection.CheckedLines, []int{1, 5, 8}) {
+	if !slices.Equal(inspection.CheckedLines, []int{0, 1, 5, 8}) {
 		t.Fatalf("incorrect complete lines around holes and errors: %v", inspection.CheckedLines)
 	}
 	for _, item := range []struct {
 		text string
 		want bool
 	}{
-		{"var good", true}, {"42", true}, {"var open", false}, {"?", false},
+		{"package demo", true}, {"var good", true}, {"42", true}, {"var open", false}, {"?", false},
 		{"var wrong", false}, {`"bad"`, false}, {"var blocked", false},
 		{"var later", true}, {"Partial", false}, {"return 7", true}, {"return ?", false},
 	} {

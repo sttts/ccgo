@@ -42,6 +42,59 @@ async function openExample(page, name) {
   );
 }
 
+// Inspect the rendered overview pixels, without reading Monaco's internal models.
+async function overviewPoint(page, kind) {
+  return page.locator(".decorationsOverviewRuler").evaluate((canvas, kind) => {
+    const colors =
+      kind === "goal"
+        ? [
+            [162, 103, 16],
+            [245, 188, 100],
+          ]
+        : [
+            [213, 76, 67],
+            [246, 141, 134],
+          ];
+    const { data } = canvas
+      .getContext("2d")
+      .getImageData(0, 0, canvas.width, canvas.height);
+    const points = [];
+    for (let y = 0; y < canvas.height; y++) {
+      for (let x = 0; x < canvas.width; x++) {
+        const index = (y * canvas.width + x) * 4;
+        if (
+          data[index + 3] &&
+          colors.some((color) =>
+            color.every((channel, i) => data[index + i] === channel),
+          )
+        ) {
+          points.push({ x, y });
+          break;
+        }
+      }
+    }
+    if (!points.length) return null;
+    const point = points[Math.floor(points.length / 2)];
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: rect.left + ((point.x + 0.5) * rect.width) / canvas.width,
+      y: rect.top + ((point.y + 0.5) * rect.height) / canvas.height,
+    };
+  }, kind);
+}
+
+async function expectOverview(page, kind, visible = true) {
+  await expect
+    .poll(async () => !!(await overviewPoint(page, kind)))
+    .toBe(visible);
+}
+
+async function clickOverview(page, kind) {
+  await expectOverview(page, kind);
+  const point = await overviewPoint(page, kind);
+  await page.mouse.click(point.x, point.y);
+}
+
 async function load(page) {
   await page.goto("./");
   await openExample(page, "identity");
@@ -272,7 +325,7 @@ test("New file adds a sibling to an existing package", async ({ page }) => {
   );
   await expect(page.locator("#problem-list")).not.toContainText("package-name");
   await openFile(page, "main.ccgo");
-  await expect(page.locator(".ccgo-glyph-goal")).toBeVisible();
+  await expectOverview(page, "goal");
   await page.reload();
   await expect(
     page.getByRole("treeitem", { name: "extra.ccgo", exact: true }),
@@ -292,8 +345,7 @@ test("loads the real editor and Go WASM without external services", async ({
   await expect(page.locator("#context-list")).toContainText("value");
   await expect(page.locator("#goal-count")).toHaveText("1");
   await expect(page.locator("#check-status")).toHaveText("1 open goal");
-  await expect(page.locator(".ccgo-glyph-goal")).toBeVisible();
-  await expect(page.locator(".ccgo-line-goal")).toBeVisible();
+  await expectOverview(page, "goal");
   await expect(page.locator("#cursor-position")).toHaveText("Ln 5, Col 12");
   expect(errors).toEqual([]);
   expect(requests.some((url) => url.endsWith(".wasm"))).toBeTruthy();
@@ -321,7 +373,7 @@ test("context completion replaces ? and completes the program", async ({
   await expect(page.locator("#goal-count")).toHaveText("0");
   await expect(page.locator("#check-status")).toHaveText("Checked");
   await expect(page.locator("#problem-count")).toHaveText("0");
-  await expect(page.locator(".ccgo-glyph-goal")).toHaveCount(0);
+  await expectOverview(page, "goal", false);
 });
 
 test("shows actual error underlines and later definitions still check", async ({
@@ -337,13 +389,12 @@ test("shows actual error underlines and later definitions still check", async ({
   ).toBeVisible();
   await expect(page.locator("#check-status")).toHaveText("1 error");
   await expect(page.locator("#problem-count")).toHaveText("1");
-  await expect(page.locator(".ccgo-line-error")).toBeVisible();
-  await page.locator(".ccgo-glyph-error").click();
+  await clickOverview(page, "error");
   await expect(page.locator("#selection-location")).toHaveText("Ln 4");
   await openExample(page, "complete");
   await expect(page.locator("#check-status")).toHaveText("Checked");
   await expect(page.locator("#problem-count")).toHaveText("0");
-  await expect(page.locator(".ccgo-glyph-error")).toHaveCount(0);
+  await expectOverview(page, "error", false);
 });
 
 test("verified terms are green and complete lines fill the editor width past holes and errors", async ({
@@ -356,10 +407,7 @@ test("verified terms are green and complete lines fill the editor width past hol
   await expect(page.locator("#check-status")).toHaveText(
     "1 error · 1 open goal",
   );
-  await expect(page.locator(".ccgo-line-checked")).toHaveCount(2);
-  await expect(page.locator(".ccgo-checked-line")).toHaveCount(2);
-  await expect(page.locator(".ccgo-line-goal")).toHaveCount(1);
-  await expect(page.locator(".ccgo-line-error")).toHaveCount(1);
+  await expect(page.locator(".ccgo-checked-line")).toHaveCount(3);
   const terms = await page
     .locator(".view-lines .ccgo-checked")
     .allTextContents();
@@ -373,16 +421,17 @@ test("verified terms are green and complete lines fill the editor width past hol
     "background-color",
     "rgba(0, 0, 0, 0)",
   );
-  await expect(page.locator(".ccgo-line-checked").first()).toHaveCSS(
-    "border-left-color",
-    "rgb(54, 118, 81)",
+  const lightBackground = await background.evaluate(
+    (node) => getComputedStyle(node).backgroundColor,
   );
+  await expect(
+    page.locator(
+      ".ccgo-glyph, .ccgo-line-checked, .ccgo-line-goal, .ccgo-line-error",
+    ),
+  ).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("verified-regions.png") });
   await page.getByRole("button", { name: "Switch to dark theme" }).click();
-  await expect(page.locator(".ccgo-line-checked").first()).toHaveCSS(
-    "border-left-color",
-    "rgb(137, 188, 156)",
-  );
+  await expect(background).not.toHaveCSS("background-color", lightBackground);
 
   const input = page.getByRole("textbox", {
     name: "ccgo source editor",
@@ -393,11 +442,9 @@ test("verified terms are green and complete lines fill the editor width past hol
     source.replace("?", "7").replace('"bad"', "8"),
   );
   await expect(page.locator("#check-status")).toHaveText("Checked");
-  await expect(page.locator(".ccgo-line-checked")).toHaveCount(5);
-  await expect(page.locator(".ccgo-checked-line")).toHaveCount(5);
-  await expect(page.locator(".ccgo-glyph-goal, .ccgo-glyph-error")).toHaveCount(
-    0,
-  );
+  await expect(page.locator(".ccgo-checked-line")).toHaveCount(6);
+  await expectOverview(page, "goal", false);
+  await expectOverview(page, "error", false);
 });
 
 test("dependent branches show different types and contexts", async ({
@@ -516,7 +563,7 @@ test("typing inside an identifier retains context until the real checker updates
   await expect(local).toContainText("value");
   await expect(file).toHaveAttribute("open", "");
   await expect(page.locator("#context-list")).not.toContainText("Checking");
-  await expect(page.locator(".ccgo-line-checked")).toHaveCount(1);
+  await expect(page.locator(".ccgo-checked-line")).toHaveCount(2);
   await expect(page.locator("#check-status")).toHaveText("1 error");
   await expect(page.locator(".inspector")).toHaveAttribute(
     "aria-busy",
@@ -548,7 +595,7 @@ test("typing inside an identifier retains context until the real checker updates
   await expect(local).toContainText("item");
   await expect(local).not.toContainText("value");
   await expect(file).toHaveAttribute("open", "");
-  await expect(page.locator(".ccgo-line-checked")).toHaveCount(4);
+  await expect(page.locator(".ccgo-checked-line")).toHaveCount(5);
 });
 
 test("each import has a collapsible context row and a direct source opener", async ({
@@ -704,7 +751,7 @@ test("theme, source download and mobile layout remain usable", async ({
   ).toBeTruthy();
 });
 
-test("unfinished imports show a gutter question mark and link to the actual proof", async ({
+test("unfinished imports show right-hand markers linking to the actual proof", async ({
   page,
 }) => {
   await load(page);
@@ -714,13 +761,12 @@ test("unfinished imports show a gutter question mark and link to the actual proo
     "1 incomplete dependency",
   );
   await expect(page.locator("#goal-count")).toHaveText("0");
-  await expect(page.locator(".ccgo-line-checked")).toHaveCount(0);
+  await expect(page.locator(".ccgo-checked-line")).toHaveCount(1);
   await expect(page.locator("#goal-list")).toContainText(
     "Dependencies are still incomplete",
   );
-  await expect(page.locator(".ccgo-glyph-goal")).toBeVisible();
-  await expect(page.locator(".ccgo-line-goal")).toBeVisible();
-  await page.locator(".ccgo-glyph-goal").click();
+  await expectOverview(page, "goal");
+  await clickOverview(page, "goal");
   await expect(page.locator("#filename")).toHaveText("logic/identity.ccgo");
   await expect(page.locator("#selection-status")).toHaveText("Open goal");
   await expect(page.locator("#expected-type")).toHaveText("T");
@@ -741,9 +787,9 @@ test("unfinished imports show a gutter question mark and link to the actual proo
   await expect(page.locator("#check-status")).toHaveText("Checked");
   await openFile(page, "main.ccgo");
   await expect(page.locator("#check-status")).toHaveText("Checked");
-  await expect(page.locator(".ccgo-line-checked")).toHaveCount(2);
+  await expect(page.locator(".ccgo-checked-line")).toHaveCount(3);
   await expect(page.locator("#problem-count")).toHaveText("0");
-  await expect(page.locator(".ccgo-glyph-goal")).toHaveCount(0);
+  await expectOverview(page, "goal", false);
   await page.reload();
   await expect(page.locator("#filename")).toHaveText("main.ccgo");
   await expect(page.locator("#check-status")).toHaveText("Checked");
@@ -762,10 +808,10 @@ test("unfinished imports show a gutter question mark and link to the actual proo
   );
   await expect(page.locator("#check-status")).toHaveText("1 error");
   await openFile(page, "main.ccgo");
-  await expect(page.locator(".ccgo-glyph-error")).toBeVisible();
+  await expectOverview(page, "error");
   await expect(page.locator("#problem-list")).toContainText("invalid-import");
-  await expect(page.locator(".ccgo-glyph-goal")).toHaveCount(0);
-  await expect(page.locator(".ccgo-line-checked")).toHaveCount(0);
+  await expectOverview(page, "goal", false);
+  await expect(page.locator(".ccgo-checked-line")).toHaveCount(1);
 });
 
 test("local folders resolve transitive proofs and invalid folders preserve the draft", async ({
@@ -797,7 +843,7 @@ test("local folders resolve transitive proofs and invalid folders preserve the d
     await expect(page.locator("#problem-list")).toContainText(
       "No project is open",
     );
-    await expect(page.locator(".ccgo-glyph-goal")).toHaveCount(0);
+    await expectOverview(page, "goal", false);
     const chooserPromise = page.waitForEvent("filechooser");
     await page
       .getByRole("button", { name: "Open project folder", exact: true })
@@ -807,7 +853,7 @@ test("local folders resolve transitive proofs and invalid folders preserve the d
     await expect(page.locator("#check-status")).toHaveText(
       "1 incomplete dependency",
     );
-    await expect(page.locator(".ccgo-glyph-goal")).toBeVisible();
+    await expectOverview(page, "goal");
     await expect(page.locator("#problem-list")).toContainText("logic/p.ccgo:2");
     await openFile(page, "test.ccgo");
     await expect(page.locator("#check-status")).toHaveText("1 error");
@@ -838,6 +884,29 @@ async function goToLine(page, target) {
   await page.locator(".quick-input-widget input").fill(`:${target}`);
   await page.locator(".quick-input-widget input").press("Enter");
 }
+
+test("right overview markers navigate a long file on desktop and scrolled mobile pages", async ({
+  page,
+}) => {
+  await page.goto("./");
+  await openSource(
+    page,
+    [
+      "package demo",
+      ...Array(400).fill("// padding"),
+      "var open int = ?\n",
+    ].join("\n"),
+  );
+  await expect(page.locator("#check-status")).toHaveText("1 open goal");
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await goToLine(page, "1:1");
+    if (width === 390) await page.evaluate(() => window.scrollTo(0, 80));
+    await clickOverview(page, "goal");
+    await expect(page.locator("#selection-status")).toHaveText("Open goal");
+    await expect(page.locator("#selection-location")).toHaveText("Ln 402");
+  }
+});
 
 test("Explorer and tabs follow definitions and browser back restores the exact source position", async ({
   page,
@@ -882,8 +951,8 @@ test("Explorer and tabs follow definitions and browser back restores the exact s
   await expect(page.locator("#filename")).toHaveText("logic/identity.ccgo");
   await expect(page.locator("#cursor-position")).toHaveText("Ln 3, Col 6");
   await page.getByRole("treeitem", { name: "main.ccgo", exact: true }).click();
-  await expect(page.locator(".ccgo-glyph-goal")).toBeVisible();
-  await page.locator(".ccgo-glyph-goal").click();
+  await expectOverview(page, "goal");
+  await clickOverview(page, "goal");
   await expect(page.locator("#selection-status")).toHaveText("Open goal");
   await page
     .getByRole("button", { name: "Navigate back", exact: true })

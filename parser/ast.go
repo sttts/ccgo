@@ -40,9 +40,10 @@ type Pattern interface {
 // Items are declarations or expressions; recovery may also produce Bad nodes.
 type File struct {
 	Span
-	Package  *Ident
-	Items    []Node
-	Comments []Comment
+	Package     *Ident
+	PackageSpan Span
+	Items       []Node
+	Comments    []Comment
 }
 
 type Comment struct {

@@ -281,6 +281,15 @@ var value nat.Nat = ?
 	}
 }
 
+func TestPackageClauseRange(t *testing.T) {
+	const source = "// before the package\npackage /* package in a comment */ demo\n"
+	file := mustParse(t, source)
+	span := file.PackageSpan
+	if got := source[span.Start.Offset:span.End.Offset]; got != "package /* package in a comment */ demo" {
+		t.Fatalf("lost the complete package clause: %q", got)
+	}
+}
+
 func TestSourceLocations(t *testing.T) {
 	source := "//line fake.ccgo:90\r\n/* α\r\nβ */\r\nvar text = `a\r\nb`\r\nvar value = ?\r\n"
 	file := mustParse(t, source)

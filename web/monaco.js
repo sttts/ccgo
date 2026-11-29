@@ -79,6 +79,9 @@ for (const dark of [false, true]) {
       "editorGutter.background": dark ? "#1c222b" : "#ffffff",
       "editorHint.foreground": dark ? "#f5bc64" : "#b9781b",
       "editorError.foreground": dark ? "#f68d86" : "#d54c43",
+      "editorOverviewRuler.errorForeground": dark ? "#f68d86" : "#d54c43",
+      "editorOverviewRuler.warningForeground": dark ? "#f5bc64" : "#a26710",
+      "editorOverviewRuler.infoForeground": "#00000000",
     },
   });
 }
