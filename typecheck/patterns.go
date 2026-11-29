@@ -209,7 +209,11 @@ func (c *checker) patternMatrix(values []judgment, rows []patternRow, expected t
 				variable = parameter{ID: c.fresh(), Type: typ}
 			}
 			variable.Name, variable.Type = binding.pattern.Name, typ
-			if env.current(variable.Name) {
+			key := ""
+			if binding.pattern.DisplayName != "" {
+				key, variable.Name = variable.Name, binding.pattern.DisplayName
+			}
+			if env.current(binding.pattern.Name) || env.currentDisplay(variable.Name) {
 				c.error(binding.pattern.Range(), "duplicate-pattern-name", "duplicate pattern variable "+variable.Name)
 				return bad()
 			}
@@ -221,7 +225,7 @@ func (c *checker) patternMatrix(values []judgment, rows []patternRow, expected t
 					}
 				}
 			}
-			env = env.add(&symbol{variable: variable, value: value, status: binding.value.status, typeState: Checked, frame: env.frame, span: binding.pattern.Range(), smaller: smaller})
+			env = env.add(&symbol{variable: variable, key: key, value: value, status: binding.value.status, typeState: Checked, frame: env.frame, span: binding.pattern.Range(), smaller: smaller})
 			c.info(binding.pattern, typ, binding.value.status, env)
 		}
 		return c.branchBlock(&parser.Block{Span: row.clause.Range(), Statements: row.clause.Statements}, expected, env)

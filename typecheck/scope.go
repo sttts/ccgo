@@ -8,6 +8,7 @@ import (
 
 type symbol struct {
 	variable
+	key        string
 	value      term
 	definition term
 	status     Status
@@ -19,6 +20,9 @@ type symbol struct {
 	imported   bool
 	importPath string
 	pkg        *checkedPackage
+	tactic     *tacticDefinition
+	intrinsic  bool
+	obligation term
 	slot       uint64
 	smaller    map[uint64]bool
 }
@@ -40,7 +44,7 @@ func (e environment) add(symbol *symbol) environment {
 
 func (e environment) lookup(name string) *symbol {
 	for entry := e.head; entry != nil; entry = entry.parent {
-		if entry.symbol.Name == name {
+		if entry.symbol.lookupName() == name {
 			return entry.symbol
 		}
 	}
@@ -48,6 +52,21 @@ func (e environment) lookup(name string) *symbol {
 }
 
 func (e environment) current(name string) bool {
+	for entry := e.head; entry != nil; entry = entry.parent {
+		if entry.symbol.frame == e.frame && entry.symbol.lookupName() == name {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *symbol) lookupName() string {
+	if s.key != "" {
+		return s.key
+	}
+	return s.Name
+}
+func (e environment) currentDisplay(name string) bool {
 	for entry := e.head; entry != nil; entry = entry.parent {
 		if entry.symbol.frame == e.frame && entry.symbol.Name == name {
 			return true
@@ -75,7 +94,11 @@ func context(head *scope) []Binding {
 }
 
 func symbolBinding(symbol *symbol) Binding {
-	return Binding{Name: symbol.Name, Type: display(symbol.Type), Status: symbol.status, TypeStatus: symbol.typeState, Span: symbol.span, Local: symbol.frame != 0, Imported: symbol.imported, ImportPath: symbol.importPath}
+	state := symbol.status
+	if symbol.obligation != nil && uncertain(symbol.obligation) {
+		state = combine(state, Incomplete)
+	}
+	return Binding{Name: symbol.Name, Type: display(symbol.Type), Status: state, TypeStatus: symbol.typeState, Span: symbol.span, Local: symbol.frame != 0, Imported: symbol.imported, ImportPath: symbol.importPath}
 }
 
 func (c *checker) refine(env environment, id uint64, value term) environment {

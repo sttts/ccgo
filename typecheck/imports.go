@@ -19,7 +19,9 @@ func (c *checker) importDeclaration(node *parser.ImportDecl, env environment) (e
 		importPath, _ := strconv.Unquote(spec.Path.Text)
 		var pkg *checkedPackage
 		var err error
-		if c.loadPackage == nil {
+		if importPath == "ccgo/goccgo" {
+			pkg = &checkedPackage{name: "goccgo", status: Checked, exports: map[string]*symbol{"Bind": {variable: variable{ID: c.fresh(), Name: "Bind", Type: primitive("GoCCGo binding intrinsic")}, intrinsic: true, status: Checked, typeState: Checked}}, files: map[string]*Result{}}
+		} else if c.loadPackage == nil {
 			err = &packageLoadError{message: "No project is open. Use Open project to select the module folder containing ccgo.mod and the imported .ccgo files"}
 		} else {
 			pkg, err = c.loadPackage(importPath)
@@ -138,6 +140,14 @@ func (c *checker) packageMember(node *parser.Selector, binding *symbol, env envi
 		return bad()
 	}
 	state := combine(binding.status, member.status)
+	if member.tactic != nil {
+		c.error(node.Range(), "tactic-as-value", "a tactic is an elaboration command, not logical evidence")
+		return bad()
+	}
+	if member.intrinsic {
+		c.error(node.Range(), "binding-intrinsic", "goccgo.Bind is only available in an extern tactic declaration")
+		return bad()
+	}
 	value := member.value
 	if state != Checked {
 		state = Blocked
