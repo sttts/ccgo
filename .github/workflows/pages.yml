@@ -28,6 +28,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: go test -race ./...
+      - name: Check Lean Go through the WASM runtime
+        run: env -i PATH="$PATH" GOCACHE="$(go env GOCACHE)" GOPATH="$(go env GOPATH)" GOOS=js GOARCH=wasm go test -exec="$(go env GOROOT)/lib/wasm/go_js_wasm_exec" ./tactic ./typecheck -run 'LeanGo|Registry'
       - run: go vet ./...
       - run: npm test
       - run: npm run build
