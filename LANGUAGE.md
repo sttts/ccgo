@@ -328,6 +328,28 @@ All function types are therefore potentially dependent function types
 Ordinary function types and polymorphic function types are special cases
 of the same construct.
 
+### Open Terms
+
+`_` is an ellipsis representing an unfinished term.
+
+```go
+// Identity leaves its implementation open.
+func Identity(T Type, value T) T {
+    return _
+}
+```
+
+For each occurrence, the typechecker records the expected type and the
+local context. Here the expected type is `T`, and the context contains
+`T Type` and `value T`. The IDE displays this information for the
+selected hole next to the source code.
+
+Holes may also occur in type expressions. Each `_` is a separate hole;
+completed programs and proofs must have no unsolved holes.
+
+In constructor patterns, `_` ignores the matched component. Such a
+wildcard does not introduce an open term.
+
 
 ## 9. Dependent Product Types
 
@@ -1495,7 +1517,40 @@ runtime representation. They should not introduce unnecessary
 primitives into the logical core.
 
 
-## 31. Design Philosophy
+## 31. Packages and Modules
+
+Source files use Go-style package clauses and import declarations.
+
+```go
+package demo
+
+import (
+    nat "example.com/project/nat"
+    "example.com/project/vector"
+)
+
+// Keep returns a vector without changing its length.
+func Keep(n nat.Nat, xs vector.Vector(int, n)) vector.Vector(int, n) {
+    return xs
+}
+```
+
+Single imports, import groups and explicit aliases use the same syntax
+as Go. Package clauses may be omitted in REPL input and isolated
+examples.
+
+A module is identified by a `ccgo.mod` file containing one directive:
+
+```text
+module example.com/project
+```
+
+Package import paths consist of the module path followed by the
+package's relative directory path. The initial `ccgo.mod` format has
+no dependency declarations or additional directives.
+
+
+## 32. Design Philosophy
 
 Go provides familiar syntax for functions, type declarations, products
 and bindings. ccgo uses these forms to express its own calculus.
