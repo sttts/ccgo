@@ -11,8 +11,8 @@
 // Use Ctrl Space for completion, Ctrl / Cmd Enter to check, F1 for commands.
 // Hints accompany the exercises; solutions are at the bottom of this file.
 //
-// Chapters 1-16 run in today's checker. Chapter 17 previews the remaining
-// language design in comments, so it does not create unsupported errors.
+// All seventeen chapters below run in the checker. The seven exercises
+// remain open until you fill their goals; the other definitions are checked.
 
 package tutorial
 
@@ -503,8 +503,11 @@ var largeFunctionExample UniversePolymorphic = IdentityLarge(UniversePolymorphic
 // Try these deliberately invalid declarations, then undo them:
 //   var impossibleUniverse Type(0) = Type(0)
 //   var wrongLevel = Identity(Type, int)
-// No Type(n) has itself as its type. A symbolic Type(u) identity belongs
-// to planned universe polymorphism; concrete levels above already work.
+// No Type(n) has itself as its type. Symbolic Type(u) works too: the
+// checker introduces and infers the nonnegative universe parameter u.
+func IdentityAtAnyUniverse(T Type(u), value T) T { return value }
+var smallUniverseIdentity int = IdentityAtAnyUniverse(42)
+var largeUniverseIdentity Type(1) = IdentityAtAnyUniverse(Type(0))
 
 // 16. PROOF IRRELEVANCE AND THE BOUNDARY OF COMPUTATION
 // ------------------------------------------------------
@@ -513,36 +516,78 @@ var largeFunctionExample UniversePolymorphic = IdentityLarge(UniversePolymorphic
 // Proofs in Prop are evidence; they cannot generally be inspected to
 // choose ordinary computational data. The design permits proof erasure.
 // Functions and type-level computation must be pure and terminating.
-// Symbolic universe parameters and structural recursion are future layers.
+// The next chapter uses inductive data and checked structural recursion.
 
-// 17. THE REST OF THE LANGUAGE DESIGN (NOT IMPLEMENTED BY THIS CHECKER YET)
-// -------------------------------------------------------------------------
-// The core above already proves laws. Products, sums and inductive types
-// extend it toward the Calculus of Inductive Constructions. The following
-// previews are commented out: uncommenting them reports unsupported code.
-// Full signatures, computation rules and examples are in LANGUAGE.md:
-// https://github.com/sttts/ccgo/blob/main/LANGUAGE.md
-/*
-// Products require one value for every field; sums select one alternative.
+// 17. PRODUCTS, SUMS, INDUCTION AND INDEXED DATA
+// ------------------------------------------------
+// These are checked definitions. Inductive types extend the core to CIC.
+// Products require every field; a sum chooses exactly one constructor.
 type Unit struct{}
 type Pair(A, B Type) struct { First A; Second B }
 type Either(A, B Type) sum { Left A; Right B }
 var pair Pair(int, string) = Pair(int, string){First: 42, Second: "hello"}
 var choice Either(int, string) = Either(int, string){Right: "hello"}
+var firstField int = pair.First
 
-// Dependent fields can refer to earlier fields. A sized vector stores
-// its length with an array whose type uses that very length.
+// Later fields depend on earlier fields. Record literals are checked in
+// declaration order, even when keyed fields are written in another order.
 type SizedVector(T Type) struct { N int; Values [N]T }
+var sized SizedVector(int) = SizedVector(int){N: 3, Values: {1, 2, 3}}
+var finalElement int = sized.Values[2]
 
-// Recursive sums define inductive data. Recursive occurrences must be
-// strictly positive; values are finite, immutable constructions.
+// Recursive occurrences must be strictly positive and parameters uniform.
+// Negative occurrences such as Node func(Bad) int are rejected.
 type Nat sum { Zero Unit; Succ Nat }
 var zero Nat = Nat{Zero: Unit{}}
 var one Nat = Nat{Succ: zero}
+var two Nat = Nat{Succ: one}
 
 type List(T Type) sum {
     Nil Unit
     Cons struct { Head T; Tail List(T) }
+}
+
+// Rec is generated, including its dependent type and computation rules.
+// Its universe parameter is inferred from the motive P. Returning a type
+// computes data; returning a proposition proves a statement by induction.
+func NatAdd(n Nat, m Nat) Nat {
+    return Nat.Rec(
+        func(Nat) Type { return Nat },
+        m,
+        func(k Nat, ih Nat) Nat { return Nat{Succ: ih} },
+        n,
+    )
+}
+
+// Direct recursive calls must decrease the same inductive argument.
+// A call on n again, or on Nat{Succ: k}, is rejected here.
+func NatAddDirect(n Nat, m Nat) Nat {
+    switch n {
+    case Nat{Zero: _}: return m
+    case Nat{Succ: k}: return Nat{Succ: NatAddDirect(k, m)}
+    }
+}
+
+var additionByRec Equal(Nat, NatAdd(one, one), two) = Refl(Nat, two)
+var additionByCases Equal(Nat, NatAddDirect(one, one), two) = Refl(Nat, two)
+
+// P is a proposition about every natural number. The successor case gets
+// the induction hypothesis for the strictly smaller predecessor.
+func NatInduction(P func(Nat) Prop, base P(zero), step func(n Nat, ih P(n)) P(Nat{Succ: n}), n Nat) P(n) {
+    return Nat.Rec(P, base, step, n)
+}
+
+// This proves an equation for every n, rather than just computing a closed
+// example. Cong lifts the induction hypothesis through the Succ constructor.
+func NatAddZero(n Nat) Equal(Nat, NatAdd(n, zero), n) {
+    return Nat.Rec(
+        func(k Nat) Prop { return Equal(Nat, NatAdd(k, zero), k) },
+        Refl(Nat, zero),
+        func(k Nat, ih Equal(Nat, NatAdd(k, zero), k)) Equal(Nat, NatAdd(Nat{Succ: k}, zero), Nat{Succ: k}) {
+            return Cong(Nat, Nat, func(x Nat) Nat { return Nat{Succ: x} }, NatAdd(k, zero), k, ih)
+        },
+        n,
+    )
 }
 
 // A semicolon separates uniform parameters from indices. Constructors
@@ -552,23 +597,36 @@ type Vec(T Type; n Nat) sum {
     Cons struct { N Nat; Head T; Tail Vec(T, N) } -> Vec(T, Nat{Succ: N})
 }
 
-// Nat.Rec is generated, with a motive P and a step receiving an induction
-// hypothesis. A motive returning Prop gives a proof by induction.
-// A motive returning Type computes data. Sort(u) covers both cases.
-func Nat.Rec(
-    P func(Nat) Sort(u),
-    base P(zero),
-    step func(n Nat, ih P(n)) P(Nat{Succ: n}),
-    n Nat,
-) P(n)
+var emptyVector Vec(int, zero) = Vec(int, zero){Nil: Unit{}}
+var singleVector Vec(int, one) = Vec(int, one){Cons: {N: zero, Head: 42, Tail: emptyVector}}
 
-// Structural recursive definitions and dependent pattern matching use
-// these eliminators and must satisfy termination and positivity checks.
-// Propositional products and sums use an explicit = Prop annotation:
+// Nil is impossible at a successor index, so no Nil case is needed.
+// Matching Cons refines N to n; consequently tail has type Vec(T, n).
+func VectorHead(T Type, n Nat, v Vec(T, Nat{Succ: n})) T {
+    switch v {
+    case Vec(T, Nat{Succ: n}){Cons: {Head: x, Tail: _}}: return x
+    }
+}
+func VectorTail(T Type, n Nat, v Vec(T, Nat{Succ: n})) Vec(T, n) {
+    switch v {
+    case Vec(T, Nat{Succ: n}){Cons: {Head: _, Tail: tail}}: return tail
+    }
+}
+var vectorHead int = VectorHead(int, zero, singleVector)
+var vectorTail Vec(int, zero) = VectorTail(int, zero, singleVector)
+
+// Propositional products and sums use an explicit = Prop annotation.
+// Local proof assumptions can be used to construct other proofs.
 type AndData(P, Q Prop) = Prop struct { Left P; Right Q }
 type OrData(P, Q Prop) = Prop sum { Left P; Right Q }
-type Exists(T Type, P func(T) Prop) = Prop struct { Witness T; Proof P(Witness) }
-*/
+type ExistsData(T Type, P func(T) Prop) = Prop struct { Witness T; Proof P(Witness) }
+func AndDataLeft(P, Q Prop, both AndData(P, Q)) P { return both.Left }
+func ExistsDataIntro(T Type, P func(T) Prop, x T, proof P(x)) ExistsData(T, P) {
+    return ExistsData(T, P){Witness: x, Proof: proof}
+}
+// Extracting ExistsData.Witness as ordinary data is rejected. Such an
+// existential is eliminated into Prop. Empty and eligible singleton
+// propositions, including indexed equality, support larger elimination.
 
 // PACKAGES AND TOOLS
 // -------------------

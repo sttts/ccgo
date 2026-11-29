@@ -15,7 +15,7 @@ func TestTutorial(t *testing.T) {
 	if result.Status != Incomplete || len(result.Diagnostics) != 0 || len(result.Goals) != 7 {
 		t.Fatalf("tutorial must contain exactly seven exercises and no errors: %s, %+v, goals=%+v", result.Status, result.Diagnostics, result.Goals)
 	}
-	for _, name := range []string{"Identity", "Swap", "DependentIdentity", "ComposeProofs", "AndComm", "OrComm", "Refl", "Sym", "Trans", "Cong", "ExistsIntro", "TrueWitness", "NotInvolution", "DeMorgan", "CubeFamily", "IdentityLarge"} {
+	for _, name := range []string{"Identity", "Swap", "DependentIdentity", "ComposeProofs", "AndComm", "OrComm", "Refl", "Sym", "Trans", "Cong", "ExistsIntro", "TrueWitness", "NotInvolution", "DeMorgan", "CubeFamily", "IdentityLarge", "IdentityAtAnyUniverse", "NatAdd", "NatAddDirect", "NatAddZero", "NatInduction", "VectorHead", "VectorTail", "ExistsDataIntro"} {
 		if binding(t, result, name).Status != Checked {
 			t.Errorf("tutorial definition %s did not check", name)
 		}

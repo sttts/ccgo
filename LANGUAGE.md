@@ -869,11 +869,12 @@ func Length(T Type, list List(T)) Nat {
 The compiler verifies that recursive calls operate on structurally
 smaller values.
 
-Accepted structural recursion is elaborated into applications of
-inductive eliminators.
-
-Pattern matching and structural recursion are therefore convenient
-surface syntax, not additional logical primitives.
+The checker compiles patterns into dependent case terms and represents
+accepted structural recursion with guarded recursive function terms.
+A recursive call must decrease the same inductive argument at every call
+site. Reduction unfolds a recursive function only when that argument is
+a constructor value. Generated `.Rec` eliminators provide the explicit
+iteration and induction interface.
 
 More general terminating recursion may be expressed using
 well-founded recursion and termination proofs.
@@ -1501,6 +1502,7 @@ The logical core consists of:
 - Inductive type declarations
 - Inductive constructors
 - Dependent eliminators
+- Guarded structural recursion
 
 The following constructs are derived from this core:
 
@@ -1515,7 +1517,7 @@ The following constructs are derived from this core:
 | Sums                    | Multi-constructor inductives   |
 | Pattern matching        | Dependent eliminators          |
 | Iteration               | Non-dependent elimination      |
-| Structural recursion    | Inductive eliminators          |
+| Structural recursion    | Guarded recursive functions    |
 | Induction               | Propositional elimination      |
 | Equality                | Indexed inductive proposition  |
 | Proofs                  | Ordinary terms                 |
@@ -1523,17 +1525,18 @@ The following constructs are derived from this core:
 
 ## 30. Open Design Decisions
 
-The logical architecture is intentionally small. Several surface
-language and implementation decisions remain open:
+The logical architecture is intentionally small.
 
-- Syntax for indexed inductive constructor result types (`->`).
-- Separation of uniform parameters and indices (`;`).
-- Explicit universe annotations for inductive declarations (`= Prop`).
-- Implicit arguments and universe inference.
+Indexed constructor result types (`->`), uniform parameters separated
+from indices (`;`), explicit data universes (`= Prop`), leading implicit
+arguments and symbolic universe inference are implemented. Remaining
+questions include:
+
+- More general implicit arguments and universe constraints.
 - Representation and allocation of recursive sum types.
 - Representation of first-class polymorphic functions.
 - Termination checking and explicit termination proofs.
-- Support for mutual and nested inductive definitions.
+- Support for mutual inductive definitions and more general nested induction.
 - Compilation of general well-founded recursion.
 - Runtime representation of dependently sized arrays.
 - Array literals with spread expressions (`...v`).
@@ -1613,14 +1616,20 @@ WebAssembly inside a Web Worker.
 
 ### Current Checker Milestone
 
-`typecheck.Check(filename, source)` checks the initial CC fragment:
+`typecheck.Check(filename, source)` checks the CC/CIC fragment used by the
+complete tutorial:
 
-- Concrete universes, including impredicative products into `Prop`.
-- Dependent function types with Go-style argument lists.
-- Function abstraction, application and inference of leading type arguments.
+- Concrete and symbolic universes, including impredicative products into `Prop`.
+- Dependent function types with Go-style argument lists and multiple results.
+- Function abstraction, application and leading type/universe argument inference.
 - Transparent type constructors and immutable local and global bindings.
+- Dependent records, complete record literals, projections and fixed-size arrays.
+- Strictly positive sums, recursive and indexed inductives with uniform parameters.
+- Generated `.Rec` eliminators, computation rules and induction hypotheses.
+- Exhaustive nested patterns, impossible indexed cases and dependent refinement.
+- Direct structural recursion checked on a common decreasing inductive argument.
+- Restricted elimination from `Prop`, including empty and eligible singleton cases.
 - Beta reduction, alpha equivalence, proof irrelevance and exact primitive arithmetic during conversion.
-- Exhaustive boolean switches, including dependent branch refinement.
 - Open `?` terms with expected types, contexts and source ranges.
 
 `typecheck.NewModule(files)` accepts module-relative filenames, including
@@ -1634,10 +1643,20 @@ invalid source. `Result.At` and `Result.ContextAt` locate the type and
 context at a source byte offset. Conversion has a per-item resource
 budget; exceeding it does not stop independent later items.
 
-Inductive data types, generated eliminators, structural recursion,
-symbolic universe polymorphism and remote dependency resolution remain subsequent
-implementation layers. Encountering an unsupported construct produces
-a diagnostic instead of accepting it as checked.
+Universe levels are separate from ordinary integer values. Free names in
+`Type(u)` and `Sort(u)` introduce leading implicit level parameters;
+nonnegative constants and constant offsets such as `Type(u + 1)` are
+supported. Recursive constructor payloads are rechecked after the data
+universe is inferred, so recursion cannot bypass a universe bound.
+
+Array literals supply every element; indexing currently requires a
+statically known index within bounds. Array spreads, mutual recursion,
+general well-founded recursion, and remote dependency downloads remain
+subsequent layers. Nested strictly positive containers are accepted, but
+`.Rec` currently generates induction hypotheses for direct recursive
+fields, record components and positive function results, rather than
+traversing arbitrary nested inductives. Unsupported constructs produce
+a diagnostic instead of being accepted as checked.
 
 ### Checking Incomplete Programs
 

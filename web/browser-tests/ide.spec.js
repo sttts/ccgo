@@ -145,6 +145,7 @@ test("New file adds a sibling to an existing package", async ({ page }) => {
 
 test("loads the real editor and Go WASM without external services", async ({
   page,
+  baseURL,
 }) => {
   const errors = [];
   const requests = [];
@@ -163,7 +164,7 @@ test("loads the real editor and Go WASM without external services", async ({
   expect(
     requests.every(
       (url) =>
-        url.startsWith("http://127.0.0.1:4173/ccgo/") ||
+        url.startsWith(baseURL) ||
         url.startsWith("data:") ||
         url.startsWith("blob:"),
     ),

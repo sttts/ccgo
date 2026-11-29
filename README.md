@@ -254,16 +254,19 @@ Project edits are stored in this browser; **Download** saves the current file.
 If a project or local dependency is missing, **Open project folder** in
 Problems loads the module folder. External dependencies are not downloaded.
 
-The parser, CC checker, language server and Web IDE are implemented. The
-checker supports concrete universes, dependent functions, type constructors,
-inference of leading type arguments, boolean elimination and open goals,
-including the proofs above.
+The parser, checker, language server and Web IDE are implemented. The
+checker supports dependent functions, concrete and symbolic universes,
+leading type and universe argument inference, immutable dependent records,
+fixed arrays, sums, recursive and indexed inductive types, generated `.Rec`
+eliminators, exhaustive dependent patterns and structural recursion.
+Propositional inductives enforce the restrictions on eliminating proofs
+into ordinary data. Chapter 17 of the default tutorial contains executable
+examples, including natural-number induction and indexed vectors.
 
-The language design also includes products, sums, inductive types and
-dependent eliminators, extending the core toward the Calculus of Inductive
-Constructions. Checking those constructs, structural recursion, symbolic
-universe polymorphism, external dependencies and the interpreter/REPL are still
-to come. Unsupported constructs produce diagnostics.
+External dependency downloads and the interpreter/REPL remain to come.
+Array indexing currently requires a statically known index within bounds;
+array spreads, mutual recursion and general well-founded recursion are not
+implemented. Unsupported constructs produce diagnostics.
 
 See [LANGUAGE.md](LANGUAGE.md) for the full language design and current
 checker scope.
