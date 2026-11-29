@@ -1701,6 +1701,25 @@ invalid dependencies receive red error markers. Editing a dependency
 and returning to its importer checks the updated project snapshot.
 Project edits persist in browser storage; Download saves the current file.
 
+The context pane has separate groups for Local, Axioms, Current File,
+Package and each import. Local always remains open. Other groups start
+collapsed and retain their expansion state per editor URI across cursor
+movement, edits, file switches and reloads. Groups contain the bindings
+visible at the cursor; later declarations and shadowed import namespaces
+are not presented as available. Import groups list their source files,
+and clicking a file or binding opens its source location.
+There are currently no axiom declarations: the Axioms group is empty.
+Function parameters, including proof assumptions, belong to Local;
+kernel primitives are not displayed as axioms.
+
+An import's orange `?` is reserved for actual open hole goals in its
+dependency graph. Its message distinguishes an already loaded dependency
+with unfinished proofs from an unresolved import. The gutter marker and
+the explicit Open ? goal action navigate to the original goal. Rechecking
+alone does not fill holes. F12 on an import path opens its source file.
+Missing projects or local packages offer Open project folder; unsupported
+external imports explain the restriction without offering a download.
+
 New sessions open `tutorial.ccgo` at the beginning; returning sessions
 restore their saved draft or project. **New file** creates a named source
 file in the open project, using an existing sibling's package name when
@@ -1713,6 +1732,9 @@ The language service also accepts `ccgo/setWorkspace` with
 "file:///workspace/"}`. Open-document edits update the snapshot and
 republish diagnostics for other open documents at their existing versions.
 Diagnostics include LSP `relatedInformation` for dependency origins.
+`ccgo/inspect` also returns `contextGroups` with stable IDs, visible
+bindings and import source locations. The flat `context` remains the
+lexical context used by completion and hover.
 
 The IDE is published at [sttts.github.io/ccgo](https://sttts.github.io/ccgo/).
 The Pages workflow tests the Go packages and browser behavior before

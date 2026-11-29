@@ -579,6 +579,11 @@ type Exists(T Type, P func(T) Prop) = Prop struct { Witness T; Proof P(Witness) 
 // Imports resolve within that module. The file selector lists its source files.
 // An orange ? at an import means its package or a transitive dependency is
 // incomplete. Follow the Problems entry to the original open goal.
+// Click the import's gutter marker or Open ? goal to jump to that proof.
+// Check reruns validation; you must replace the hole to complete the proof.
+// F12 on an import path opens its source. Missing projects offer Open project
+// folder in Problems. The Context pane has collapsible groups per file and
+// import; Local stays open. There are currently no axiom declarations.
 // Closing the dependency's goals clears the import marker. Invalid or missing
 // packages appear in red. Remote dependency resolution is still planned.
 // Try the example "Imports · an unfinished dependency" for this workflow.

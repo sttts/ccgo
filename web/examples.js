@@ -31,7 +31,7 @@ var answer int = 42
       "main.ccgo": `package demo
 
 // This import stays incomplete until every proof in logic is checked.
-// Follow its reported origin, replace the goal with x, then return here.
+// Click its gutter marker, replace the goal with x, then return here.
 import "example.com/proofs/logic"
 
 var answer int = logic.Identity(42)

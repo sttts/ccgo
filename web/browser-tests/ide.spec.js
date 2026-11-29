@@ -223,6 +223,80 @@ test("dependent branches show different types and contexts", async ({
   ).toContainText("string");
 });
 
+test("context groups stay expanded per editor while local context follows the cursor", async ({
+  page,
+}) => {
+  await load(page);
+  await page.getByLabel("Load an example").selectOption("dependent");
+  const local = page.locator('[data-context-group="local"]');
+  const file = page.locator('[data-context-group="file"]');
+  const pkg = page.locator('[data-context-group="package"]');
+  const axioms = page.locator('[data-context-group="axioms"]');
+  await expect(local.locator("summary")).toHaveCount(0);
+  await expect(local).toContainText("value");
+  await expect(file).not.toHaveAttribute("open", "");
+  await file.locator("summary").click();
+  await expect(file).toHaveAttribute("open", "");
+  await expect(file).toContainText("Select");
+  await axioms.locator("summary").click();
+  await expect(axioms).toContainText("No axioms are declared");
+  await page.getByRole("button", { name: "Next goal" }).click();
+  await expect(page.locator("#expected-type")).toHaveText("string");
+  await expect(
+    local.locator(".context-binding").filter({ hasText: "value" }),
+  ).toContainText("string");
+  await expect(file).toHaveAttribute("open", "");
+  await expect(axioms).toHaveAttribute("open", "");
+  await page.getByRole("button", { name: "New file", exact: true }).click();
+  await page.getByRole("button", { name: "Create file", exact: true }).click();
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await expect(file).not.toHaveAttribute("open", "");
+  await expect(axioms).not.toHaveAttribute("open", "");
+  await pkg.locator("summary").click();
+  await page.getByLabel("Load an example").selectOption("draft");
+  await expect(page.locator("#expected-type")).toHaveText("string");
+  await expect(file).toHaveAttribute("open", "");
+  await expect(pkg).not.toHaveAttribute("open", "");
+  await page.reload();
+  await expect(page.locator("#expected-type")).toHaveText("string");
+  await expect(file).toHaveAttribute("open", "");
+  await expect(axioms).toHaveAttribute("open", "");
+});
+
+test("each import has a collapsible context row and a direct source opener", async ({
+  page,
+}) => {
+  await load(page);
+  await page.getByLabel("Load an example").selectOption("imports");
+  await expect(page.locator("#check-status")).toHaveText(
+    "1 incomplete dependency",
+  );
+  const imported = page.locator('[data-context-kind="import"]');
+  await expect(imported).toHaveCount(1);
+  await imported.locator("summary").click();
+  await imported
+    .getByRole("button", { name: "Open logic/identity.ccgo", exact: true })
+    .click();
+  await expect(page.locator("#filename")).toHaveText("logic/identity.ccgo");
+  await page.getByLabel("Load an example").selectOption("project:main.ccgo");
+  await expect(imported).toHaveAttribute("open", "");
+  const input = page.getByRole("textbox", {
+    name: "ccgo source editor",
+    exact: true,
+  });
+  await input.press("Control+g");
+  await page.locator(".quick-input-widget input").fill(":7:24");
+  await page.locator(".quick-input-widget input").press("Enter");
+  await expect(imported.locator(".context-binding")).toContainText(
+    "logic.Identity",
+  );
+  await input.press("Control+g");
+  await page.locator(".quick-input-widget input").fill(":5:20");
+  await page.locator(".quick-input-widget input").press("Enter");
+  await input.press("F12");
+  await expect(page.locator("#filename")).toHaveText("logic/identity.ccgo");
+});
+
 test("multiple results check and expose a separate goal for each return value", async ({
   page,
 }) => {
@@ -353,11 +427,17 @@ test("unfinished imports show a gutter question mark and link to the actual proo
   await expect(page.locator(".ccgo-glyph-goal")).toBeVisible();
   await expect(page.locator(".ccgo-line-goal")).toBeVisible();
   await page.locator(".ccgo-glyph-goal").click();
-  await expect(page.locator("#selection-location")).toHaveText("Ln 5");
-  await page.getByRole("button", { name: /logic\/identity.ccgo:4/ }).click();
   await expect(page.locator("#filename")).toHaveText("logic/identity.ccgo");
   await expect(page.locator("#selection-status")).toHaveText("Open goal");
   await expect(page.locator("#expected-type")).toHaveText("T");
+  await page.getByLabel("Load an example").selectOption("project:main.ccgo");
+  await expect(page.locator("#problem-list")).toContainText("is loaded");
+  await expect(page.locator("#problem-list")).toContainText("1 open '?' goal");
+  await page
+    .getByRole("button", { name: /Open \? goal.*logic\/identity.ccgo:4/ })
+    .click();
+  await expect(page.locator("#filename")).toHaveText("logic/identity.ccgo");
+  await expect(page.locator("#selection-status")).toHaveText("Open goal");
   await page.getByRole("button", { name: "Complete from context" }).click();
   await page
     .locator(".suggest-widget .monaco-list-row")
@@ -415,7 +495,18 @@ test("local folders resolve transitive proofs and invalid folders preserve the d
       ),
     ]);
     await load(page);
-    await page.locator("#project-input").setInputFiles(folder);
+    const draftSource =
+      'package demo\nimport _ "example.com/demo/middle"\nvar independent = 42\n';
+    await openSource(page, draftSource);
+    await expect(page.locator("#problem-list")).toContainText(
+      "No project is open",
+    );
+    await expect(page.locator(".ccgo-glyph-goal")).toHaveCount(0);
+    const chooserPromise = page.waitForEvent("filechooser");
+    await page
+      .getByRole("button", { name: "Open project folder", exact: true })
+      .click();
+    await (await chooserPromise).setFiles(folder);
     await expect(page.locator("#filename")).toHaveText("main.ccgo");
     await expect(page.locator("#check-status")).toHaveText(
       "1 incomplete dependency",
@@ -423,15 +514,19 @@ test("local folders resolve transitive proofs and invalid folders preserve the d
     await expect(page.locator(".ccgo-glyph-goal")).toBeVisible();
     await expect(page.locator("#problem-list")).toContainText("logic/p.ccgo:2");
     await page.getByLabel("Load an example").selectOption("draft");
-    await expect(page.locator("#expected-type")).toHaveText("T");
-    await expect(page.locator("#goal-count")).toHaveText("1");
+    await expect(page.locator("#check-status")).toHaveText("1 error");
+    await expect(page.locator("#goal-count")).toHaveText("0");
     await rm(path.join(folder, "ccgo.mod"));
     await page.locator("#project-input").setInputFiles(folder);
     await expect(page.locator("#save-status")).toContainText(
       "ccgo.mod at its root",
     );
-    await expect(page.locator("#goal-count")).toHaveText("1");
-    await expect(page.locator("#filename")).toHaveText("program.ccgo");
+    await expect(page.locator("#goal-count")).toHaveText("0");
+    await expect(page.locator("#filename")).toHaveText("test.ccgo");
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download", exact: true }).click();
+    const download = await downloadPromise;
+    expect(await readFile(await download.path(), "utf8")).toBe(draftSource);
   } finally {
     await rm(folder, { recursive: true, force: true });
   }

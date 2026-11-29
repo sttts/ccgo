@@ -397,20 +397,94 @@ h2 {
   flex-direction: column;
   gap: 0;
 }
+.context-group {
+  border-bottom: 1px solid var(--border);
+}
+.context-group:last-child {
+  border-bottom: 0;
+}
+.context-group-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  list-style: none;
+}
+summary.context-group-heading {
+  cursor: pointer;
+}
+summary.context-group-heading::-webkit-details-marker {
+  display: none;
+}
+summary.context-group-heading::before {
+  content: "▸";
+  color: var(--muted);
+}
+details[open] > summary.context-group-heading::before {
+  content: "▾";
+}
+.context-group-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.context-group-status {
+  font-size: 0.6875rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+.context-group-status[data-status="incomplete"] {
+  color: var(--goal);
+}
+.context-group-status[data-status="invalid"] {
+  color: var(--error);
+}
+.context-group-content {
+  padding-bottom: 10px;
+}
+.context-group-content .empty-state {
+  font-size: 0.8125rem;
+}
+.context-file {
+  display: block;
+  max-width: 100%;
+  margin: 0 0 6px;
+  padding: 5px 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 0.75rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.context-file:hover {
+  text-decoration: underline;
+}
 .context-binding {
   display: grid;
-  grid-template-columns: minmax(72px, auto) minmax(0, 1fr);
+  grid-template-columns: minmax(72px, 35%) minmax(0, 1fr);
   gap: 12px;
+  width: 100%;
   padding: 8px 0;
+  border: 0;
   border-bottom: 1px solid var(--border);
+  background: transparent;
+  text-align: left;
   font: 14px/1.65 var(--code-font);
+}
+.context-binding:hover .binding-name {
+  text-decoration: underline;
 }
 .context-binding:last-child {
   border-bottom: 0;
 }
 .binding-name {
   color: var(--accent);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .binding-name small {
   display: block;
@@ -505,6 +579,27 @@ h2 {
 }
 .problem-origin:hover {
   text-decoration: underline;
+}
+.problem-origin small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+}
+.problem-origin.open-proof,
+.dependency-action {
+  margin: 8px 0;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  text-align: left;
+  font-size: 0.8125rem;
+}
+.problem-origin.open-proof {
+  width: 100%;
+  background: var(--goal-soft);
+  color: var(--goal);
 }
 .problem-item .item-copy {
   font-size: 0.8125rem;

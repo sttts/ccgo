@@ -25,6 +25,13 @@ files, the tutorial and examples in the file selector. Files are saved in
 this browser; **Download** exports the current file. New files join an open
 project, or start a local `playground` module when no project is open.
 
+The context pane groups visible bindings under **Local**, **Axioms**,
+**Current File**, **Package** and one collapsible row per import. Local stays
+open; the other sections remember their expanded state per editor file,
+including after reload. Imported files and binding definitions open with a
+click. Axioms is currently empty: the language has no axiom declarations;
+function parameters and local proof assumptions appear under Local.
+
 ## Types are expressions
 
 A function can take a type and then take a value of that type. A type
@@ -234,12 +241,18 @@ and `.ccgo` files. The file selector then lists the project's source files.
 Imports resolve packages within that module, with Go-style exported names
 and aliases. No remote dependencies are fetched.
 
-An orange `?` in the gutter at an import means that the dependency is
-incomplete, including any of its transitive imports. The Problems pane
-links to the original open goal. Closing all dependency goals clears the
-marker; missing packages or invalid proofs produce red errors. Try the
+An orange `?` in the gutter at an import means that the loaded dependency
+contains actual open `?` goals, including in its transitive imports.
+Click the gutter marker or **Open ? goal** in Problems to jump directly
+to the unfinished proof. F12 on the import path opens its source file.
+The message identifies the first goal's file and line; Check reruns the
+checker, while filling the goal requires completing the proof.
+Closing all dependency goals clears the marker. Missing packages or
+invalid proofs produce red errors. Try the
 **Imports · an unfinished dependency** example to follow this workflow.
 Project edits are stored in this browser; **Download** saves the current file.
+If a project or local dependency is missing, **Open project folder** in
+Problems loads the module folder. External dependencies are not downloaded.
 
 The parser, CC checker, language server and Web IDE are implemented. The
 checker supports concrete universes, dependent functions, type constructors,

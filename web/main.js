@@ -1,5 +1,6 @@
 import { monaco } from "./monaco.js";
 import { LanguageClient } from "./client.js";
+import { ContextView } from "./context.js";
 import { defaultExample, examples } from "./examples.js";
 import { editorRange, protocolPosition, RevisionQueue } from "./protocol.mjs";
 import {
@@ -7,6 +8,7 @@ import {
   projectRoot,
   readProject,
   suggestFilename,
+  sourceName,
 } from "./projects.mjs";
 import "./styles.css";
 
@@ -77,6 +79,16 @@ const editor = monaco.editor.create($("editor"), {
 });
 const goalDecorations = editor.createDecorationsCollection();
 const gutterDecorations = editor.createDecorationsCollection();
+const contextView = new ContextView(
+  $("context-list"),
+  openLocation,
+  readStorage("ccgo.context.v1", {}),
+  (state) => {
+    try {
+      localStorage.setItem("ccgo.context.v1", JSON.stringify(state));
+    } catch {}
+  },
+);
 
 renderFiles();
 $("filename").textContent = filename;
@@ -347,30 +359,11 @@ function renderInspection() {
       ? "Inferred in the visible context below."
       : "Select an expression or an open goal to inspect it.";
   $("complete-button").hidden = !selected?.goal;
-  $("context-count").textContent = value.context.length;
-  $("context-list").replaceChildren(
-    ...value.context.map((binding) => {
-      const row = document.createElement("div");
-      row.className = "context-binding";
-      const name = document.createElement("span");
-      name.className = "binding-name";
-      name.textContent = binding.name;
-      if (binding.status !== "checked") {
-        const state = document.createElement("small");
-        state.textContent = binding.status;
-        name.append(state);
-      }
-      const type = document.createElement("span");
-      type.className = "binding-type";
-      type.textContent = binding.type;
-      row.append(name, type);
-      return row;
-    }),
+  $("context-count").textContent = value.contextGroups.reduce(
+    (sum, group) => sum + group.bindings.length,
+    0,
   );
-  if (!value.context.length)
-    $("context-list").append(
-      empty("No bindings are visible at this position."),
-    );
+  contextView.render(uri.toString(), value.contextGroups);
   $("goal-count").textContent = value.goals.length;
   $("next-goal-button").disabled = !value.goals.length;
   $("goal-list").replaceChildren(
@@ -398,7 +391,9 @@ function renderInspection() {
           ? "No open goals in the parsed regions."
           : value.pendingImports
             ? "No local goals. Dependencies are still incomplete."
-            : "No open goals. All definitions are complete.",
+            : value.status !== "checked"
+              ? "No local goals. See Problems for unchecked definitions."
+              : "No open goals. All definitions are complete.",
       ),
     );
   goalDecorations.set(
@@ -422,11 +417,19 @@ function renderInspection() {
     parts.push(
       `${value.pendingImports} incomplete ${value.pendingImports === 1 ? "dependency" : "dependencies"}`,
     );
-  status(value.status, parts.join(" · ") || "Checked", value.checkMillis);
+  status(
+    value.status,
+    parts.join(" · ") ||
+      (value.status === "checked" ? "Checked" : "Checking blocked"),
+    value.checkMillis,
+  );
 }
 
 function incompleteDependency(diagnostic) {
-  return ["incomplete-import", "incomplete-package"].includes(diagnostic.code);
+  return (
+    ["incomplete-import", "incomplete-package"].includes(diagnostic.code) &&
+    diagnostic.relatedInformation?.some((related) => related.code === "hole")
+  );
 }
 
 function renderProblems() {
@@ -472,11 +475,28 @@ function renderProblems() {
       if (incompleteDependency(diagnostic)) button.classList.add("incomplete");
       const entry = document.createElement("div");
       entry.append(button);
+      if (
+        diagnostic.action === "open-project" ||
+        diagnostic.relatedInformation?.some(
+          (related) => related.action === "open-project",
+        )
+      ) {
+        const resolve = document.createElement("button");
+        resolve.className = "dependency-action";
+        resolve.textContent = "Open project folder";
+        resolve.onclick = () => $("project-input").click();
+        entry.append(resolve);
+      }
       for (const related of diagnostic.relatedInformation ?? []) {
         const origin = document.createElement("button");
         origin.className = "problem-origin";
-        const name = decodeURI(related.location.uri.replace(projectRoot, ""));
-        origin.textContent = `${name}:${related.location.range.start.line + 1} · ${related.message}`;
+        const name = sourceName(related.location.uri);
+        const isGoal = related.code === "hole";
+        if (isGoal) origin.classList.add("open-proof");
+        origin.textContent = `${isGoal ? "Open ? goal" : "Open source"} · ${name}:${related.location.range.start.line + 1}`;
+        const detail = document.createElement("small");
+        detail.textContent = related.message;
+        origin.append(detail);
         origin.onclick = () => openLocation(related.location);
         entry.append(origin);
       }
@@ -505,7 +525,11 @@ function renderGutter() {
       if (!entry) {
         entry = {
           kind: error ? "error" : "goal",
-          target: diagnostic.range,
+          target: incompleteDependency(diagnostic)
+            ? diagnostic.relatedInformation.find(
+                (related) => related.code === "hole",
+              ).location
+            : { uri: uri.toString(), range: diagnostic.range },
           messages: [],
         };
         gutterLines.set(line + 1, entry);
@@ -514,7 +538,7 @@ function renderGutter() {
       // One marker per line; an error takes precedence over an open goal.
       if (error) {
         entry.kind = "error";
-        entry.target = diagnostic.range;
+        entry.target = { uri: uri.toString(), range: diagnostic.range };
       }
       entry.messages.push(diagnostic.message);
       for (const related of diagnostic.relatedInformation ?? []) {
@@ -530,7 +554,11 @@ function renderGutter() {
       options: {
         glyphMarginClassName: `ccgo-glyph ccgo-glyph-${entry.kind}`,
         glyphMarginHoverMessage: {
-          value: entry.messages.join("\n\n"),
+          value:
+            entry.messages.join("\n\n") +
+            (entry.kind === "goal" && entry.target.uri !== uri.toString()
+              ? "\n\nClick the ? in the gutter to open the first unfinished proof."
+              : ""),
           isTrusted: false,
           supportHtml: false,
         },
@@ -552,7 +580,7 @@ editor.onMouseDown(({ target }) => {
   )
     return;
   const entry = gutterLines.get(target.position?.lineNumber);
-  if (entry) focusRange(entry.target);
+  if (entry) openLocation(entry.target);
 });
 
 monaco.languages.registerHoverProvider("ccgo", {
@@ -564,7 +592,13 @@ monaco.languages.registerHoverProvider("ccgo", {
           range: editorRange(hover.range),
           contents: [
             {
-              value: hover.contents.value,
+              value:
+                hover.contents.kind === "plaintext"
+                  ? hover.contents.value.replace(
+                      /[\\`*_{}\[\]()#+.!|>\-]/g,
+                      "\\$&",
+                    )
+                  : hover.contents.value,
               isTrusted: false,
               supportHtml: false,
             },

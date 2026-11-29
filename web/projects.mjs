@@ -1,5 +1,13 @@
 export const projectRoot = "file:///workspace/";
 
+export function sourceName(uri) {
+  return decodeURI(
+    uri.startsWith(projectRoot)
+      ? uri.slice(projectRoot.length)
+      : uri.slice(uri.lastIndexOf("/") + 1),
+  );
+}
+
 export function suggestFilename(files) {
   let name = "untitled.ccgo";
   for (let i = 2; Object.hasOwn(files, name); i++) name = `untitled${i}.ccgo`;
