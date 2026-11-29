@@ -166,6 +166,44 @@ test("the Explorer contains every example once and reopening the import demo pre
   await expect(page.locator("#check-status")).toHaveText("Checked");
 });
 
+test("collapsed tree groups and active folders stay closed across tabs and reloads", async ({
+  page,
+}) => {
+  await page.goto("./");
+  const examples = page.getByRole("treeitem", {
+    name: "Examples",
+    exact: true,
+  });
+  await examples.click();
+  await expect(examples).toHaveAttribute("aria-expanded", "false");
+  await page.getByRole("tab", { name: "tutorial.ccgo", exact: true }).click();
+  await expect(examples).toHaveAttribute("aria-expanded", "false");
+  await expect(
+    page.getByRole("treeitem", { name: "tutorial.ccgo", exact: true }),
+  ).toBeHidden();
+  await page.reload();
+  await expect(examples).toHaveAttribute("aria-expanded", "false");
+  await examples.press("ArrowRight");
+  await expect(examples).toHaveAttribute("aria-expanded", "true");
+  await examples.press("ArrowLeft");
+  await expect(examples).toHaveAttribute("aria-expanded", "false");
+  await examples.click();
+  await openExample(page, "imports");
+  await openFile(page, "imports/logic/identity.ccgo");
+  await expect(page.locator("#check-status")).toHaveText("1 open goal");
+  const logic = page.getByRole("treeitem", { name: "logic", exact: true });
+  await logic.click();
+  await expect(logic).toHaveAttribute("aria-expanded", "false");
+  await page.getByRole("tab", { name: "identity.ccgo", exact: true }).click();
+  await expect(logic).toHaveAttribute("aria-expanded", "false");
+  await page.reload();
+  await expect(page.locator("#filename")).toHaveText("logic/identity.ccgo");
+  await expect(logic).toHaveAttribute("aria-expanded", "false");
+  await expect(
+    page.locator("#file-tree").getByTitle("logic/identity.ccgo", { exact: true }),
+  ).toBeHidden();
+});
+
 test("New file creates persistent source files and preserves the tutorial", async ({
   page,
 }) => {

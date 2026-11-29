@@ -105,6 +105,12 @@ const fileNavigation = new FileNavigation(
   $("editor-tabs"),
   (id) => activateDocument(id),
   closeTab,
+  readStorage("ccgo.tree.v1", {}),
+  (state) => {
+    try {
+      localStorage.setItem("ccgo.tree.v1", JSON.stringify(state));
+    } catch {}
+  },
 );
 
 renderFiles();
@@ -893,6 +899,7 @@ function openLocation(location) {
     (doc) => documentURI(doc).toString() === targetURI,
   );
   if (!doc) return false;
+  fileNavigation.reveal(workspace, doc);
   const { start, end } = location.range;
   return activateDocument(doc.id, [
     end.line + 1,
@@ -908,6 +915,7 @@ monaco.editor.registerEditorOpener({
       (doc) => documentURI(doc).toString() === resource.toString(),
     );
     if (!doc) return false;
+    fileNavigation.reveal(workspace, doc);
     const target = !selection
       ? undefined
       : "startLineNumber" in selection

@@ -1757,6 +1757,9 @@ its saved document or project, retaining edits. Identical copies of the old
 import demo are merged; projects with different edits remain separate.
 Compact file actions in the Explorer header create, open and download files
 or open a project folder. Checking runs automatically, with no Check button.
+Explorer folders and groups can be collapsed with a click or the arrow keys.
+Their state survives tab changes and reloads, even around the active file.
+Definition and proof jumps reveal the destination's ancestor folders.
 
 The Explorer also displays loaded projects and their `.ccgo` source folders
 on the left. Each opened source has its own Monaco model and tab, including

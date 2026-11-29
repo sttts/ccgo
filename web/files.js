@@ -1,10 +1,11 @@
 export class FileNavigation {
-  constructor(tree, tabs, open, close) {
+  constructor(tree, tabs, open, close, folders, saveFolders) {
     this.tree = tree;
     this.tabs = tabs;
     this.open = open;
     this.close = close;
-    this.folders = new Map();
+    this.folders = folders;
+    this.saveFolders = saveFolders;
     tree.onkeydown = (event) => {
       const items = [...tree.querySelectorAll('[role="treeitem"]')].filter(
         (item) => item.getClientRects().length,
@@ -63,19 +64,20 @@ export class FileNavigation {
     };
   }
 
-  folder(key, label, content, reveal = false) {
+  folder(key, label, content) {
     const node = document.createElement("details");
-    node.open = reveal || (this.folders.get(key) ?? true);
+    node.open = this.folders[key] ?? true;
     const heading = document.createElement("summary");
     heading.setAttribute("role", "treeitem");
     heading.tabIndex = 0;
     heading.textContent = label;
-    const sync = () => {
-      this.folders.set(key, node.open);
+    heading.setAttribute("aria-expanded", String(node.open));
+    node.ontoggle = () => {
+      if (!node.isConnected) return;
+      this.folders[key] = node.open;
       heading.setAttribute("aria-expanded", String(node.open));
+      this.saveFolders(this.folders);
     };
-    node.ontoggle = sync;
-    sync();
     const group = document.createElement("div");
     group.setAttribute("role", "group");
     group.append(...content);
@@ -83,9 +85,20 @@ export class FileNavigation {
     return node;
   }
 
+  // Reveal ancestors for explicit source jumps; tab switches keep their state.
+  reveal(workspace, doc) {
+    const project = workspace.projects[doc.projectId];
+    const keys = doc.projectId
+      ? [doc.projectId, ...(project.example ? ["examples"] : [])]
+      : [doc.example ? "examples" : "loose"];
+    const parts = doc.filename.split("/");
+    for (let i = 1; i < parts.length; i++)
+      keys.push(`${doc.projectId}:${parts.slice(0, i).join("/")}`);
+    for (const key of keys) this.folders[key] = true;
+    this.saveFolders(this.folders);
+  }
+
   render(workspace) {
-    const containsActive = (docs) =>
-      docs.some((doc) => doc.id === workspace.active);
     const fileButton = (doc, label) => {
       const button = document.createElement("button");
       button.className = "explorer-file";
@@ -112,7 +125,6 @@ export class FileNavigation {
               `${docs[0].projectId}:${prefix}${part}`,
               part,
               build(docs, `${prefix}${part}/`),
-              containsActive(docs),
             );
           return fileButton(docs[0], part);
         });
@@ -132,7 +144,6 @@ export class FileNavigation {
         project.id,
         project.example ?? projectLabels.get(project.id),
         build(documents.filter((doc) => doc.projectId === project.id)),
-        workspace.document?.projectId === project.id,
       );
     const exampleFiles = documents.filter(
       (doc) => !doc.projectId && doc.example,
@@ -141,16 +152,10 @@ export class FileNavigation {
       (project) => project.example,
     );
     roots.push(
-      this.folder(
-        "examples",
-        "Examples",
-        [
-          ...exampleFiles.map((doc) => fileButton(doc, doc.filename)),
-          ...exampleProjects.map(projectFolder),
-        ],
-        containsActive(exampleFiles) ||
-          (!!workspace.project?.example && !!workspace.document?.projectId),
-      ),
+      this.folder("examples", "Examples", [
+        ...exampleFiles.map((doc) => fileButton(doc, doc.filename)),
+        ...exampleProjects.map(projectFolder),
+      ]),
     );
     const loose = documents.filter((doc) => !doc.projectId && !doc.example);
     if (loose.length)
@@ -159,7 +164,6 @@ export class FileNavigation {
           "loose",
           "Files",
           loose.map((doc) => fileButton(doc, doc.filename)),
-          containsActive(loose),
         ),
       );
     for (const project of Object.values(workspace.projects))
