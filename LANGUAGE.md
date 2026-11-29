@@ -32,16 +32,28 @@ bool    // : Type(0)
 Type(0) // : Type(1)
 Type(1) // : Type(2)
 Type(2) // : Type(3)
-
-Prop    // : Type(0)
 ```
 
 `Type` is shorthand for `Type(0)`.
 
-`Prop` is the universe of propositions. A value of a proposition is a
-proof of that proposition.
+A type can also describe what would count as evidence for a claim.
+Proving the claim then means constructing a value of that type, and
+checking the proof means checking the value's type. A type used this way
+is called a proposition; its values are proofs.
 
-`Sort` provides a common notation for propositions and types:
+ccgo groups propositions in a separate universe, `Prop`:
+
+```go
+Prop    // : Type(0)
+```
+
+This distinction lets the compiler recognize values used only as
+evidence and erase them after checking. Ordinary data remains in the
+`Type` universes. [Section 18](#18-propositions) develops this logical
+reading using products, sums and functions.
+
+`Sort` provides a common notation for definitions, such as dependent
+eliminators, that work with both propositions and data types:
 
 ```go
 Sort(0) // Prop
@@ -844,7 +856,30 @@ result type in each branch.
 
 ## 18. Propositions
 
-Propositions are types living in the distinguished universe `Prop`.
+The types introduced so far describe how to construct values. In the
+pure, terminating fragment, the same constructions have a logical
+reading:
+
+- `Unit` has a value, so it can represent a claim that is always provable.
+- `Empty` has no values, so it can represent a claim that cannot be proved.
+- A product requires values for all its fields, just as proving a
+  conjunction requires evidence for both claims.
+- A sum requires a value for one alternative, just as proving a
+  disjunction requires evidence for one of its claims.
+- A function `func(P) Q` turns evidence for `P` into evidence for `Q`,
+  expressing implication.
+
+Dependent types extend this reading to claims about particular values.
+A function result can require evidence about the very argument it
+receives. A returned `bool` records a test result; a proof has a type
+that states precisely which claim it establishes.
+
+This interpretation already explains how types can express logic.
+ccgo uses the universe `Prop` to make their role as propositions
+explicit. A parameter `P Prop` names a proposition, and a parameter
+`p P` supplies a proof of that proposition.
+
+The simplest examples reuse the shapes of `Unit` and `Empty`:
 
 ```go
 // True is the inhabited proposition.
@@ -860,6 +895,18 @@ type False = Prop sum {}
 
 The annotation `Prop` declares that the resulting type is a proposition
 rather than an ordinary data type.
+
+Ordinary values can carry different computational information: choosing
+`42` or `43` can change a program's result. For a proposition, the
+required information is that a proof exists. Any two proofs of the same
+proposition are treated as equal. The compiler can therefore check
+proofs and erase them from the generated program.
+
+This choice also restricts how proofs can be used to compute ordinary
+data. The restrictions and their exceptions are described in
+[section 25](#25-proof-irrelevance). The purity and termination checks
+in [section 26](#26-the-pure-fragment) ensure that a diverging function
+cannot serve as evidence for an arbitrary claim.
 
 Logical implication is a function type between propositions.
 
@@ -912,13 +959,19 @@ type Exists(T Type, P func(T) Prop) = Prop struct {
 }
 ```
 
-Unlike an ordinary dependent product, a propositional existential
-does not generally permit extraction of computational data.
+`Exists` establishes that a suitable witness exists. To return the
+witness as usable computational data, an ordinary dependent product
+can package the witness together with its proof. A propositional
+existential does not generally permit extraction of that witness
+into an ordinary data type.
 
 
 ## 19. Impredicativity
 
-The universe `Prop` is impredicative.
+The distinction between data and evidence also affects quantification.
+A claim about every type, or even every proposition, is still a claim.
+ccgo keeps such propositions in `Prop` instead of raising them into
+one of the `Type` universes. This rule is called impredicativity.
 
 A function type whose result is a proposition is itself a proposition,
 even if it quantifies over types or propositions.
