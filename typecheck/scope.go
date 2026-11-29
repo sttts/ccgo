@@ -18,6 +18,7 @@ type symbol struct {
 	imported   bool
 	importPath string
 	pkg        *checkedPackage
+	smaller    map[uint64]bool
 }
 
 // Scopes and symbols are immutable once published to an expression's context.

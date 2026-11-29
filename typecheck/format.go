@@ -31,6 +31,23 @@ func (k *kernel) format(t term, depth int) string {
 		return "…"
 	}
 	switch t := value.(type) {
+	case levelConstant:
+		return fmt.Sprint(int(t))
+	case *levelPlus:
+		return fmt.Sprintf("%s+%d", next(t.base), t.offset)
+	case *levelMaximum:
+		parts := []string{}
+		for _, v := range t.values {
+			parts = append(parts, next(v))
+		}
+		return "max(" + strings.Join(parts, ", ") + ")"
+	case *levelProduct:
+		return "product(" + next(t.result) + ")"
+	case *symbolicSort:
+		if plus, ok := k.reduce(t.level).(*levelPlus); ok && plus.offset > 0 {
+			return "Type(" + next(&levelPlus{base: plus.base, offset: plus.offset - 1}) + ")"
+		}
+		return "Sort(" + next(t.level) + ")"
 	case universe:
 		if t == 0 {
 			return "Prop"
@@ -78,6 +95,8 @@ func (k *kernel) format(t term, depth int) string {
 		return "switch(" + next(t.test) + ", " + next(t.yes) + ", " + next(t.no) + ")"
 	case *hole, *meta, unknown:
 		return "?"
+	case *recordType, *recordValue, *fieldProjection, *arrayType, *arrayValue, *arrayProjection, *dataType, *constructorValue, *matchValue, *recursor:
+		return k.formatData(t, depth)
 	}
 	return "?"
 }

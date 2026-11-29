@@ -33,8 +33,10 @@ type functionType struct {
 }
 
 type functionValue struct {
-	typ  *functionType
-	body term
+	typ        *functionType
+	body       term
+	self       uint64
+	decreasing int
 }
 
 type application struct {
@@ -109,6 +111,7 @@ func (*meta) coreTerm()             {}
 type kernel struct {
 	remaining int
 	exhausted bool
+	rigid     bool
 }
 
 func (k *kernel) step() bool {
@@ -123,6 +126,8 @@ func (k *kernel) step() bool {
 func (k *kernel) reduce(t term) term {
 	for k.step() {
 		switch value := t.(type) {
+		case *symbolicSort, *levelPlus, *levelMaximum, *levelProduct:
+			return k.reduceLevel(value)
 		case *meta:
 			if value.solution == nil {
 				return value
@@ -131,13 +136,76 @@ func (k *kernel) reduce(t term) term {
 		case *application:
 			function := k.reduce(value.function)
 			if lambda, ok := function.(*functionValue); ok && len(lambda.typ.params) == len(value.args) {
+				if lambda.self != 0 {
+					if _, constructor := k.reduce(value.args[lambda.decreasing]).(*constructorValue); !constructor {
+						return &application{function: function, args: value.args}
+					}
+				}
 				substitutions := make(map[uint64]term, len(value.args))
 				for i, param := range lambda.typ.params {
 					substitutions[param.id] = value.args[i]
 				}
+				if lambda.self != 0 {
+					substitutions[lambda.self] = lambda
+				}
 				t = k.substitute(lambda.body, substitutions)
+			} else if rec, ok := function.(*recursor); ok && len(rec.typ.params) == len(value.args) {
+				if result := k.reduceRecursor(rec, value.args); result != nil {
+					t = result
+				} else {
+					return &application{function: function, args: value.args}
+				}
 			} else {
 				return &application{function: function, args: value.args}
+			}
+		case *fieldProjection:
+			base := k.reduce(value.value)
+			if record, ok := base.(*recordValue); ok && value.index < len(record.fields) {
+				t = record.fields[value.index]
+			} else {
+				return &fieldProjection{value: base, index: value.index, typ: value.typ}
+			}
+		case *arrayProjection:
+			base, index := k.reduce(value.value), k.reduce(value.index)
+			if array, ok := base.(*arrayValue); ok {
+				if n, ok := index.(literal); ok {
+					if i, ok := new(big.Int).SetString(n.text, 10); ok && i.IsInt64() && i.Sign() >= 0 && i.Int64() < int64(len(array.values)) {
+						t = array.values[i.Int64()]
+						continue
+					}
+				}
+			}
+			return &arrayProjection{value: base, index: index, typ: value.typ}
+		case *matchValue:
+			base := k.reduce(value.test)
+			if record, ok := base.(*recordValue); ok && len(value.arms) == 1 {
+				arm := value.arms[0]
+				if len(arm.params) != len(record.fields) {
+					return unknown{}
+				}
+				replacements := map[uint64]term{}
+				for i, param := range arm.params {
+					replacements[param.id] = record.fields[i]
+				}
+				t = k.substitute(arm.body, replacements)
+				continue
+			}
+			if constructor, ok := base.(*constructorValue); ok && constructor.constructor < len(value.arms) {
+				arm := value.arms[constructor.constructor]
+				if arm.body == nil {
+					return unknown{}
+				}
+				args := k.payloadValues(constructor.payload)
+				if len(args) != len(arm.params) {
+					return unknown{}
+				}
+				replacements := map[uint64]term{}
+				for i, p := range arm.params {
+					replacements[p.id] = args[i]
+				}
+				t = k.substitute(arm.body, replacements)
+			} else {
+				return &matchValue{test: base, arms: value.arms, typ: value.typ}
 			}
 		case *resultProjection:
 			result := k.reduce(value.value)
@@ -176,6 +244,22 @@ func (k *kernel) reduce(t term) term {
 	return unknown{}
 }
 
+func (k *kernel) functionType(params []parameter, result term) *functionType {
+	var kind term = unknown{}
+	if level, ok := k.sortLevel(k.typeOf(result)); ok {
+		var domains []term
+		for _, param := range params {
+			domain, ok := k.sortLevel(k.typeOf(param.typ))
+			if !ok {
+				return &functionType{params: params, result: result, kind: unknown{}}
+			}
+			domains = append(domains, domain)
+		}
+		kind = k.sortTerm(&levelProduct{domains: domains, result: level})
+	}
+	return &functionType{params: params, result: result, kind: kind}
+}
+
 func (k *kernel) typeOf(t term) term {
 	if !k.step() {
 		return unknown{}
@@ -183,6 +267,10 @@ func (k *kernel) typeOf(t term) term {
 	switch t := k.reduce(t).(type) {
 	case universe:
 		return t + 1
+	case *symbolicSort:
+		return k.sortTerm(&levelPlus{base: t.level, offset: 1})
+	case levelConstant, *levelPlus, *levelMaximum, *levelProduct:
+		return primitive("Level")
 	case primitive:
 		return universe(1)
 	case variable:
@@ -215,6 +303,8 @@ func (k *kernel) typeOf(t term) term {
 			}
 			return k.substitute(typ.result, substitutions)
 		}
+	case *recordType, *recordValue, *fieldProjection, *arrayType, *arrayValue, *arrayProjection, *dataType, *constructorValue, *matchValue, *recursor:
+		return k.dataTypeOf(t)
 	}
 	return unknown{}
 }
@@ -241,7 +331,12 @@ func (k *kernel) substitute(t term, replacements map[uint64]term) term {
 		return typ
 	case *functionValue:
 		typ, active := k.substituteSignature(t.typ, replacements)
-		return &functionValue{typ: typ, body: k.substitute(t.body, active)}
+		self := t.self
+		if self != 0 {
+			self = freshIdentity()
+			active[t.self] = variable{id: self, name: "self", typ: typ}
+		}
+		return &functionValue{typ: typ, body: k.substitute(t.body, active), self: self, decreasing: t.decreasing}
 	case *application:
 		return &application{function: k.substitute(t.function, replacements), args: k.substituteList(t.args, replacements)}
 	case *multipleType:
@@ -254,6 +349,10 @@ func (k *kernel) substitute(t term, replacements map[uint64]term) term {
 		return &operation{op: t.op, args: k.substituteList(t.args, replacements), typ: k.substitute(t.typ, replacements)}
 	case *choice:
 		return &choice{test: k.substitute(t.test, replacements), yes: k.substitute(t.yes, replacements), no: k.substitute(t.no, replacements), typ: k.substitute(t.typ, replacements)}
+	case *symbolicSort, *levelPlus, *levelMaximum, *levelProduct:
+		return k.levelSubstitute(t, replacements)
+	case *recordType, *recordValue, *fieldProjection, *arrayType, *arrayValue, *arrayProjection, *dataType, *constructorValue, *matchValue, *recursor:
+		return k.dataSubstitute(t, replacements)
 	default:
 		return t
 	}
@@ -268,15 +367,15 @@ func (k *kernel) substituteList(values []term, replacements map[uint64]term) []t
 }
 
 func (k *kernel) multipleType(types []term) *multipleType {
-	var level universe
+	var kinds []term
 	for _, typ := range types {
-		kind, ok := k.reduce(k.typeOf(typ)).(universe)
-		if !ok {
+		kind := k.reduce(k.typeOf(typ))
+		if _, ok := k.sortLevel(kind); !ok {
 			return &multipleType{types: types, kind: unknown{}}
 		}
-		level = max(level, kind)
+		kinds = append(kinds, kind)
 	}
-	return &multipleType{types: types, kind: level}
+	return &multipleType{types: types, kind: k.maximumSort(kinds, 0)}
 }
 
 func (k *kernel) substituteSignature(typ *functionType, replacements map[uint64]term) (*functionType, map[uint64]term) {
@@ -290,7 +389,7 @@ func (k *kernel) substituteSignature(typ *functionType, replacements map[uint64]
 		params[i] = parameter{id: freshIdentity(), name: param.name, typ: k.substitute(param.typ, active)}
 		active[param.id] = params[i]
 	}
-	return &functionType{params: params, result: k.substitute(typ.result, active), kind: typ.kind}, active
+	return &functionType{params: params, result: k.substitute(typ.result, active), kind: k.substitute(typ.kind, active)}, active
 }
 
 func (k *kernel) equal(left, right term) bool {
@@ -298,10 +397,15 @@ func (k *kernel) equal(left, right term) bool {
 		return false
 	}
 	left, right = k.reduce(left), k.reduce(right)
-	if m, ok := left.(*meta); ok && !m.locked {
+	if l, ok := k.sortLevel(left); ok {
+		if r, ok := k.sortLevel(right); ok {
+			return k.equalLevels(l, r)
+		}
+	}
+	if m, ok := left.(*meta); ok && !m.locked && !k.rigid {
 		return k.solve(m, right)
 	}
-	if m, ok := right.(*meta); ok && !m.locked {
+	if m, ok := right.(*meta); ok && !m.locked && !k.rigid {
 		return k.solve(m, left)
 	}
 
@@ -311,6 +415,8 @@ func (k *kernel) equal(left, right term) bool {
 		return true
 	}
 	switch left := left.(type) {
+	case levelConstant, *levelPlus, *levelMaximum, *levelProduct:
+		return k.equalLevels(left, right)
 	case universe:
 		other, ok := right.(universe)
 		return ok && left == other
@@ -344,12 +450,15 @@ func (k *kernel) equal(left, right term) bool {
 		return k.equal(left.result, k.substitute(other.result, renames))
 	case *functionValue:
 		other, ok := right.(*functionValue)
-		if !ok || !k.equal(left.typ, other.typ) {
+		if !ok || (left.self == 0) != (other.self == 0) || left.decreasing != other.decreasing || !k.equal(left.typ, other.typ) {
 			return false
 		}
 		renames := make(map[uint64]term, len(left.typ.params))
 		for i, param := range left.typ.params {
 			renames[other.typ.params[i].id] = param
+		}
+		if left.self != 0 {
+			renames[other.self] = variable{id: left.self, name: "self", typ: left.typ}
 		}
 		return k.equal(left.body, k.substitute(other.body, renames))
 	case *application:
@@ -370,6 +479,8 @@ func (k *kernel) equal(left, right term) bool {
 	case *choice:
 		other, ok := right.(*choice)
 		return ok && k.equal(left.test, other.test) && k.equal(left.yes, other.yes) && k.equal(left.no, other.no)
+	case *recordType, *recordValue, *fieldProjection, *arrayType, *arrayValue, *arrayProjection, *dataType, *constructorValue, *matchValue, *recursor:
+		return k.dataEqual(left, right)
 	}
 	return false
 }
@@ -395,7 +506,7 @@ func (k *kernel) solve(m *meta, value term) bool {
 	}
 	kind := k.typeOf(value)
 	if _, open := m.typ.(unknown); open {
-		if _, isType := k.reduce(kind).(universe); !isType {
+		if _, isType := k.sortLevel(kind); !isType {
 			return false
 		}
 		m.typ = kind
@@ -441,6 +552,9 @@ func (k *kernel) allowed(t term, metaID uint64, allowed map[uint64]bool, bound m
 		for _, param := range t.typ.params {
 			inner[param.id] = true
 		}
+		if t.self != 0 {
+			inner[t.self] = true
+		}
 		return k.allowed(t.body, metaID, allowed, inner)
 	case *application:
 		return k.allowed(t.function, metaID, allowed, bound) && k.allowedList(t.args, metaID, allowed, bound)
@@ -456,6 +570,10 @@ func (k *kernel) allowed(t term, metaID uint64, allowed map[uint64]bool, bound m
 		return k.allowed(t.test, metaID, allowed, bound) && k.allowed(t.yes, metaID, allowed, bound) && k.allowed(t.no, metaID, allowed, bound)
 	case *hole, unknown:
 		return false
+	case *symbolicSort, *levelPlus, *levelMaximum, *levelProduct:
+		return k.allowedList(levelChildren(t), metaID, allowed, bound)
+	case *recordType, *recordValue, *fieldProjection, *arrayType, *arrayValue, *arrayProjection, *dataType, *constructorValue, *matchValue, *recursor:
+		return k.dataAllowed(t, metaID, allowed, bound)
 	}
 	return true
 }
@@ -503,6 +621,10 @@ func uncertainty(t term, includeFlexible bool) bool {
 		return uncertainList(t.args, includeFlexible)
 	case *choice:
 		return uncertainty(t.test, includeFlexible) || uncertainty(t.yes, includeFlexible) || uncertainty(t.no, includeFlexible)
+	case *symbolicSort, *levelPlus, *levelMaximum, *levelProduct:
+		return uncertainList(levelChildren(t), includeFlexible)
+	case *recordType, *recordValue, *fieldProjection, *arrayType, *arrayValue, *arrayProjection, *dataType, *constructorValue, *matchValue, *recursor:
+		return dataUncertain(t, includeFlexible)
 	}
 	return false
 }

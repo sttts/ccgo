@@ -49,11 +49,7 @@ func (c *checker) block(node *parser.Block, expected term, env environment) judg
 func (c *checker) switchStatement(node *parser.SwitchStmt, expected term, env environment) judgment {
 	test := c.infer(node.Value, env)
 	if !c.k.equal(test.typ, primitive("bool")) {
-		if test.status == Checked {
-			c.error(node.Value.Range(), "unsupported-pattern-match", "only exhaustive boolean switches are implemented in the CC-core checker")
-			return bad()
-		}
-		return judgment{value: unknown{}, typ: expected, status: test.status}
+		return c.dataSwitch(node, test, expected, env)
 	}
 	state := test.status
 	var branches [2]term

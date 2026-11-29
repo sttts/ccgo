@@ -29,6 +29,7 @@ type checker struct {
 	k           *kernel
 	goals       []pendingGoal
 	loadPackage func(string) (*checkedPackage, error)
+	recursive   *recursionContext
 }
 
 // Check parses and checks source in order, collecting diagnostics and hole goals.
@@ -169,7 +170,7 @@ func (c *checker) typeExpression(expr parser.Expr, env environment) judgment {
 		return value
 	}
 	value := c.infer(expr, env)
-	if _, ok := c.k.reduce(value.typ).(universe); !ok {
+	if _, ok := c.k.sortLevel(value.typ); !ok {
 		if value.status == Checked {
 			c.error(expr.Range(), "expected-type", fmt.Sprintf("expected a type, got a value of %s", display(value.typ)))
 			value.status = Invalid
@@ -267,18 +268,21 @@ func (c *checker) expression(expr parser.Expr, env environment, expected term) (
 		return c.unary(node, env)
 	case *parser.BinaryExpr:
 		return c.binary(node, env, expected)
+	case *parser.StructType:
+		return c.record(node, env, nil)
+	case *parser.ArrayType:
+		return c.array(node, env)
+	case *parser.CompositeLiteral:
+		return c.composite(node, expected, env)
+	case *parser.Index:
+		return c.index(node, env)
 	case *parser.Selector:
 		if name, ok := node.Value.(*parser.Ident); ok {
 			if binding := env.lookup(name.Name); binding != nil && binding.pkg != nil {
 				return c.packageMember(node, binding, env)
 			}
 		}
-		base := c.infer(node.Value, env)
-		if base.status != Checked {
-			return judgment{value: unknown{}, typ: unknown{}, status: base.status}
-		}
-		c.error(node.Range(), "unsupported-feature", "field projection and imported package members are not implemented yet")
-		return bad()
+		return c.projection(node, c.infer(node.Value, env), env)
 	default:
 		c.error(node.Range(), "unsupported-feature", "this construct is not implemented in the CC-core checker yet")
 		return bad()
@@ -286,7 +290,9 @@ func (c *checker) expression(expr parser.Expr, env environment, expected term) (
 }
 
 func (c *checker) signature(node *parser.FuncType, env environment) (*functionType, environment, Status) {
+	levels, env := c.universeParameters(node, node.Params, env)
 	params, inner, state := c.parameters(node.Params, env)
+	params = append(levels, params...)
 	var result judgment
 	if list, ok := node.Result.(*parser.ResultList); ok {
 		types := make([]term, len(list.Types))
@@ -334,20 +340,7 @@ func (c *checker) parameters(nodes []parser.Parameter, env environment) ([]param
 }
 
 func (c *checker) functionType(params []parameter, result term) *functionType {
-	var kind term = unknown{}
-	if level, ok := c.k.reduce(c.k.typeOf(result)).(universe); ok {
-		if level != 0 {
-			for _, param := range params {
-				if domain, ok := c.k.reduce(c.k.typeOf(param.typ)).(universe); ok {
-					level = max(level, domain)
-				} else {
-					return &functionType{params: params, result: result, kind: unknown{}}
-				}
-			}
-		}
-		kind = level
-	}
-	return &functionType{params: params, result: result, kind: kind}
+	return c.k.functionType(params, result)
 }
 
 func (c *checker) declaration(decl parser.Decl, env environment) (environment, Status) {
@@ -358,8 +351,14 @@ func (c *checker) declaration(decl parser.Decl, env environment) (environment, S
 	case *parser.VarDecl:
 		return c.variableDeclaration(node, env)
 	case *parser.TypeDecl:
+		switch node.Type.(type) {
+		case *parser.StructType, *parser.SumType:
+			return c.dataDeclaration(node, env)
+		}
 		name = node.Name
-		params, inner, paramState := c.parameters(node.Params, env)
+		levels, levelEnv := c.universeParameters(node, append(append([]parser.Parameter{}, node.Params...), node.Indices...), env)
+		params, inner, paramState := c.parameters(node.Params, levelEnv)
+		params = append(levels, params...)
 		body := c.typeExpression(node.Type, inner)
 		typ, value, state = body.typ, body.value, combine(paramState, body.status)
 		if len(node.Indices) != 0 || node.Universe != nil {
@@ -388,8 +387,34 @@ func (c *checker) declaration(decl parser.Decl, env environment) (environment, S
 			c.error(name.Range(), "missing-body", "a function signature without a body is not a checked definition")
 			value, state = unknown{}, Invalid
 		} else {
+			previous := c.recursive
+			context := &recursionContext{self: id, roots: map[uint64]*dataDefinition{}, candidates: map[uint64]bool{}}
+			for _, param := range signature.params {
+				context.parameters = append(context.parameters, param.id)
+				if data, ok := c.k.reduce(param.typ).(*dataType); ok {
+					context.roots[param.id] = data.definition
+					context.candidates[param.id] = true
+				}
+			}
+			c.recursive = context
 			body := c.block(node.Body, signature.result, bodyEnv)
-			value, state = &functionValue{typ: signature, body: body.value}, combine(signatureState, body.status)
+			c.recursive = previous
+			self := uint64(0)
+			decreasing := 0
+			if context.used {
+				if len(context.candidates) == 0 {
+					body.status = Invalid
+				} else {
+					self = id
+					for i, param := range signature.params {
+						if context.candidates[param.id] {
+							decreasing = i
+							break
+						}
+					}
+				}
+			}
+			value, state = &functionValue{typ: signature, body: body.value, self: self, decreasing: decreasing}, combine(signatureState, body.status)
 		}
 	case *parser.ImportDecl:
 		return c.importDeclaration(node, env)

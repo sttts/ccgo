@@ -137,7 +137,7 @@ func ApplyProof(P Prop, Q Prop, f Implies(P, Q), proof P) Q {
 type ForAll(T Type, P func(T) Prop) func(x T) P(x)
 `)
 	result := Check("test.ccgo", []byte("type FalseChurch func(P Prop) P\nfunc fake() FalseChurch { return fake() }\nvar later = 1"))
-	if !hasCode(result, "unsupported-recursion") || binding(t, result, "fake").Status == Checked || binding(t, result, "later").Status != Checked {
+	if !hasCode(result, "non-structural-recursion") || binding(t, result, "fake").Status == Checked || binding(t, result, "later").Status != Checked {
 		t.Fatalf("a diverging proof became checked: %+v", result)
 	}
 }
@@ -328,7 +328,7 @@ var good = 1
 
 func TestUnsupportedFeaturesAreDiagnostics(t *testing.T) {
 	for _, source := range []string{
-		"type Unit struct{}", "type Nat sum { Zero Unit; Succ Nat }", "type Vec(T Type; n int) sum {}",
+		"type Bad sum { Node func(Bad) int }", "type Vec(T Type; n int) sum { Nil int }",
 		"import \"example.com/lib\"", "var x = 1 / 0", "func Missing() int", "var x = 1.5",
 	} {
 		result := Check("test.ccgo", []byte(source+"\nvar after = 42\n"))
@@ -363,6 +363,10 @@ func FuzzCheck(f *testing.F) {
 		"func F(x int) func(int) int { return func(y int) int { return x + y } }; F(1)(2)",
 		"func Swap(A, B Type, a A, b B) (B, A) { return b, a }; var b, a = Swap(1, true)",
 		"func F() (int, string) { return ?, ? }; var number, text = F()",
+		"type U struct{}; type N sum { Z U; S N }; var n N = N{Z: U{}}; func F(x N) N { switch x { case N{Z: _}: return x; case N{S: k}: return F(k) } }; F(n)",
+		"type V(T Type; n int) sum { C struct { X T } -> V(T, 0) }; var v V(int, 0) = V(int, 0){C: {X: 1}}",
+		"func Id(T Type(u), x T) T { return x }; Id(42)",
+		"type R struct { T Type; Value T }; var r R = R{T: int, Value: 42}; r.Value",
 	} {
 		f.Add([]byte(seed))
 	}

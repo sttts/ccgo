@@ -3,7 +3,6 @@ package typecheck
 import (
 	"fmt"
 	"go/token"
-	"math/big"
 
 	"github.com/sttts/ccgo/parser"
 )
@@ -15,7 +14,18 @@ func (c *checker) call(node *parser.Call, env environment) judgment {
 			return c.universeCall(node, ident.Name, env)
 		}
 	}
-	function := c.infer(node.Function, env)
+	var function judgment
+	self := false
+	if ident, ok := node.Function.(*parser.Ident); ok && c.recursive != nil {
+		if binding := env.lookup(ident.Name); binding != nil && binding.active && binding.id == c.recursive.self {
+			self = true
+			function = judgment{value: binding.variable, typ: binding.typ, status: Checked}
+			c.info(ident, binding.typ, Checked, env)
+		}
+	}
+	if !self {
+		function = c.infer(node.Function, env)
+	}
 	signature, ok := c.k.reduce(function.typ).(*functionType)
 	if !ok {
 		for _, arg := range node.Args {
@@ -43,7 +53,7 @@ func (c *checker) call(node *parser.Call, env environment) judgment {
 		missing = -1
 	} else {
 		for i := 0; i < missing; i++ {
-			if _, ok := c.k.reduce(signature.params[i].typ).(universe); !ok {
+			if _, ok := c.k.sortLevel(signature.params[i].typ); !ok && !isLevel(signature.params[i].typ) {
 				missing = -1
 				break
 			}
@@ -73,6 +83,8 @@ func (c *checker) call(node *parser.Call, env environment) judgment {
 			var arg judgment
 			if prechecked != nil {
 				arg = c.constrain(prechecked[index], expected, args[index])
+			} else if isLevel(expected) {
+				arg = c.levelExpression(args[index], env)
 			} else {
 				arg = c.check(args[index], expected, env)
 			}
@@ -88,6 +100,18 @@ func (c *checker) call(node *parser.Call, env environment) judgment {
 			}
 		}
 		m.locked = true
+	}
+	if self {
+		c.recursive.used = true
+		for i, root := range c.recursive.parameters {
+			if c.recursive.candidates[root] && !c.descends(values[i], root, env) {
+				delete(c.recursive.candidates, root)
+			}
+		}
+		if len(c.recursive.candidates) == 0 {
+			c.error(node.Range(), "non-structural-recursion", "recursive call is not on a structurally smaller argument")
+			state = Invalid
+		}
 	}
 	return judgment{value: &application{function: function.value, args: values}, typ: c.k.substitute(signature.result, substitutions), status: state}
 }
@@ -108,25 +132,16 @@ func (c *checker) universeCall(node *parser.Call, name string, env environment) 
 		c.error(node.Range(), "arity", name+" expects one universe level")
 		return bad()
 	}
-	level := c.check(node.Args[0], primitive("int"), env)
+	level := c.levelExpression(node.Args[0], env)
 	if level.status != Checked {
 		return judgment{value: unknown{}, typ: unknown{}, status: level.status}
 	}
-	integer, ok := c.k.reduce(level.value).(literal)
-	if !ok || integer.typ != "int" {
-		c.error(node.Args[0].Range(), "unsupported-universe", "symbolic universe levels are not implemented yet")
-		return bad()
-	}
-	n, valid := new(big.Int).SetString(integer.text, 10)
-	if !valid || n.Sign() < 0 || !n.IsInt64() || n.Int64() > 1000000 {
-		c.error(node.Args[0].Range(), "universe-level", "universe level must be a nonnegative integer no larger than 1000000")
-		return bad()
-	}
-	value := universe(n.Int64())
+	value := level.value
 	if name == "Type" {
-		value++
+		value = &levelPlus{base: value, offset: 1}
 	}
-	return judgment{value: value, typ: value + 1, status: Checked}
+	sort := c.k.sortTerm(value)
+	return judgment{value: sort, typ: c.k.typeOf(sort), status: Checked}
 }
 
 func (c *checker) unary(node *parser.UnaryExpr, env environment) judgment {
