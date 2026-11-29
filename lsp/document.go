@@ -131,6 +131,19 @@ func (d *document) binding(binding typecheck.Binding) Binding {
 }
 
 func (d *document) context(offset int) []typecheck.Binding {
+	if state := d.proofCheckpoint(offset); state != nil {
+		info := d.result.At(offset)
+		if info == nil || info.Span.Start.Offset < state.Span.Start.Offset || info.Span.End.Offset > state.Span.End.Offset {
+			goals := state.Before
+			if offset >= state.Span.End.Offset && !state.Failed {
+				goals = state.After
+			}
+			if len(goals) > 0 {
+				return goals[0].Context
+			}
+			return nil
+		}
+	}
 	if d.result.At(offset) != nil {
 		return d.result.ContextAt(offset)
 	}
@@ -208,6 +221,7 @@ func (d *document) inspect(offset int) Inspection {
 	inspection.ContextGroups = d.contextGroups(offset)
 	inspection.EvaluationTargets = d.evaluationTargets()
 	inspection.Evaluable = d.canEvaluate(offset, offset)
+	inspection.ProofState = d.proofState(offset)
 	return inspection
 }
 

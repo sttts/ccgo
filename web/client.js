@@ -6,13 +6,24 @@ export class LanguageClient {
     this.pending = new Map();
     this.nextID = 0;
     this.disposed = false;
+    this.inFlight = 0;
+    this.watchdog = setTimeout(() => this.fail(new Error("Language service startup timed out. Your draft is retained; restart the service.")), 30000);
     this.ready = new Promise((resolve, reject) => {
       this.resolveReady = resolve;
       this.rejectReady = reject;
     });
     this.onFatal = onFatal;
     this.worker.onmessage = ({ data }) => {
-      if (data.type === "ready") return this.resolveReady();
+      if (data.type === "ready") {
+        clearTimeout(this.watchdog);
+        return this.resolveReady();
+      }
+      if (data.type === "idle") {
+        this.inFlight = Math.max(0, this.inFlight - 1);
+        clearTimeout(this.watchdog);
+        if (this.inFlight) this.armWatchdog();
+        return;
+      }
       if (data.type === "fatal") return this.fail(new Error(data.message));
       if (data.id !== undefined) {
         const pending = this.pending.get(data.id);
@@ -47,14 +58,21 @@ export class LanguageClient {
   }
 
   notify(method, params) {
-    if (!this.disposed)
+    if (!this.disposed) {
+      if (!this.inFlight++) this.armWatchdog();
       this.worker.postMessage({ jsonrpc: "2.0", method, params });
+    }
+  }
+
+  armWatchdog() {
+    this.watchdog = setTimeout(() => this.fail(new Error("The checker exceeded its time limit. Your draft is retained; restart the language service.")), 15000);
   }
 
   request(method, params, token) {
     if (this.disposed)
       return Promise.reject(new Error("Language service is unavailable."));
     const id = ++this.nextID;
+    if (!this.inFlight++) this.armWatchdog();
     return new Promise((resolve, reject) => {
       const entry = { resolve, reject };
       this.pending.set(id, entry);
@@ -80,6 +98,7 @@ export class LanguageClient {
 
   dispose() {
     this.disposed = true;
+    clearTimeout(this.watchdog);
     this.worker.terminate();
     for (const pending of this.pending.values()) {
       pending.cancel?.dispose();

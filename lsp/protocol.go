@@ -46,9 +46,19 @@ type Binding struct {
 }
 
 type Goal struct {
+	ID       uint64    `json:"id,omitempty"`
+	Label    string    `json:"label,omitempty"`
 	Range    Range     `json:"range"`
 	Expected string    `json:"expected"`
 	Context  []Binding `json:"context"`
+}
+
+type ProofState struct {
+	URI     string `json:"uri"`
+	Version int    `json:"version"`
+	Phase   string `json:"phase"`
+	Range   Range  `json:"range"`
+	Goals   []Goal `json:"goals"`
 }
 
 type Selection struct {
@@ -73,6 +83,7 @@ type Inspection struct {
 	CheckedLines      []int              `json:"checkedLines"`
 	EvaluationTargets []EvaluationTarget `json:"evaluationTargets"`
 	Evaluable         bool               `json:"evaluable"`
+	ProofState        *ProofState        `json:"proofState,omitempty"`
 }
 
 type ContextGroup struct {

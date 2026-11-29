@@ -1134,3 +1134,5 @@ body.dark .error-banner {
     animation: none !important;
   }
 }
+.proof-state-goal { padding: 8px 12px; }
+.proof-state-goal pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 6px 0; }

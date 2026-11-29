@@ -14,6 +14,7 @@ function handle(message) {
   } catch (error) {
     self.postMessage({ type: "fatal", message: error.message });
   }
+  self.postMessage({ type: "idle" });
 }
 
 self.onmessage = ({ data }) => {
