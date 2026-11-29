@@ -1,4 +1,5 @@
 import tutorial from "./tutorial.ccgo?raw";
+import leanTutorial from "./lean-tutorial.ccgo?raw";
 
 const riemannFiles = Object.fromEntries(
   Object.entries(
@@ -29,8 +30,9 @@ export const examples = {
     wordWrap: "on",
     source: tutorial,
 
-    // Exact hashes identify untouched tutorials published before inductive checking.
+    // Exact hashes update untouched older tutorials while retaining edits.
     previousVersions: [
+      "ec1a3cca5219e4f6546230464600477135eec4c4b54032065496ddf28ae2c223",
       "8957c4ab2d6d5aa88a68e7ab30c95d1e42f1b23853483c0ab685e72ddc59efc4",
       "edb417eb2abfc3c5ef221aa7b78bf3154a621d473018b9000399b64fcdfa3a73",
       "b73f485bf2939a90797e289120d8ed57e5c6610a39f7214f85416f310e82c759",
@@ -38,6 +40,12 @@ export const examples = {
       "fed5ba6fc221c50272078746520dcb70cc91155d598a23fd57c370ae7039e84a",
       "8ca0708fa3afdd5c59514d7c43829c137b9c4809ca3be78f1c19cd2094d43bc8",
     ],
+  },
+  "lean-tutorial": {
+    filename: "lean-tutorial.ccgo",
+    startAtTop: true,
+    wordWrap: "on",
+    source: leanTutorial,
   },
   riemann: {
     files: riemannFiles,

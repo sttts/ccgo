@@ -1,5 +1,29 @@
 import { test, expect } from "@playwright/test";
 
+test("the standalone Lean Go tutorial opens from Examples and retains its own tab", async ({ page }) => {
+  await page.goto("./");
+  await expect(page.locator("#filename")).toHaveText("tutorial.ccgo");
+  const file = page.getByRole("treeitem", { name: "lean-tutorial.ccgo", exact: true });
+  await expect(file).toHaveCount(1);
+  await file.click();
+  await expect(page.locator("#filename")).toHaveText("lean-tutorial.ccgo");
+  await expect(page.locator("#check-status")).toHaveText("5 open goals");
+  await expect(page.locator("#problem-count")).toHaveText("0");
+  await expect(page.locator(".view-lines")).toContainText("LEAN GO: INTERACTIVE PROOFS");
+  await page.getByRole("button", { name: "Next goal", exact: true }).click();
+  await expect(page.locator("#expected-type")).toHaveText("P");
+  await page.getByRole("button", { name: "Complete from context" }).click();
+  await page.locator(".suggest-widget .monaco-list-row").filter({ hasText: /^p/ }).first().dblclick();
+  await expect(page.locator("#check-status")).toHaveText("4 open goals");
+  await page.getByRole("tab", { name: "tutorial.ccgo", exact: true }).click();
+  await expect(page.locator("#check-status")).toHaveText("7 open goals");
+  await page.getByRole("tab", { name: "lean-tutorial.ccgo", exact: true }).click();
+  await expect(page.locator("#check-status")).toHaveText("4 open goals");
+  await page.reload();
+  await expect(page.locator("#filename")).toHaveText("lean-tutorial.ccgo");
+  await expect(page.locator("#check-status")).toHaveText("4 open goals");
+});
+
 test("Lean Go shows command checkpoints and runs the linked Go tactic", async ({ page }) => {
   const source = `package proof
 import "ccgo/goccgo"

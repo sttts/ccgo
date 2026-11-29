@@ -43,3 +43,58 @@ func TestTutorial(t *testing.T) {
 	completed.Write(source[previous:])
 	checked(t, completed.String())
 }
+
+func TestLeanGoTutorial(t *testing.T) {
+	source, err := os.ReadFile("../web/lean-tutorial.ccgo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := Check("lean-tutorial.ccgo", source)
+	exercises := []struct{ name, expected, solution string }{
+		{"IdentityPractice", "P", "p"},
+		{"ApplyPractice", "P", "p"},
+		{"ComposePractice", "Q", "pq(p)"},
+		{"AndPractice", "P", "p"},
+		{"dataPractice", "A", "value"},
+	}
+	if result.Status != Incomplete || len(result.Diagnostics) != 0 || len(result.Goals) != len(exercises) {
+		t.Fatalf("Lean Go tutorial: status=%s, diagnostics=%+v, goals=%d", result.Status, result.Diagnostics, len(result.Goals))
+	}
+	unfinished := map[string]bool{}
+	for _, exercise := range exercises {
+		unfinished[exercise.name] = true
+		if binding(t, result, exercise.name).Status != Incomplete {
+			t.Errorf("exercise %s must start incomplete", exercise.name)
+		}
+	}
+	for _, declaration := range result.Bindings {
+		want := Checked
+		if unfinished[declaration.Name] {
+			want = Incomplete
+		}
+		if declaration.Status != want {
+			t.Errorf("%s: got %s, want %s", declaration.Name, declaration.Status, want)
+		}
+	}
+
+	// Check every published solution as part of the complete, standalone program.
+	var completed strings.Builder
+	previous := 0
+	for i, goal := range result.Goals {
+		exercise := exercises[i]
+		if goal.Expected != exercise.expected {
+			t.Errorf("%s: expected %s, got %s", exercise.name, exercise.expected, goal.Expected)
+		}
+		if string(source[goal.Span.Start.Offset:goal.Span.End.Offset]) != "?" {
+			t.Fatal("exercise must expose a replaceable term hole")
+		}
+		if !strings.Contains(string(source), "// "+exercise.name+": "+exercise.solution+"\n") {
+			t.Errorf("missing published solution for %s", exercise.name)
+		}
+		completed.Write(source[previous:goal.Span.Start.Offset])
+		completed.WriteString(exercise.solution)
+		previous = goal.Span.End.Offset
+	}
+	completed.Write(source[previous:])
+	checked(t, completed.String())
+}
