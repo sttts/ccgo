@@ -682,13 +682,20 @@ test("context groups stay expanded per editor while local context follows the cu
 test("typing inside an identifier retains context until the real checker updates it", async ({
   page,
 }) => {
-  // Slow the real language-worker transport so the pending view is observable.
+  // Hold real worker edits until the pending view has been inspected.
   await page.addInitScript(() => {
     const send = Worker.prototype.postMessage;
+    const pending = [];
+    let held = true;
+    window.releaseContextCheck = () => {
+      held = false;
+      for (const [worker, message, options] of pending.splice(0))
+        send.call(worker, message, ...options);
+    };
     Worker.prototype.postMessage = function (message, ...options) {
-      if (message?.method === "textDocument/didChange") {
-        setTimeout(() => send.call(this, message, ...options), 500);
-      } else send.call(this, message, ...options);
+      if (held && message?.method === "textDocument/didChange")
+        pending.push([this, message, options]);
+      else send.call(this, message, ...options);
     };
   });
   await page.goto("./");
@@ -742,6 +749,7 @@ test("typing inside an identifier retains context until the real checker updates
   await expect(file).toHaveAttribute("open", "");
   await expect(page.locator("#context-list")).not.toContainText("Checking");
   await expect(page.locator(".ccgo-checked-line")).toHaveCount(2);
+  await page.evaluate(() => window.releaseContextCheck());
   await expect(page.locator("#check-status")).toHaveText("1 error");
   await expect(page.locator(".inspector")).toHaveAttribute(
     "aria-busy",
