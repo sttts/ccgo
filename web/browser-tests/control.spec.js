@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { tutorialStatus } from "./fixtures.mjs";
 
 const editor = (page) => page.getByRole("textbox", { name: "ccgo source editor", exact: true });
 
@@ -12,7 +13,7 @@ async function lastTerm(page, source) {
 
 async function open(page, source) {
   await page.goto("./");
-  await expect(page.locator("#check-status")).toHaveText("7 open goals");
+  await expect(page.locator("#check-status")).toHaveText(tutorialStatus);
   await page.locator("#file-input").setInputFiles({
     name: "control.ccgo", mimeType: "text/plain", buffer: Buffer.from(source),
   });

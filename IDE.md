@@ -11,8 +11,8 @@ worker. Checking runs automatically as you type.
 
 New sessions open the [complete tutorial](web/tutorial.ccgo) at the beginning.
 It covers dependent functions, propositions, proofs, inductive types, the
-lambda cube, universes and terminating control flow. Seven goals are exercises,
-with hints and solutions in the same file. Returning sessions restore saved
+lambda cube, universes and terminating control flow. Practice exercises follow
+complete introductions and include hints and solutions. Returning sessions restore saved
 files and cursor positions.
 
 A [Riemann](web/riemann/riemann.ccgo) tab starts beside the tutorial. Its statement

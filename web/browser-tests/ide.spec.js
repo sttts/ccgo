@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { sources } from "./fixtures.mjs";
+import { sources, tutorialStatus, tutorialGoalCount } from "./fixtures.mjs";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -126,7 +126,7 @@ test("new documents open the complete tutorial at the beginning", async ({
     page.getByRole("treeitem", { name: "tutorial.ccgo", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("#filename")).toHaveText("tutorial.ccgo");
-  await expect(page.locator("#check-status")).toHaveText("7 open goals");
+  await expect(page.locator("#check-status")).toHaveText(tutorialStatus);
   await expect(page.locator("#problem-count")).toHaveText("0");
   await expect(page.locator("#cursor-position")).toHaveText("Ln 1, Col 1");
   await expect(page.locator(".view-lines")).toContainText("WELCOME TO CCGO");
@@ -157,10 +157,10 @@ test("new documents open the complete tutorial at the beginning", async ({
     expect(source).toContain(chapter);
   }
   await page.getByRole("button", { name: "Next goal" }).click();
-  await expect(page.locator("#expected-type")).toHaveText("A");
+  await expect(page.locator("#expected-type")).toHaveText("int");
   await expect(page.locator("#selection-status")).toHaveText("Open goal");
   await expect(page.locator(".view-lines")).toContainText(
-    "func ConstantPractice",
+    "var LiteralPractice",
   );
 });
 
@@ -302,7 +302,7 @@ test("New file creates persistent source files and preserves the tutorial", asyn
   );
   await openFile(page, "tutorial.ccgo");
   await expect(page.locator("#filename")).toHaveText("tutorial.ccgo");
-  await expect(page.locator("#check-status")).toHaveText("7 open goals");
+  await expect(page.locator("#check-status")).toHaveText(tutorialStatus);
   await expect(page.locator(".view-lines")).toContainText("WELCOME TO CCGO");
   await openFile(page, "my-proof.ccgo");
   await expect(page.locator(".view-lines")).toContainText(
@@ -913,7 +913,7 @@ test("a failed WASM load can restart without losing source", async ({
   await page.unroute("**/*.wasm");
   await page.getByRole("button", { name: "Restart service" }).click();
   await expect(page.locator("#filename")).toHaveText("tutorial.ccgo");
-  await expect(page.locator("#goal-count")).toHaveText("7");
+  await expect(page.locator("#goal-count")).toHaveText(String(tutorialGoalCount));
   await expect(page.locator("#error-banner")).toBeHidden();
 });
 
@@ -1265,5 +1265,5 @@ test("closing every tab keeps sources available and allows creating another file
   await page
     .getByRole("treeitem", { name: "tutorial.ccgo", exact: true })
     .click();
-  await expect(page.locator("#check-status")).toHaveText("7 open goals");
+  await expect(page.locator("#check-status")).toHaveText(tutorialStatus);
 });

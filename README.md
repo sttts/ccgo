@@ -179,7 +179,7 @@ dependencies using ccgo's universe hierarchy and primitive types.
 
 The [tutorial](web/tutorial.ccgo) continues through conjunction, disjunction,
 boolean laws, induction, indexed vectors, the ASCII lambda cube and universes.
-Seven `?` exercises have hints and solutions. A `?` is an open proof or program
+Small `?` exercises have hints and solutions. A `?` is an open proof or program
 term; `_` is an ignored binder or pattern wildcard.
 
 ## The Riemann hypothesis

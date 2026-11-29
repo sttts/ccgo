@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { tutorialStatus } from "./fixtures.mjs";
 
 async function position(page, filename, line, column) {
   await expect(page.locator("#filename")).toHaveText(filename);
@@ -8,7 +9,7 @@ async function position(page, filename, line, column) {
 test("the first visit opens the tutorial and later visits restore an explicitly selected Riemann proof", async ({ page, context }) => {
   await page.goto("./");
   await position(page, "tutorial.ccgo", 1, 1);
-  await expect(page.locator("#check-status")).toHaveText("7 open goals");
+  await expect(page.locator("#check-status")).toHaveText(tutorialStatus);
   await page.getByRole("tab", { name: "riemann.ccgo", exact: true }).click();
   await expect(page.locator("#check-status")).toHaveText("1 open goal");
 
@@ -123,7 +124,7 @@ test("the URL takes precedence over saved editor state and unavailable files exp
 for (const kind of ["file", "project"]) {
   test(`personal ${kind} links reopen the stored source in another browser tab`, async ({ page, context }) => {
     await page.goto("./");
-    await expect(page.locator("#check-status")).toHaveText("7 open goals");
+    await expect(page.locator("#check-status")).toHaveText(tutorialStatus);
     if (kind === "file") {
       await page.locator("#file-input").setInputFiles({
         name: "Überblick.ccgo", mimeType: "text/plain",

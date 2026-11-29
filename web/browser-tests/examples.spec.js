@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { sources } from "./fixtures.mjs";
+import { sources, tutorialStatus } from "./fixtures.mjs";
 
 for (const edited of [false, true]) {
   test(`retired examples ${edited ? "preserve completed proofs under Files" : "disappear from saved workspaces"}`, async ({ page }) => {
@@ -17,7 +17,7 @@ for (const edited of [false, true]) {
     }, source);
     await page.goto("./");
     await expect(page.locator("#filename")).toHaveText(edited ? "identity.ccgo" : "tutorial.ccgo");
-    await expect(page.locator("#check-status")).toHaveText(edited ? "Checked" : "7 open goals");
+    await expect(page.locator("#check-status")).toHaveText(edited ? "Checked" : tutorialStatus);
     const gallery = page.getByRole("treeitem", { name: "Examples", exact: true }).locator("..");
     await expect(gallery.getByTitle("identity.ccgo", { exact: true })).toHaveCount(0);
     if (edited) {
@@ -33,6 +33,6 @@ for (const edited of [false, true]) {
     // Reload the migrated snapshot, rather than reinstating the legacy fixture.
     await page.reload();
     await expect(page.locator("#filename")).toHaveText(edited ? "identity.ccgo" : "tutorial.ccgo");
-    await expect(page.locator("#check-status")).toHaveText(edited ? "Checked" : "7 open goals");
+    await expect(page.locator("#check-status")).toHaveText(edited ? "Checked" : tutorialStatus);
   });
 }

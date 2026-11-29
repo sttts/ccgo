@@ -6,7 +6,7 @@
 //
 // The right pane follows the cursor: type, visible context, open goals.
 // Click an expression to inspect it. Hover for its type. F12 finds a name.
-// Seven open goals are exercises. The ? arrows above the code go to the
+// The open goals are practice exercises. The ? arrows above the code go to the
 // previous or next goal. Each arrow is gray when no goal lies in its direction.
 // Green backgrounds mark checked terms, spanning the width of checked lines.
 // Comments and blank lines are green too; unfinished function syntax is not.
@@ -16,13 +16,15 @@
 // Use Ctrl Space for completion and F1 for commands. Checking is automatic.
 // Hints accompany the exercises; solutions are at the bottom of this file.
 //
-// All eighteen chapters below run in the checker. The seven exercises
-// remain open until you fill their goals; the other definitions are checked.
+// Start with values, functions and data. Then explore the lambda cube and
+// universes before building proofs and inductive theories.
+// All twenty chapters run in the checker. Every new concept has a complete
+// worked example; exercises repeat forms that have already been introduced.
 
 package tutorial
 
 // 1. VALUES AND ORDINARY FUNCTIONS
-// -------------------------------
+// --------------------------------
 // A binding names a value. The type may be explicit or inferred.
 // int is an exact integer type; string and bool are primitive types too.
 // var introduces an immutable binding, even though it looks like Go.
@@ -41,8 +43,85 @@ var fortyTwo int = Add(40, 2)
 // Independent definitions below it still check. Undo restores the program.
 // A call supplies one argument list: Add(40, 2).
 
-// 2. TYPES ARE VALUES
-// ------------------
+// Put the cursor on fortyTwo and press Shift+Enter to see 42 : int.
+// The terminal REPL uses the same evaluator: go run ./cmd/iccgo
+// > var n = 41
+// n = 41 : int
+// > n + 1
+// 42 : int
+// :context lists bindings; :quit exits the REPL.
+
+// PRACTICE: a ? is a term still to write, at the expected type.
+// Select it to inspect its type and context. Use the ? arrows to navigate.
+// Worked introductions stay complete; practice repeats familiar forms.
+
+// Exercise 1: fill in an integer literal, just as in answer above.
+var LiteralPractice int = ?
+
+// Exercise 2: add one to n, using the addition shown in Add.
+func AddOnePractice(n int) int {
+    return ?
+}
+
+// 2. FUNCTIONS AS VALUES AND EXPLICIT CLOSURES
+// --------------------------------------------
+// func(int) int is a function type. An anonymous func is a function value.
+var increment func(int) int = func(n int) int {
+    return n + 1
+}
+
+// A function can receive or return another function. The two calls below
+// are explicit: MakeAdder(40) returns a function, then (2) calls it.
+
+func MakeAdder(x int) func(int) int {
+    return func(y int) int {
+        return x + y
+    }
+}
+
+var alsoFortyTwo int = MakeAdder(40)(2)
+
+// Exercise 3: write a function value that doubles its integer argument.
+// Hint: use the anonymous func form above; its body can add n to itself.
+var DoublePractice func(int) int = ?
+
+// 3. SIMPLE EXPRESSIONS AND LOCAL ASSIGNMENT
+// ------------------------------------------
+// Put the cursor on a result binding and press Shift+Enter to see its value.
+// if is an expression with a value in each branch; both branches are required.
+func Choose(b bool) int {
+    return if b { 42 } else { 0 }
+}
+var chosen int = Choose(true) // 42 : int
+var other int = Choose(false) // 0 : int
+
+// A switch expression has values in its cases, without return statements.
+func Flip(b bool) bool {
+    return switch b {
+    case true: false
+    case false: true
+    }
+}
+var flipped bool = Flip(true) // false : bool
+
+// Assigning a local name creates a new immutable version internally.
+func Bump(x int) int {
+    x++
+    return x
+}
+var bumped int = Bump(41) // 42 : int
+
+// A statement if can omit else; the other path keeps the previous value.
+func Branch(b bool) int {
+    var x = 1
+    if b { x = 2 }
+    return x
+}
+var branchYes int = Branch(true) // 2 : int
+var branchNo int = Branch(false) // 1 : int
+
+// 4. TYPES ARE VALUES
+// -------------------
 // T is a parameter whose value is a type. The next parameter and the
 // result refer to it. This is a dependent function type, also called Pi.
 
@@ -53,6 +132,11 @@ func Identity(T Type, value T) T {
 var explicit int = Identity(int, 42)
 var inferred string = Identity("type arguments can be inferred")
 
+// Exercise 4: repeat Identity by returning the value of the required type.
+func IdentityPractice(T Type, value T) T {
+    return ?
+}
+
 // Type means Type(0). int : Type(0), Type(0) : Type(1), and so on.
 // The hierarchy prevents a universe from containing itself.
 
@@ -60,23 +144,46 @@ var integerType Type = int
 var smallUniverse Type(1) = Type
 var nextUniverse Type(2) = Type(1)
 
-// 3. TYPE CONSTRUCTORS
+// 5. TYPE CONSTRUCTORS
 // --------------------
 // A type declaration can take parameters, just like a function.
 // Endomorphism(int) computes the type func(int) int.
 
 type Endomorphism(T Type) func(T) T
 
-var increment Endomorphism(int) = func(n int) int {
-    return n + 1
-}
+var integerEndomorphism Endomorphism(int) = increment
 
 type Apply(F func(Type) Type, T Type) F(T)
 
-var anotherIncrement Apply(Endomorphism, int) = increment
+var anotherIncrement Apply(Endomorphism, int) = integerEndomorphism
 var next int = anotherIncrement(answer)
 
-// 4. MULTIPLE RESULTS
+// A type constructor also describes a function parameter.
+func Twice(T Type, f Endomorphism(T), value T) T {
+    return f(f(value))
+}
+
+var fortyFour int = Twice(int, increment, 42)
+
+// 6. PRODUCTS AND SUMS
+// --------------------
+// A record contains every field. A sum value chooses one constructor.
+// The empty record Unit has the single value Unit{}.
+type Unit struct{}
+type Pair(A, B Type) struct { First A; Second B }
+type Either(A, B Type) sum { Left A; Right B }
+var pair Pair(int, string) = Pair(int, string){First: 42, Second: "hello"}
+var choice Either(int, string) = Either(int, string){Right: "hello"}
+var firstField int = pair.First
+
+// Exercise 5: supply the integer field of another pair.
+// Hint: the earlier pair uses 42 in its First field.
+var PairPractice Pair(int, string) = Pair(int, string){First: ?, Second: "hello"}
+
+// Exercise 6: supply a string for the already selected Right constructor.
+var EitherPractice Either(int, string) = Either(int, string){Right: ?}
+
+// 7. MULTIPLE RESULTS
 // -------------------
 // Grouped parameters and result lists keep their Go-style arity.
 // Swap takes A, B, a and b in ONE call, then returns b and a in that order.
@@ -100,44 +207,24 @@ func KeepText(text string, number int) string {
 
 var message string = KeepText(Swap(42, "hello"))
 
-// 5. FUNCTIONS AS VALUES AND EXPLICIT CLOSURES
+// 8. MORE EXERCISES: FOLLOW THE EXPECTED TYPE
 // -------------------------------------------
-// A function can receive or return another function. The two calls below
-// are explicit: MakeAdder(40) returns a function, then (2) calls it.
-
-func MakeAdder(x int) func(int) int {
-    return func(y int) int {
-        return x + y
-    }
-}
-
-var alsoFortyTwo int = MakeAdder(40)(2)
-
-func Twice(T Type, f Endomorphism(T), value T) T {
-    return f(f(value))
-}
-
-var fortyFour int = Twice(int, increment, 42)
-
-// 6. FIRST EXERCISES: FOLLOW THE EXPECTED TYPE
-// ------------------------------------------
-// A question mark is an unfinished term. Each occurrence is its own goal.
-// Select a goal to see the type it must have and the available bindings.
+// Practice the type parameters and multiple results already shown above.
 // These practice functions are unused, so later examples stay checkable.
 
-// Exercise 1: return the argument whose type is A.
+// Exercise 7: return the argument whose type is A.
 func ConstantPractice(A, B Type, a A, b B) A {
     return ?
 }
 
-// Exercise 2: fill each result separately. First B, then A.
+// Exercise 8: fill each result separately. First B, then A.
 func SwapPractice(A, B Type, a A, b B) (B, A) {
     return ?, ?
 }
 
 // The underscore in a binder or pattern ignores a value; it is not a goal.
 
-// 7. TYPES CAN DEPEND ON ORDINARY VALUES
+// 9. TYPES CAN DEPEND ON ORDINARY VALUES
 // --------------------------------------
 // Select computes a type from a boolean. Type-level computation uses the
 // same function and switch syntax as ordinary value-level computation.
@@ -166,237 +253,21 @@ func DependentIdentity(b bool, value Select(b, int, string)) Select(b, int, stri
 var dependentNumber int = DependentIdentity(true, 42)
 var dependentText string = DependentIdentity(false, "hello")
 
-// 8. COMPUTATION IS PART OF TYPE CHECKING
-// --------------------------------------
+// Later fields depend on earlier fields. Record literals are checked in
+// declaration order, even when keyed fields are written in another order.
+type SizedVector(T Type) struct { N int; Values [N]T }
+var sized SizedVector(int) = SizedVector(int){N: 3, Values: {1, 2, 3}}
+var finalElement int = sized.Values[2]
+
+// 10. COMPUTATION IS PART OF TYPE CHECKING
+// ----------------------------------------
 // Select(true, int, string) reduces to int, so no cast was needed above.
 // Function application, aliases and exact primitive arithmetic participate
 // in definitional equality. The checker can compute this condition too.
 
 var computedType Select(Add(20, 22) == 42, int, string) = 42
 
-// 9. FROM PROGRAMS TO PROOFS
-// -------------------------
-// A type specifies what a value must provide. Read it as a claim, and a
-// value of that type is evidence for the claim: a proof.
-// In particular, func(P) Q turns evidence for P into evidence for Q.
-// This is implication. No separate proof-body language is needed.
-//
-// Prop is the universe of propositions. P Prop names a proposition;
-// p P supplies a proof of it. Ordinary data lives in the Type universes.
-
-type Implies(P, Q Prop) func(P) Q
-
-func IdentityProof(P Prop, p P) P {
-    return p
-}
-
-// An always-provable proposition: evidence for P can be returned unchanged.
-type True func(P Prop, p P) P
-var truth True = IdentityProof
-
-func ModusPonens(P, Q Prop, pq Implies(P, Q), p P) Q {
-    return pq(p)
-}
-
-func ComposeProofs(P, Q, R Prop, pq Implies(P, Q), qr Implies(Q, R)) Implies(P, R) {
-    return func(p P) R {
-        return qr(pq(p))
-    }
-}
-
-// Exercise 3: use the proof of P, then the implication to Q, then to R.
-func ComposePractice(P, Q, R Prop, pq Implies(P, Q), qr Implies(Q, R), p P) R {
-    return ?
-}
-
-// 10. A SMALL THEORY OF CONJUNCTION
-// ---------------------------------
-// And(P, Q) encodes P AND Q using functions alone (a Church encoding).
-// To consume the pair, choose any proposition R and supply a function
-// combining a proof of P and a proof of Q into a proof of R.
-// Quantifying over propositions still gives a proposition: impredicativity.
-
-type And(P, Q Prop) func(R Prop, combine func(P, Q) R) R
-
-func AndIntro(P, Q Prop, p P, q Q) And(P, Q) {
-    return func(R Prop, combine func(P, Q) R) R {
-        return combine(p, q)
-    }
-}
-
-func AndLeft(P, Q Prop, pair And(P, Q)) P {
-    return pair(P, func(p P, q Q) P { return p })
-}
-
-func AndRight(P, Q Prop, pair And(P, Q)) Q {
-    return pair(Q, func(p P, q Q) Q { return q })
-}
-
-// Commutativity: P AND Q implies Q AND P.
-func AndComm(P, Q Prop, pair And(P, Q)) And(Q, P) {
-    return pair(And(Q, P), func(p P, q Q) And(Q, P) {
-        return AndIntro(Q, P, q, p)
-    })
-}
-
-// 11. DISJUNCTION, FALSEHOOD AND NEGATION
-// ---------------------------------------
-// Or(P, Q) encodes a choice: to obtain R, handle either possible proof.
-
-type Or(P, Q Prop) func(R Prop, left func(P) R, right func(Q) R) R
-
-func OrLeft(P, Q Prop, p P) Or(P, Q) {
-    return func(R Prop, left func(P) R, right func(Q) R) R {
-        return left(p)
-    }
-}
-
-func OrRight(P, Q Prop, q Q) Or(P, Q) {
-    return func(R Prop, left func(P) R, right func(Q) R) R {
-        return right(q)
-    }
-}
-
-func OrComm(P, Q Prop, either Or(P, Q)) Or(Q, P) {
-    return either(Or(Q, P),
-        func(p P) Or(Q, P) { return OrRight(Q, P, p) },
-        func(q Q) Or(Q, P) { return OrLeft(Q, P, q) },
-    )
-}
-
-// False says that every proposition can be proved. There is no constructor
-// for it. Given such evidence, any proposition follows by application.
-
-type False func(P Prop) P
-type Not(P Prop) func(P) False
-
-func FromFalse(P Prop, impossible False) P {
-    return impossible(P)
-}
-
-// Exercise 4: prove P implies NOT NOT P.
-// Given p : P, return a function taking deny : Not(P). Apply deny to p.
-func DoubleNegationPractice(P Prop, p P) Not(Not(P)) {
-    return ?
-}
-
-// This proof is constructive. No classical axiom has been assumed.
-// Unrestricted recursion cannot be used to invent a proof of False.
-
-// 12. QUANTIFICATION AND EQUALITY
-// --------------------------------
-// A universal claim is a dependent function type into Prop.
-// The result P(x) can state a different proposition for each x.
-
-type ForAll(T Type, P func(T) Prop) func(x T) P(x)
-
-// Leibniz equality: a proof of any property of x can be transported to y.
-// Here P is a property, not a fixed proposition: P : func(T) Prop.
-
-type Equal(T Type, x, y T) func(P func(T) Prop, proof P(x)) P(y)
-
-// Reflexivity: transporting from x to itself returns the same evidence.
-func Refl(T Type, x T) Equal(T, x, x) {
-    return func(P func(T) Prop, proof P(x)) P(x) {
-        return proof
-    }
-}
-
-// Symmetry: use the property "equal to x" to reverse an equality.
-func Sym(T Type, x, y T, xy Equal(T, x, y)) Equal(T, y, x) {
-    return xy(func(z T) Prop { return Equal(T, z, x) }, Refl(T, x))
-}
-
-// Transitivity: transport the property "equal to x" along y = z.
-func Trans(T Type, x, y, z T, xy Equal(T, x, y), yz Equal(T, y, z)) Equal(T, x, z) {
-    return yz(func(t T) Prop { return Equal(T, x, t) }, xy)
-}
-
-// Congruence: a function preserves equality of its arguments.
-func Cong(A, B Type, f func(A) B, x, y A, xy Equal(A, x, y)) Equal(B, f(x), f(y)) {
-    return xy(func(t A) Prop { return Equal(B, f(x), f(t)) }, Refl(B, f(x)))
-}
-
-// Existential quantification packages a witness with evidence about it.
-// Like And, this Church encoding supplies both to a consumer proving R.
-type Exists(T Type, P func(T) Prop) func(R Prop, use func(x T, proof P(x)) R) R
-
-func ExistsIntro(T Type, P func(T) Prop, x T, proof P(x)) Exists(T, P) {
-    return func(R Prop, use func(x T, proof P(x)) R) R {
-        return use(x, proof)
-    }
-}
-
-// There exists a boolean equal to true: choose true and prove reflexivity.
-func TrueWitness() Exists(bool, func(b bool) Prop { return Equal(bool, b, true) }) {
-    return ExistsIntro(bool,
-        func(b bool) Prop { return Equal(bool, b, true) },
-        true, Refl(bool, true),
-    )
-}
-
-// 13. A SMALL THEORY OF BOOLEANS
-// --------------------------------
-// We can now state laws about actual data and prove them for ALL inputs.
-// A boolean test returns a bool. A proof has a type expressing the law.
-
-func BoolNot(b bool) bool {
-    switch b {
-    case true: return false
-    case false: return true
-    }
-}
-
-func BoolAnd(a, b bool) bool {
-    switch a {
-    case true: return b
-    case false: return false
-    }
-}
-
-func BoolOr(a, b bool) bool {
-    switch a {
-    case true: return true
-    case false: return b
-    }
-}
-
-// Double negation of a BOOLEAN is an involution. Each branch reduces the
-// law to reflexivity. This is a proof for every b, not a sample test.
-func NotInvolution(b bool) Equal(bool, BoolNot(BoolNot(b)), b) {
-    switch b {
-    case true: return Refl(bool, true)
-    case false: return Refl(bool, false)
-    }
-}
-
-// De Morgan's law: NOT (a AND b) = (NOT a) OR (NOT b).
-// Exhaustive cases let the checker compute both sides to the same value.
-func DeMorgan(a, b bool) Equal(bool, BoolNot(BoolAnd(a, b)), BoolOr(BoolNot(a), BoolNot(b))) {
-    switch a {
-    case true:
-        switch b {
-        case true: return Refl(bool, false)
-        case false: return Refl(bool, true)
-        }
-    case false:
-        switch b {
-        case true: return Refl(bool, true)
-        case false: return Refl(bool, true)
-        }
-    }
-}
-
-// Exercise 5: prove b AND true = b. Inspect how each branch's goal reduces.
-// Use Refl with the boolean value fixed by the branch.
-func AndTruePractice(b bool) Equal(bool, BoolAnd(b, true), b) {
-    switch b {
-    case true: return ?
-    case false: return ?
-    }
-}
-
-// 14. THE LAMBDA CUBE
+// 11. THE LAMBDA CUBE
 // -------------------
 // The cube classifies three independent extensions of ordinary functions.
 // A is the simply typed lambda calculus; H combines all three extensions.
@@ -453,7 +324,7 @@ var cubeText CubeFamily(false) = "hello"
 // primitives and Go-style argument lists go beyond the classic two-sort cube.
 // The cube's axes describe abstraction rules, not runtime evaluation order.
 
-// 15. UNIVERSES: TYPES HAVE TYPES TOO
+// 12. UNIVERSES: TYPES HAVE TYPES TOO
 // -----------------------------------
 // A : B means "A has type B". Each colon below is a separate judgment:
 //
@@ -485,16 +356,6 @@ type UniversePolymorphic func(T Type, value T) T
 var ordinaryFunctionUniverse Type(0) = UniverseOrdinary
 var polymorphicFunctionUniverse Type(1) = UniversePolymorphic
 
-// A function type returning proofs stays in Prop, even when its parameters
-// quantify over large universes. This is Prop's impredicative product rule.
-// It does not make ordinary data universes impredicative.
-
-type UniverseProof func(P Prop, proof P) P
-type UniverseLargeProof func(U Type(2), P Prop, proof P) P
-
-var proofFunctionUniverse Prop = UniverseProof
-var largeProofFunctionUniverse Prop = UniverseLargeProof
-
 // Identity's T : Type(0) cannot stand for Type(0), whose type is Type(1).
 // To pass such a type, write an identity at the next concrete level.
 
@@ -514,8 +375,240 @@ func IdentityAtAnyUniverse(T Type(u), value T) T { return value }
 var smallUniverseIdentity int = IdentityAtAnyUniverse(42)
 var largeUniverseIdentity Type(1) = IdentityAtAnyUniverse(Type(0))
 
-// 16. PROOF IRRELEVANCE AND THE BOUNDARY OF COMPUTATION
-// ------------------------------------------------------
+// 13. FROM PROGRAMS TO PROOFS
+// ---------------------------
+// A type specifies what a value must provide. Read it as a claim, and a
+// value of that type is evidence for the claim: a proof.
+// In particular, func(P) Q turns evidence for P into evidence for Q.
+// This is implication. No separate proof-body language is needed.
+//
+// Prop is the universe of propositions. P Prop names a proposition;
+// p P supplies a proof of it. Ordinary data lives in the Type universes.
+
+type Implies(P, Q Prop) func(P) Q
+
+func IdentityProof(P Prop, p P) P {
+    return p
+}
+
+// An always-provable proposition: evidence for P can be returned unchanged.
+type True func(P Prop, p P) P
+var truth True = IdentityProof
+
+func ModusPonens(P, Q Prop, pq Implies(P, Q), p P) Q {
+    return pq(p)
+}
+
+func ComposeProofs(P, Q, R Prop, pq Implies(P, Q), qr Implies(Q, R)) Implies(P, R) {
+    return func(p P) R {
+        return qr(pq(p))
+    }
+}
+
+// A function type returning proofs stays in Prop, even when its parameters
+// quantify over large universes. This is Prop's impredicative product rule.
+// It does not make ordinary data universes impredicative.
+
+type UniverseProof func(P Prop, proof P) P
+type UniverseLargeProof func(U Type(2), P Prop, proof P) P
+
+var proofFunctionUniverse Prop = UniverseProof
+var largeProofFunctionUniverse Prop = UniverseLargeProof
+
+// Exercise 9: use the proof of P, then the implication to Q, then to R.
+func ComposePractice(P, Q, R Prop, pq Implies(P, Q), qr Implies(Q, R), p P) R {
+    return ?
+}
+
+// 14. A SMALL THEORY OF CONJUNCTION
+// ---------------------------------
+// And(P, Q) encodes P AND Q using functions alone (a Church encoding).
+// To consume the pair, choose any proposition R and supply a function
+// combining a proof of P and a proof of Q into a proof of R.
+// Quantifying over propositions still gives a proposition: impredicativity.
+
+type And(P, Q Prop) func(R Prop, combine func(P, Q) R) R
+
+func AndIntro(P, Q Prop, p P, q Q) And(P, Q) {
+    return func(R Prop, combine func(P, Q) R) R {
+        return combine(p, q)
+    }
+}
+
+func AndLeft(P, Q Prop, pair And(P, Q)) P {
+    return pair(P, func(p P, q Q) P { return p })
+}
+
+func AndRight(P, Q Prop, pair And(P, Q)) Q {
+    return pair(Q, func(p P, q Q) Q { return q })
+}
+
+// Commutativity: P AND Q implies Q AND P.
+func AndComm(P, Q Prop, pair And(P, Q)) And(Q, P) {
+    return pair(And(Q, P), func(p P, q Q) And(Q, P) {
+        return AndIntro(Q, P, q, p)
+    })
+}
+
+// 15. DISJUNCTION, FALSEHOOD AND NEGATION
+// ---------------------------------------
+// Or(P, Q) encodes a choice: to obtain R, handle either possible proof.
+
+type Or(P, Q Prop) func(R Prop, left func(P) R, right func(Q) R) R
+
+func OrLeft(P, Q Prop, p P) Or(P, Q) {
+    return func(R Prop, left func(P) R, right func(Q) R) R {
+        return left(p)
+    }
+}
+
+func OrRight(P, Q Prop, q Q) Or(P, Q) {
+    return func(R Prop, left func(P) R, right func(Q) R) R {
+        return right(q)
+    }
+}
+
+func OrComm(P, Q Prop, either Or(P, Q)) Or(Q, P) {
+    return either(Or(Q, P),
+        func(p P) Or(Q, P) { return OrRight(Q, P, p) },
+        func(q Q) Or(Q, P) { return OrLeft(Q, P, q) },
+    )
+}
+
+// False says that every proposition can be proved. There is no constructor
+// for it. Given such evidence, any proposition follows by application.
+
+type False func(P Prop) P
+type Not(P Prop) func(P) False
+
+func FromFalse(P Prop, impossible False) P {
+    return impossible(P)
+}
+
+// Exercise 10: prove P implies NOT NOT P.
+// Given p : P, return a function taking deny : Not(P). Apply deny to p.
+func DoubleNegationPractice(P Prop, p P) Not(Not(P)) {
+    return ?
+}
+
+// This proof is constructive. No classical axiom has been assumed.
+// Unrestricted recursion cannot be used to invent a proof of False.
+
+// 16. QUANTIFICATION AND EQUALITY
+// -------------------------------
+// A universal claim is a dependent function type into Prop.
+// The result P(x) can state a different proposition for each x.
+
+type ForAll(T Type, P func(T) Prop) func(x T) P(x)
+
+// Leibniz equality: a proof of any property of x can be transported to y.
+// Here P is a property, not a fixed proposition: P : func(T) Prop.
+
+type Equal(T Type, x, y T) func(P func(T) Prop, proof P(x)) P(y)
+
+// Reflexivity: transporting from x to itself returns the same evidence.
+func Refl(T Type, x T) Equal(T, x, x) {
+    return func(P func(T) Prop, proof P(x)) P(x) {
+        return proof
+    }
+}
+
+// Symmetry: use the property "equal to x" to reverse an equality.
+func Sym(T Type, x, y T, xy Equal(T, x, y)) Equal(T, y, x) {
+    return xy(func(z T) Prop { return Equal(T, z, x) }, Refl(T, x))
+}
+
+// Transitivity: transport the property "equal to x" along y = z.
+func Trans(T Type, x, y, z T, xy Equal(T, x, y), yz Equal(T, y, z)) Equal(T, x, z) {
+    return yz(func(t T) Prop { return Equal(T, x, t) }, xy)
+}
+
+// Congruence: a function preserves equality of its arguments.
+func Cong(A, B Type, f func(A) B, x, y A, xy Equal(A, x, y)) Equal(B, f(x), f(y)) {
+    return xy(func(t A) Prop { return Equal(B, f(x), f(t)) }, Refl(B, f(x)))
+}
+
+// Existential quantification packages a witness with evidence about it.
+// Like And, this Church encoding supplies both to a consumer proving R.
+type Exists(T Type, P func(T) Prop) func(R Prop, use func(x T, proof P(x)) R) R
+
+func ExistsIntro(T Type, P func(T) Prop, x T, proof P(x)) Exists(T, P) {
+    return func(R Prop, use func(x T, proof P(x)) R) R {
+        return use(x, proof)
+    }
+}
+
+// There exists a boolean equal to true: choose true and prove reflexivity.
+func TrueWitness() Exists(bool, func(b bool) Prop { return Equal(bool, b, true) }) {
+    return ExistsIntro(bool,
+        func(b bool) Prop { return Equal(bool, b, true) },
+        true, Refl(bool, true),
+    )
+}
+
+// 17. A SMALL THEORY OF BOOLEANS
+// ------------------------------
+// We can now state laws about actual data and prove them for ALL inputs.
+// A boolean test returns a bool. A proof has a type expressing the law.
+
+func BoolNot(b bool) bool {
+    switch b {
+    case true: return false
+    case false: return true
+    }
+}
+
+func BoolAnd(a, b bool) bool {
+    switch a {
+    case true: return b
+    case false: return false
+    }
+}
+
+func BoolOr(a, b bool) bool {
+    switch a {
+    case true: return true
+    case false: return b
+    }
+}
+
+// Double negation of a BOOLEAN is an involution. Each branch reduces the
+// law to reflexivity. This is a proof for every b, not a sample test.
+func NotInvolution(b bool) Equal(bool, BoolNot(BoolNot(b)), b) {
+    switch b {
+    case true: return Refl(bool, true)
+    case false: return Refl(bool, false)
+    }
+}
+
+// De Morgan's law: NOT (a AND b) = (NOT a) OR (NOT b).
+// Exhaustive cases let the checker compute both sides to the same value.
+func DeMorgan(a, b bool) Equal(bool, BoolNot(BoolAnd(a, b)), BoolOr(BoolNot(a), BoolNot(b))) {
+    switch a {
+    case true:
+        switch b {
+        case true: return Refl(bool, false)
+        case false: return Refl(bool, true)
+        }
+    case false:
+        switch b {
+        case true: return Refl(bool, true)
+        case false: return Refl(bool, true)
+        }
+    }
+}
+
+// Exercise 11: prove b AND true = b. Inspect how each branch's goal reduces.
+// Use Refl with the boolean value fixed by the branch.
+func AndTruePractice(b bool) Equal(bool, BoolAnd(b, true), b) {
+    switch b {
+    case true: return ?
+    case false: return ?
+    }
+}
+
+// 18. PROOF IRRELEVANCE AND THE BOUNDARY OF COMPUTATION
+// -----------------------------------------------------
 // Any two proofs of the SAME proposition are definitionally equal.
 // This does not identify different propositions or different data values.
 // Proofs in Prop are evidence; they cannot generally be inspected to
@@ -523,23 +616,8 @@ var largeUniverseIdentity Type(1) = IdentityAtAnyUniverse(Type(0))
 // Functions and type-level computation must be pure and terminating.
 // The next chapter uses inductive data and checked structural recursion.
 
-// 17. PRODUCTS, SUMS, INDUCTION AND INDEXED DATA
-// ------------------------------------------------
-// These are checked definitions. Inductive types extend the core to CIC.
-// Products require every field; a sum chooses exactly one constructor.
-type Unit struct{}
-type Pair(A, B Type) struct { First A; Second B }
-type Either(A, B Type) sum { Left A; Right B }
-var pair Pair(int, string) = Pair(int, string){First: 42, Second: "hello"}
-var choice Either(int, string) = Either(int, string){Right: "hello"}
-var firstField int = pair.First
-
-// Later fields depend on earlier fields. Record literals are checked in
-// declaration order, even when keyed fields are written in another order.
-type SizedVector(T Type) struct { N int; Values [N]T }
-var sized SizedVector(int) = SizedVector(int){N: 3, Values: {1, 2, 3}}
-var finalElement int = sized.Values[2]
-
+// 19. INDUCTION AND INDEXED DATA
+// ------------------------------
 // Recursive occurrences must be strictly positive and parameters uniform.
 // Negative occurrences such as Node func(Bad) int are rejected.
 type Nat sum { Zero Unit; Succ Nat }
@@ -633,8 +711,8 @@ func ExistsDataIntro(T Type, P func(T) Prop, x T, proof P(x)) ExistsData(T, P) {
 // existential is eliminated into Prop. Empty and eligible singleton
 // propositions, including indexed equality, support larger elimination.
 
-// 18. FUNCTIONAL EXPRESSIONS AND IMPERATIVE SURFACE
-// ------------------------------------------------
+// 20. FUNCTIONAL EXPRESSIONS AND IMPERATIVE SURFACE
+// -------------------------------------------------
 // Both forms use the same parser and the same pure, terminating core.
 // if expressions need else; each arm is an expression, without return.
 func SelectExpression(b bool, A Type, B Type) Type {
@@ -727,10 +805,16 @@ var countedTwo Equal(int, NaturalCount(two), 2) = Refl(int, 2)
 
 // EXERCISE SOLUTIONS
 // -------------------
-// 1. ConstantPractice: a
-// 2. SwapPractice: b, a
-// 3. ComposePractice: qr(pq(p))
-// 4. DoubleNegationPractice:
-//    func(deny Not(P)) False { return deny(p) }
-// 5. AndTruePractice: Refl(bool, true) and Refl(bool, false)
-// Fill all seven goals to turn this entire tutorial into a checked program.
+// 1. LiteralPractice: 42
+// 2. AddOnePractice: n + 1
+// 3. DoublePractice: func(n int) int { return n + n }
+// 4. IdentityPractice: value
+// 5. PairPractice: 42
+// 6. EitherPractice: "hello"
+// 7. ConstantPractice: a
+// 8. SwapPractice: b, a
+// 9. ComposePractice: qr(pq(p))
+// 10. DoubleNegationPractice:
+//     func(deny Not(P)) False { return deny(p) }
+// 11. AndTruePractice: Refl(bool, true) and Refl(bool, false)
+// Fill every goal to turn this entire tutorial into a checked program.

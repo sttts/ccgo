@@ -7,17 +7,36 @@ import (
 )
 
 func TestTutorial(t *testing.T) {
+	exercises := []struct{ expected, solution string }{
+		{"int", "42"},
+		{"int", "n + 1"},
+		{"func(int) int", "func(n int) int { return n + n }"},
+		{"T", "value"},
+		{"int", "42"},
+		{"string", `"hello"`},
+		{"A", "a"},
+		{"B", "b"},
+		{"A", "a"},
+		{"R", "qr(pq(p))"},
+		{"func(func(P) func(P Prop) P) func(P Prop) P", "func(deny Not(P)) False { return deny(p) }"},
+		{"func(P func(bool) Prop, proof P(true)) P(true)", "Refl(bool, true)"},
+		{"func(P func(bool) Prop, proof P(false)) P(false)", "Refl(bool, false)"},
+	}
 	source, err := os.ReadFile("../web/tutorial.ccgo")
 	if err != nil {
 		t.Fatal(err)
 	}
 	result := Check("tutorial.ccgo", source)
-	if result.Status != Incomplete || len(result.Diagnostics) != 0 || len(result.Goals) != 7 {
-		t.Fatalf("tutorial must contain exactly seven exercises and no errors: %s, %+v, goals=%+v", result.Status, result.Diagnostics, result.Goals)
+	if result.Status != Incomplete || len(result.Diagnostics) != 0 || len(result.Goals) != len(exercises) {
+		t.Fatalf("tutorial must contain %d practice goals and no errors: %s, %+v, goals=%+v", len(exercises), result.Status, result.Diagnostics, result.Goals)
 	}
-	for _, name := range []string{"Identity", "Swap", "DependentIdentity", "ComposeProofs", "AndComm", "OrComm", "Refl", "Sym", "Trans", "Cong", "ExistsIntro", "TrueWitness", "NotInvolution", "DeMorgan", "CubeFamily", "IdentityLarge", "IdentityAtAnyUniverse", "NatAdd", "NatAddDirect", "NatAddZero", "NatInduction", "VectorHead", "VectorTail", "ExistsDataIntro"} {
-		if binding(t, result, name).Status != Checked {
-			t.Errorf("tutorial definition %s did not check", name)
+	for _, binding := range result.Bindings {
+		want := Checked
+		if strings.HasSuffix(binding.Name, "Practice") {
+			want = Incomplete
+		}
+		if binding.Status != want {
+			t.Errorf("tutorial definition %s: got %s, want %s", binding.Name, binding.Status, want)
 		}
 	}
 	for name, want := range map[string]string{"cubeNumber": "int", "cubeText": "string", "UniverseOrdinary": "Type(0)", "UniversePolymorphic": "Type(1)", "UniverseProof": "Prop", "UniverseLargeProof": "Prop"} {
@@ -25,19 +44,18 @@ func TestTutorial(t *testing.T) {
 			t.Errorf("tutorial universe or dependency example %s: got %s, want %s", name, got, want)
 		}
 	}
-	for i, want := range []string{"A", "B", "A", "R"} {
-		if result.Goals[i].Expected != want {
-			t.Errorf("exercise %d: got %s, want %s", i+1, result.Goals[i].Expected, want)
+	for i, exercise := range exercises {
+		if result.Goals[i].Expected != exercise.expected {
+			t.Errorf("goal %d: got %s, want %s", i+1, result.Goals[i].Expected, exercise.expected)
 		}
 	}
 
 	// The published solutions must close every goal in the complete program.
-	solutions := []string{"a", "b", "a", "qr(pq(p))", "func(deny Not(P)) False { return deny(p) }", "Refl(bool, true)", "Refl(bool, false)"}
 	var completed strings.Builder
 	previous := 0
 	for i, goal := range result.Goals {
 		completed.Write(source[previous:goal.Span.Start.Offset])
-		completed.WriteString(solutions[i])
+		completed.WriteString(exercises[i].solution)
 		previous = goal.Span.End.Offset
 	}
 	completed.Write(source[previous:])

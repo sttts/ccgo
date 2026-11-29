@@ -29,8 +29,9 @@ export const examples = {
     wordWrap: "on",
     source: tutorial,
 
-    // Exact hashes identify untouched tutorials published before inductive checking.
+    // Recognize untouched older tutorials when migrating browser drafts.
     previousVersions: [
+      "9ee0bf0f6f291de408468f41a204ec3a12015311471846792c9319d70bc84caf",
       "edb417eb2abfc3c5ef221aa7b78bf3154a621d473018b9000399b64fcdfa3a73",
       "b73f485bf2939a90797e289120d8ed57e5c6610a39f7214f85416f310e82c759",
       "c60a3ae4004c34019a4b698320f1a6796025f22e209135554af5660df7c18a2f",

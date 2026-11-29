@@ -1,9 +1,10 @@
 import { test, expect } from "@playwright/test";
+import { tutorialStatus } from "./fixtures.mjs";
 import { readFile } from "node:fs/promises";
 
 async function openSource(page, source) {
   await page.goto("./");
-  await expect(page.locator("#check-status")).toHaveText("7 open goals");
+  await expect(page.locator("#check-status")).toHaveText(tutorialStatus);
   await page.locator("#file-input").setInputFiles({
     name: "data.ccgo",
     mimeType: "text/plain",
@@ -67,7 +68,7 @@ for (const edited of [false, true]) {
       }));
     }, { old, saved });
     await page.goto("./");
-    await expect(page.locator("#check-status")).toHaveText("7 open goals");
+    await expect(page.locator("#check-status")).toHaveText(tutorialStatus);
     const downloadPromise = page.waitForEvent("download");
     await page.getByRole("button", { name: "Download", exact: true }).click();
     const download = await downloadPromise;

@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { tutorialStatus } from "./fixtures.mjs";
 import { readFile } from "node:fs/promises";
 
 test("Riemann opens beside tutorial with exactly one proof goal and checked imports", async ({ page }) => {
@@ -7,7 +8,7 @@ test("Riemann opens beside tutorial with exactly one proof goal and checked impo
   await expect(tabs).toHaveText(["tutorial.ccgo", "riemann.ccgo"]);
   await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
   await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "false");
-  await expect(page.locator("#check-status")).toHaveText("7 open goals");
+  await expect(page.locator("#check-status")).toHaveText(tutorialStatus);
   await tabs.nth(1).click();
   await expect(page.locator("#check-status")).toHaveText("1 open goal");
   await expect(page.locator("#problem-count")).toHaveText("0");
