@@ -23,6 +23,53 @@ The editor uses [Monaco](https://microsoft.github.io/monaco-editor/).
 [Tutorial](web/tutorial.ccgo) · [Language](LANGUAGE.md) ·
 [IDE guide](IDE.md) · [Tactic design](TACTICS.md)
 
+## Programs are proofs
+
+Read a type as a proposition and a value as its evidence. The universe `Prop`
+groups propositions; functions turn assumptions into conclusions.
+
+```go
+package proofs
+
+type True func(P Prop, p P) P
+type False func(P Prop) P
+type ForAll(T Type, P func(T) Prop) func(x T) P(x)
+type Exists(T Type, P func(T) Prop) func(R Prop, use func(x T, proof P(x)) R) R
+
+var truth True = func(P Prop, p P) P { return p }
+
+func FromFalse(P Prop, impossible False) P {
+    return impossible(P)
+}
+
+func ExistsIntro(T Type, P func(T) Prop, x T, proof P(x)) Exists(T, P) {
+    return func(R Prop, use func(x T, proof P(x)) R) R {
+        return use(x, proof)
+    }
+}
+
+type Equal(T Type, x T, y T) func(P func(T) Prop, proof P(x)) P(y)
+
+func Refl(T Type, x T) Equal(T, x, x) {
+    return func(P func(T) Prop, proof P(x)) P(x) {
+        return proof
+    }
+}
+
+// Every integer equals itself.
+var reflexivity ForAll(int, func(x int) Prop { return Equal(int, x, x) }) =
+    func(x int) Equal(int, x, x) { return Refl(int, x) }
+
+// There exists an integer equal to 42.
+var witness Exists(int, func(x int) Prop { return Equal(int, x, 42) }) =
+    ExistsIntro(int, func(x int) Prop { return Equal(int, x, 42) }, 42, Refl(int, 42))
+```
+
+`True` has a proof; a proof of `False` would prove any proposition.
+`ForAll(T, P)` proves `P(x)` for every `x`; `Exists(T, P)` supplies a witness
+and its proof to a consumer. These definitions use functions alone.
+`Refl` proves `x = x` by returning the evidence unchanged.
+
 ## Types are values
 
 ```go
@@ -43,33 +90,6 @@ var text, number = Swap(42, "hello")
 Types are ordinary arguments: `Identity(42)` infers `T = int`;
 `Swap` returns a `string` and an `int`. Types can also depend on values.
 `Type` means `Type(0)`, with `Type(n)` itself in `Type(n+1)`.
-
-## Programs are proofs
-
-Read a type as a proposition and a value as its evidence. The universe `Prop`
-groups propositions; functions turn assumptions into conclusions.
-
-```go
-package proofs
-
-type Implies(P, Q Prop) func(P) Q
-
-func Compose(P, Q, R Prop, pq Implies(P, Q), qr Implies(Q, R), p P) R {
-    return qr(pq(p))
-}
-
-type Equal(T Type, x T, y T) func(P func(T) Prop, proof P(x)) P(y)
-
-func Refl(T Type, x T) Equal(T, x, x) {
-    return func(P func(T) Prop, proof P(x)) P(x) {
-        return proof
-    }
-}
-```
-
-`Compose` combines `P → Q`, `Q → R` and a proof of `P` to prove `R`.
-`Refl` proves `x = x` by returning the evidence unchanged.
-Both are ordinary functions checked by the same type system.
 
 The [tutorial](web/tutorial.ccgo) continues through conjunction, disjunction,
 boolean laws, induction, indexed vectors, the ASCII lambda cube and universes.
