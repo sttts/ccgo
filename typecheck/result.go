@@ -18,6 +18,12 @@ type Diagnostic struct {
 	Code     string
 	Message  string
 	Severity string
+	Related  []RelatedDiagnostic
+}
+
+type RelatedDiagnostic struct {
+	Span    parser.Span
+	Message string
 }
 
 type Binding struct {
@@ -36,11 +42,12 @@ type Goal struct {
 }
 
 type Info struct {
-	Span   parser.Span
-	Type   string
-	Status Status
-	scope  *scope
-	typ    term
+	Span       parser.Span
+	Type       string
+	Status     Status
+	Definition *parser.Span
+	scope      *scope
+	typ        term
 }
 
 type Result struct {

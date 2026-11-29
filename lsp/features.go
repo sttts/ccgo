@@ -36,6 +36,9 @@ func (d *document) definition(offset int) []Location {
 	identifier := false
 	for _, info := range d.result.Infos {
 		if info.Span.Start.Offset == start && info.Span.End.Offset == end {
+			if info.Definition != nil {
+				return append(result, d.location(*info.Definition))
+			}
 			identifier = true
 			break
 		}
@@ -45,7 +48,7 @@ func (d *document) definition(offset int) []Location {
 	}
 	for _, binding := range d.context(start) {
 		if binding.Name == word {
-			return append(result, Location{URI: d.uri, Range: d.sourceRange(binding.Span)})
+			return append(result, d.location(binding.Span))
 		}
 	}
 	return result

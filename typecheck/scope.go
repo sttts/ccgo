@@ -15,6 +15,8 @@ type symbol struct {
 	frame     uint64
 	prelude   bool
 	active    bool
+	imported  bool
+	pkg       *checkedPackage
 }
 
 // Scopes and symbols are immutable once published to an expression's context.

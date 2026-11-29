@@ -19,11 +19,17 @@ type Location struct {
 }
 
 type Diagnostic struct {
-	Range    Range  `json:"range"`
-	Severity int    `json:"severity"`
-	Code     string `json:"code"`
-	Source   string `json:"source"`
-	Message  string `json:"message"`
+	Range              Range                `json:"range"`
+	Severity           int                  `json:"severity"`
+	Code               string               `json:"code"`
+	Source             string               `json:"source"`
+	Message            string               `json:"message"`
+	RelatedInformation []RelatedInformation `json:"relatedInformation,omitempty"`
+}
+
+type RelatedInformation struct {
+	Location Location `json:"location"`
+	Message  string   `json:"message"`
 }
 
 type Binding struct {
@@ -33,6 +39,7 @@ type Binding struct {
 	TypeStatus string `json:"typeStatus"`
 	Local      bool   `json:"local"`
 	Range      Range  `json:"range"`
+	URI        string `json:"uri,omitempty"`
 }
 
 type Goal struct {
@@ -49,14 +56,15 @@ type Selection struct {
 }
 
 type Inspection struct {
-	URI         string     `json:"uri"`
-	Version     int        `json:"version"`
-	Status      string     `json:"status"`
-	Selection   *Selection `json:"selection"`
-	Context     []Binding  `json:"context"`
-	Goals       []Goal     `json:"goals"`
-	Errors      int        `json:"errors"`
-	CheckMillis float64    `json:"checkMillis"`
+	URI            string     `json:"uri"`
+	Version        int        `json:"version"`
+	Status         string     `json:"status"`
+	Selection      *Selection `json:"selection"`
+	Context        []Binding  `json:"context"`
+	Goals          []Goal     `json:"goals"`
+	Errors         int        `json:"errors"`
+	CheckMillis    float64    `json:"checkMillis"`
+	PendingImports int        `json:"pendingImports"`
 }
 
 type Completion struct {

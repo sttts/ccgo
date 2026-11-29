@@ -1,6 +1,8 @@
 package lsp
 
 import (
+	"net/url"
+	"path"
 	"sort"
 	"strings"
 	"time"
@@ -18,19 +20,50 @@ type document struct {
 	lines       []int
 	result      *typecheck.Result
 	checkMillis float64
+	filename    string
+	module      *typecheck.Module
+	rootURI     string
+	coordinates map[string]*document
 }
 
 func checkDocument(uri, text string, version int) *document {
-	doc := &document{uri: uri, text: text, version: version, lines: []int{0}}
+	doc := textDocument(uri, text, version)
+	start := time.Now()
+	doc.result = typecheck.Check(uri, []byte(text))
+	doc.checkMillis = float64(time.Since(start).Microseconds()) / 1000
+	return doc
+}
+
+func textDocument(uri, text string, version int) *document {
+	doc := &document{uri: uri, filename: uri, text: text, version: version, lines: []int{0}}
 	for i, char := range text {
 		if char == '\n' {
 			doc.lines = append(doc.lines, i+1)
 		}
 	}
-	start := time.Now()
-	doc.result = typecheck.Check(uri, []byte(text))
-	doc.checkMillis = float64(time.Since(start).Microseconds()) / 1000
 	return doc
+}
+
+func (d *document) location(span parser.Span) Location {
+	if span.Start.Filename == d.filename || span.Start.Filename == d.uri || d.module == nil {
+		return Location{URI: d.uri, Range: d.sourceRange(span)}
+	}
+	if d.coordinates == nil {
+		d.coordinates = map[string]*document{}
+	}
+	target := d.coordinates[span.Start.Filename]
+	if target == nil {
+		source, ok := d.module.Source(span.Start.Filename)
+		if !ok {
+			return Location{URI: d.uri, Range: d.sourceRange(span)}
+		}
+		u, _ := url.Parse(d.rootURI)
+		u.Path = path.Join(u.Path, span.Start.Filename)
+		u.RawPath = ""
+		target = textDocument(u.String(), string(source), 0)
+		d.coordinates[span.Start.Filename] = target
+	}
+	return Location{URI: target.uri, Range: target.sourceRange(span)}
 }
 
 func (d *document) lineEnd(line int) int {
@@ -84,7 +117,8 @@ func (d *document) sourceRange(span parser.Span) Range {
 func (d *document) bindings(bindings []typecheck.Binding) []Binding {
 	result := make([]Binding, 0, len(bindings))
 	for _, binding := range bindings {
-		result = append(result, Binding{Name: binding.Name, Type: binding.Type, Status: string(binding.Status), TypeStatus: string(binding.TypeStatus), Local: binding.Local, Range: d.sourceRange(binding.Span)})
+		location := d.location(binding.Span)
+		result = append(result, Binding{Name: binding.Name, Type: binding.Type, Status: string(binding.Status), TypeStatus: string(binding.TypeStatus), Local: binding.Local, Range: location.Range, URI: location.URI})
 	}
 	return result
 }
@@ -95,6 +129,9 @@ func (d *document) context(offset int) []typecheck.Binding {
 	}
 	var result []typecheck.Binding
 	for _, binding := range d.result.Bindings {
+		if binding.Span.Start.Filename != d.filename {
+			continue
+		}
 		for _, item := range d.result.File.Items {
 			if item.Range().Start.Offset <= binding.Span.Start.Offset && item.Range().End.Offset >= binding.Span.End.Offset && item.Range().End.Offset <= offset {
 				result = append(result, binding)
@@ -143,6 +180,9 @@ func (d *document) inspect(offset int) Inspection {
 		if diagnostic.Severity == "error" {
 			inspection.Errors++
 		}
+		if diagnostic.Code == "incomplete-import" || diagnostic.Code == "incomplete-package" {
+			inspection.PendingImports++
+		}
 	}
 	return inspection
 }
@@ -154,7 +194,11 @@ func (d *document) diagnostics() []Diagnostic {
 		if diagnostic.Severity == "information" {
 			severity = 3
 		}
-		result = append(result, Diagnostic{Range: d.sourceRange(diagnostic.Span), Severity: severity, Code: diagnostic.Code, Source: "ccgo", Message: diagnostic.Message})
+		item := Diagnostic{Range: d.sourceRange(diagnostic.Span), Severity: severity, Code: diagnostic.Code, Source: "ccgo", Message: diagnostic.Message}
+		for _, related := range diagnostic.Related {
+			item.RelatedInformation = append(item.RelatedInformation, RelatedInformation{Location: d.location(related.Span), Message: related.Message})
+		}
+		result = append(result, item)
 	}
 	for _, goal := range d.result.Goals {
 		result = append(result, Diagnostic{Range: d.sourceRange(goal.Span), Severity: 4, Code: "hole", Source: "ccgo", Message: "Open goal. Expected: " + goal.Expected})

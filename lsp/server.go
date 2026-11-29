@@ -3,6 +3,13 @@ package lsp
 import (
 	"encoding/json"
 	"fmt"
+	"io/fs"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/sttts/ccgo/typecheck"
 )
 
 // Server handles one session. Call Handle serially, as in a worker or stdio loop.
@@ -11,6 +18,8 @@ type Server struct {
 	initialized bool
 	shutdown    bool
 	exited      bool
+	workspace   *typecheck.Module
+	rootURI     string
 }
 
 func NewServer() *Server { return &Server{documents: make(map[string]*document)} }
@@ -83,6 +92,39 @@ func (s *Server) dispatch(req request, output *[]json.RawMessage) (any, error) {
 		return nil, nil
 	case "textDocument/didOpen", "textDocument/didChange", "textDocument/didClose":
 		return nil, s.change(req, output)
+	case "ccgo/setWorkspace":
+		var params struct {
+			Files        map[string]string `json:"files"`
+			RootURI      string            `json:"rootUri"`
+			ValidateOnly bool              `json:"validateOnly"`
+		}
+		if err := json.Unmarshal(req.Params, &params); err != nil {
+			return nil, invalid("invalid workspace parameters")
+		}
+		files := make(map[string][]byte, len(params.Files))
+		for name, source := range params.Files {
+			files[name] = []byte(source)
+		}
+		module, err := typecheck.NewModule(files)
+		if err != nil {
+			return nil, invalid(err.Error())
+		}
+		if len(module.Filenames()) == 0 {
+			return nil, invalid("project has no .ccgo source files")
+		}
+		root := params.RootURI
+		if root == "" {
+			root = "file:///workspace/"
+		}
+		u, err := url.Parse(root)
+		if err != nil || u.Scheme != "file" || u.RawQuery != "" || u.Fragment != "" || !strings.HasSuffix(u.Path, "/") {
+			return nil, invalid("workspace root must be a file URI ending in /")
+		}
+		if !params.ValidateOnly {
+			s.workspace, s.rootURI = module, root
+			s.recheck(output)
+		}
+		return map[string]any{"module": module.Path, "files": module.Filenames()}, nil
 	case "textDocument/hover", "textDocument/completion", "textDocument/definition", "textDocument/documentSymbol", "ccgo/inspect", "ccgo/check":
 		var params struct {
 			TextDocument struct {
@@ -102,7 +144,7 @@ func (s *Server) dispatch(req request, output *[]json.RawMessage) (any, error) {
 			return nil, &rpcError{Code: -32801, Message: "document version changed"}
 		}
 		if req.Method == "ccgo/check" {
-			doc = checkDocument(doc.uri, doc.text, doc.version)
+			doc = s.checkDocument(doc.uri, doc.text, doc.version)
 			s.documents[doc.uri] = doc
 			s.publish(doc, output)
 		}
@@ -172,10 +214,69 @@ func (s *Server) change(req request, output *[]json.RawMessage) error {
 	if len(text) > 8<<20 {
 		return invalid("document exceeds the 8 MiB limit")
 	}
-	doc := checkDocument(uri, text, version)
+	doc := s.checkDocument(uri, text, version)
 	s.documents[uri] = doc
 	s.publish(doc, output)
+	if _, ok := s.relative(uri); ok {
+		for _, other := range s.documentURIs() {
+			if other != uri {
+				previous := s.documents[other]
+				s.documents[other] = s.checkDocument(other, previous.text, previous.version)
+				s.publish(s.documents[other], output)
+			}
+		}
+	}
 	return nil
+}
+
+func (s *Server) relative(uri string) (string, bool) {
+	if s.workspace == nil {
+		return "", false
+	}
+	root, _ := url.Parse(s.rootURI)
+	u, err := url.Parse(uri)
+	if err != nil || u.Scheme != root.Scheme || u.Host != root.Host {
+		return "", false
+	}
+	name, ok := strings.CutPrefix(u.Path, root.Path)
+	return name, ok && fs.ValidPath(name) && strings.HasSuffix(name, ".ccgo")
+}
+
+func (s *Server) checkDocument(uri, text string, version int) *document {
+	if name, ok := s.relative(uri); ok {
+		doc := textDocument(uri, text, version)
+		doc.filename, doc.module, doc.rootURI = name, s.workspace, s.rootURI
+		start := time.Now()
+		doc.result = s.workspace.Check(name, []byte(text))
+		doc.checkMillis = float64(time.Since(start).Microseconds()) / 1000
+		return doc
+	}
+	return checkDocument(uri, text, version)
+}
+
+func (s *Server) documentURIs() []string {
+	var uris []string
+	for uri := range s.documents {
+		uris = append(uris, uri)
+	}
+	slices.Sort(uris)
+	return uris
+}
+
+func (s *Server) recheck(output *[]json.RawMessage) {
+	// Overlay every open buffer before checking any dependent document.
+	for _, uri := range s.documentURIs() {
+		if name, ok := s.relative(uri); ok {
+			if err := s.workspace.Update(name, []byte(s.documents[uri].text)); err != nil {
+				continue
+			}
+		}
+	}
+	for _, uri := range s.documentURIs() {
+		doc := s.documents[uri]
+		s.documents[uri] = s.checkDocument(uri, doc.text, doc.version)
+		s.publish(s.documents[uri], output)
+	}
 }
 
 func (s *Server) publish(doc *document, output *[]json.RawMessage) {

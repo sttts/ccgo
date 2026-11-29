@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"go/token"
 	"math/big"
-	"path"
 	"slices"
 	"strconv"
 
@@ -26,21 +25,29 @@ type pendingGoal struct {
 }
 
 type checker struct {
-	result *Result
-	k      *kernel
-	goals  []pendingGoal
+	result      *Result
+	k           *kernel
+	goals       []pendingGoal
+	loadPackage func(string) (*checkedPackage, error)
 }
 
 // Check parses and checks source in order, collecting diagnostics and hole goals.
 // It never treats recovered syntax or unfinished definitions as checked values.
 func Check(filename string, src []byte) *Result {
+	result, _ := checkSource(filename, src, environment{}, nil)
+	return result
+}
+
+func checkSource(filename string, src []byte, env environment, load func(string) (*checkedPackage, error)) (*Result, environment) {
 	file, syntaxErrors := parser.ParseFileWithErrors(filename, src)
-	c := &checker{result: &Result{File: file, Status: Checked}, k: &kernel{}}
+	c := &checker{result: &Result{File: file, Status: Checked}, k: &kernel{}, loadPackage: load}
 	for _, diagnostic := range syntaxErrors {
 		c.error(diagnostic.Range(), "syntax", diagnostic.Message)
 		c.result.Status = Invalid
 	}
-	env := c.prelude()
+	if env.head == nil {
+		env = c.prelude()
+	}
 	for _, item := range file.Items {
 		c.k = &kernel{remaining: conversionBudget}
 		var state Status
@@ -71,7 +78,7 @@ func Check(filename string, src []byte) *Result {
 	slices.SortStableFunc(c.result.Goals, func(a, b Goal) int { return a.Span.Start.Offset - b.Span.Start.Offset })
 	c.result.Bindings = context(env.head)
 	slices.SortStableFunc(c.result.Diagnostics, func(a, b Diagnostic) int { return a.Span.Start.Offset - b.Span.Start.Offset })
-	return c.result
+	return c.result, env
 }
 
 func (c *checker) fresh() uint64 { return freshIdentity() }
@@ -198,6 +205,10 @@ func (c *checker) expression(expr parser.Expr, env environment, expected term) (
 			c.error(node.Range(), "unknown-name", "unknown name "+node.Name)
 			return bad()
 		}
+		if binding.pkg != nil {
+			c.error(node.Range(), "package-as-value", "a package name must be followed by an exported member")
+			return bad()
+		}
 		if binding.active {
 			c.error(node.Range(), "unsupported-recursion", "recursive definitions require structural termination checking, which is not implemented yet")
 			return judgment{value: unknown{}, typ: binding.typ, status: Invalid}
@@ -257,6 +268,11 @@ func (c *checker) expression(expr parser.Expr, env environment, expected term) (
 	case *parser.BinaryExpr:
 		return c.binary(node, env, expected)
 	case *parser.Selector:
+		if name, ok := node.Value.(*parser.Ident); ok {
+			if binding := env.lookup(name.Name); binding != nil && binding.pkg != nil {
+				return c.packageMember(node, binding, env)
+			}
+		}
 		base := c.infer(node.Value, env)
 		if base.status != Checked {
 			return judgment{value: unknown{}, typ: unknown{}, status: base.status}
@@ -376,19 +392,7 @@ func (c *checker) declaration(decl parser.Decl, env environment) (environment, S
 			value, state = &functionValue{typ: signature, body: body.value}, combine(signatureState, body.status)
 		}
 	case *parser.ImportDecl:
-		c.error(node.Range(), "unsupported-import", "package loading is not implemented yet")
-		for _, spec := range node.Specs {
-			importPath, _ := strconv.Unquote(spec.Path.Text)
-			name := path.Base(importPath)
-			if spec.Name != nil {
-				name = spec.Name.Name
-			}
-			if name != "_" && name != "." && !env.current(name) {
-				env = env.add(&symbol{variable: variable{id: c.fresh(), name: name, typ: unknown{}}, status: Invalid, typeState: Invalid, span: spec.Range(), frame: env.frame})
-			}
-		}
-		c.info(decl, unknown{}, Invalid, env)
-		return env, Invalid
+		return c.importDeclaration(node, env)
 	}
 	env, state = c.bind(name, typ, value, state, typeState, env)
 	c.info(decl, typ, state, env)
