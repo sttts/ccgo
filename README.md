@@ -21,7 +21,7 @@ Inspired by [Go](https://go.dev/) for syntax,
 The editor uses [Monaco](https://microsoft.github.io/monaco-editor/).
 
 [Tutorial](web/tutorial.ccgo) · [Language](LANGUAGE.md) ·
-[IDE guide](IDE.md) · [Tactic design](TACTICS.md) · [Lean model of the logic](correctness/README.md)
+[IDE guide](IDE.md) · [Tactic design](TACTICS.md)
 
 ## Programs are proofs
 
@@ -181,10 +181,13 @@ The `?` remains the conjecture's open proof. See the
 ## Correctness
 
 The Go checker elaborates programs into a core that independently checks the
-result. The [Lean model](correctness/README.md) proves relative consistency for
-its formalized logical fragment; `lake build` checks that the audited theorems
-use no axioms. A proof connecting the full language and its implementation to
-that model remains open. See the [scope of the
+result.
+
+For extra peace of mind, I am exploring consistency through translation into
+Lean's kernel as a side experiment. **This verification work is unfinished.**
+The [current Lean model](correctness/README.md) proves relative consistency for
+a formalized logical fragment. Connecting it to the full language and its Go
+implementation remains open. See the [scope of the
 result](correctness/README.md#scope-of-the-result).
 
 ## Run it locally
