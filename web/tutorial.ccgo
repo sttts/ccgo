@@ -496,7 +496,7 @@ func DoubleNegationPractice(P Prop, p P) Not(Not(P)) {
 
 // 16. QUANTIFICATION AND EQUALITY
 // -------------------------------
-// A universal claim is a dependent function type into Prop.
+// ∀ x : T, P(x): a universal claim is a dependent function type into Prop.
 // The result P(x) can state a different proposition for each x.
 
 type ForAll(T Type, P func(T) Prop) func(x T) P(x)
@@ -528,7 +528,7 @@ func Cong(A, B Type, f func(A) B, x, y A, xy Equal(A, x, y)) Equal(B, f(x), f(y)
     return xy(func(t A) Prop { return Equal(B, f(x), f(t)) }, Refl(B, f(x)))
 }
 
-// Existential quantification packages a witness with evidence about it.
+// ∃ x : T, P(x): a witness together with evidence about it.
 // Like And, this Church encoding supplies both to a consumer proving R.
 type Exists(T Type, P func(T) Prop) func(R Prop, use func(x T, proof P(x)) R) R
 
@@ -538,13 +538,23 @@ func ExistsIntro(T Type, P func(T) Prop, x T, proof P(x)) Exists(T, P) {
     }
 }
 
-// There exists a boolean equal to true: choose true and prove reflexivity.
+// ∃ b : bool, b = true: choose true and prove reflexivity.
 func TrueWitness() Exists(bool, func(b bool) Prop { return Equal(bool, b, true) }) {
     return ExistsIntro(bool,
         func(b bool) Prop { return Equal(bool, b, true) },
         true, Refl(bool, true),
     )
 }
+
+// Same quantifiers, now dressed for a mathematics paper. No new proof rules!
+// ∀ and ∃ are ordinary names here: calls still use explicit Go-style arguments.
+type ∀(T Type, P func(T) Prop) = ForAll(T, P)
+type ∃(T Type, P func(T) Prop) = Exists(T, P)
+
+// ∀ b : bool, b = b; ∃ b : bool, b = true.
+var everyBooleanReflexive ∀(bool, func(b bool) Prop { return Equal(bool, b, b) }) =
+    func(b bool) Equal(bool, b, b) { return Refl(bool, b) }
+var someBooleanTrue ∃(bool, func(b bool) Prop { return Equal(bool, b, true) }) = TrueWitness()
 
 // 17. A SMALL THEORY OF BOOLEANS
 // ------------------------------
@@ -633,6 +643,10 @@ type List(T Type) sum {
 // Rec is generated, including its dependent type and computation rules.
 // Its universe parameter is inferred from the motive P. Returning a type
 // computes data; returning a proposition proves a statement by induction.
+// For a motive P, base z and successor step s, its computation rules are:
+// Nat.Rec(P, z, s, zero)        → z
+// Nat.Rec(P, z, s, Nat{Succ:k}) → s(k, Nat.Rec(P, z, s, k))
+// The step receives both k and its already computed recursive result ih.
 func NatAdd(n Nat, m Nat) Nat {
     return Nat.Rec(
         func(Nat) Type { return Nat },
@@ -644,6 +658,7 @@ func NatAdd(n Nat, m Nat) Nat {
 
 // Direct recursive calls must decrease the same inductive argument.
 // A call on n again, or on Nat{Succ: k}, is rejected here.
+// n rec Nat selects n as the recursive argument; m may stay unchanged.
 func NatAddDirect(n rec Nat, m Nat) Nat {
     switch n {
     case Nat{Zero: _}: return m
@@ -662,6 +677,7 @@ func NatInduction(P func(Nat) Prop, base P(zero), step func(n Nat, ih P(n)) P(Na
 
 // This proves an equation for every n, rather than just computing a closed
 // example. Cong lifts the induction hypothesis through the Succ constructor.
+// ∀ n : Nat, NatAdd(n, zero) = n.
 func NatAddZero(n Nat) Equal(Nat, NatAdd(n, zero), n) {
     return Nat.Rec(
         func(k Nat) Prop { return Equal(Nat, NatAdd(k, zero), k) },
@@ -672,6 +688,20 @@ func NatAddZero(n Nat) Equal(Nat, NatAdd(n, zero), n) {
         n,
     )
 }
+
+// The same induction written with a direct recursive call. Matching finds k;
+// NatAddZeroDirect(k) constructs the induction hypothesis for that smaller k.
+func NatAddZeroDirect(n rec Nat) Equal(Nat, NatAdd(n, zero), n) {
+    switch n {
+    case Nat{Zero: _}: return Refl(Nat, zero)
+    case Nat{Succ: k}:
+        return Cong(Nat, Nat, func(x Nat) Nat { return Nat{Succ: x} },
+            NatAdd(k, zero), k, NatAddZeroDirect(k))
+    }
+}
+
+var additionIdentity ForAll(Nat, func(n Nat) Prop { return Equal(Nat, NatAdd(n, zero), n) }) = NatAddZero
+var additionIdentityDirect Equal(Nat, NatAdd(two, zero), two) = NatAddZeroDirect(two)
 
 // A semicolon separates uniform parameters from indices. Constructors
 // determine the result's index; the tail is one element shorter.
@@ -759,8 +789,19 @@ func BranchState(b bool) int {
 var branchTrue Equal(int, BranchState(true), 22) = Refl(int, 22)
 var branchFalse Equal(int, BranchState(false), 11) = Refl(int, 11)
 
-// Loops become recursive helpers over their carried local state. Every next
-// iteration must decrease one common inductive argument. Accumulators may grow.
+// First count with a tail-recursive helper: rest decreases, count may grow.
+// rec marks the selected function parameter; Nat and the arity stay unchanged.
+func NaturalCountRecursive(rest rec Nat, count int) int {
+    switch rest {
+    case Nat{Zero: _}: return count
+    case Nat{Succ: k}: return NaturalCountRecursive(k, count + 1)
+    }
+}
+var countedRecursively Equal(int, NaturalCountRecursive(two, 0), 2) = Refl(int, 2)
+
+// The imperative version carries the same two values across iterations.
+// The loop infers rest as its decreasing state; no rec annotation is needed.
+// rest = k selects a stored child, while count++ grows the accumulator.
 func NaturalCount(rest Nat) int {
     var count = 0
     for {
@@ -775,9 +816,9 @@ var countedTwo Equal(int, NaturalCount(two), 2) = Refl(int, 2)
 // the nearest loop or switch, as in Go. Block-local names do not escape.
 // A loop with an unchanged or growing rest is rejected. General integer loops
 // need a termination measure; syntax for such measures is still a future step.
-// The rec marker on NatAddDirect chooses its decreasing parameter. It does
-// not change Nat, argument count, or introduce currying. Older unmarked direct
-// definitions still infer a common decreasing inductive argument.
+// Calling NaturalCountRecursive(rest, count + 1) without reducing rest is
+// likewise rejected. rec selects an argument; it does not assume termination.
+// Unmarked direct definitions can also infer a common decreasing argument.
 // Core Let nodes retain sharing; Case examines constructors without computing
 // induction hypotheses. Only .Rec or explicit recursion performs induction.
 // The independent core checker rechecks types, cases, positivity and descent.

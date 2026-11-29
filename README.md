@@ -79,7 +79,11 @@ package proofs
 
 type True func(P Prop, p P) P
 type False func(P Prop) P
+
+// ∀ x : T, P(x).
 type ForAll(T Type, P func(T) Prop) func(x T) P(x)
+
+// ∃ x : T, P(x).
 type Exists(T Type, P func(T) Prop) func(R Prop, use func(x T, proof P(x)) R) R
 
 var truth True = func(P Prop, p P) P { return p }
@@ -102,19 +106,32 @@ func Refl(T Type, x T) Equal(T, x, x) {
     }
 }
 
-// Every integer equals itself.
+// Congruence transports equality through a function.
+func Cong(A, B Type, f func(A) B, x, y A, xy Equal(A, x, y)) Equal(B, f(x), f(y)) {
+    return xy(func(t A) Prop { return Equal(B, f(x), f(t)) }, Refl(B, f(x)))
+}
+
+// ∀ x : int, x = x.
 var reflexivity ForAll(int, func(x int) Prop { return Equal(int, x, x) }) =
     func(x int) Equal(int, x, x) { return Refl(int, x) }
 
-// There exists an integer equal to 42.
+// ∃ x : int, x = 42.
 var witness Exists(int, func(x int) Prop { return Equal(int, x, 42) }) =
     ExistsIntro(int, func(x int) Prop { return Equal(int, x, 42) }, 42, Refl(int, 42))
+
+// Same proofs, now dressed for a mathematics paper.
+type ∀(T Type, P func(T) Prop) = ForAll(T, P)
+type ∃(T Type, P func(T) Prop) = Exists(T, P)
+var unicodeReflexivity ∀(int, func(x int) Prop { return Equal(int, x, x) }) = reflexivity
+var unicodeWitness ∃(int, func(x int) Prop { return Equal(int, x, 42) }) = witness
 ```
 
 `True` has a proof; a proof of `False` would prove any proposition.
 `ForAll(T, P)` proves `P(x)` for every `x`; `Exists(T, P)` supplies a witness
 and its proof to a consumer. These definitions use functions alone.
 `Refl` proves `x = x` by returning the evidence unchanged.
+`∀` and `∃` are optional ordinary names for these same quantifiers; their
+calls retain Go-style argument lists.
 
 ## Types are values
 
@@ -181,6 +198,79 @@ The [tutorial](web/tutorial.ccgo) continues through conjunction, disjunction,
 boolean laws, induction, indexed vectors, the ASCII lambda cube and universes.
 Small `?` exercises have hints and solutions. A `?` is an open proof or program
 term; `_` is an ignored binder or pattern wildcard.
+
+## Induction and recursion
+
+Every inductive `sum` gets a dependent recursion operator, `.Rec`. Its motive
+chooses a result type for each input; each recursive constructor field supplies
+an already computed result. Here is addition, followed by a proof of
+**∀ n : Nat, n + 0 = n**, using `Equal`, `Refl` and `Cong` from above:
+
+```go
+type Nat sum { Zero struct{}; Succ Nat }
+var zero Nat = Nat{Zero: {}}
+var one Nat = Nat{Succ: zero}
+var two Nat = Nat{Succ: one}
+
+func Add(n, m Nat) Nat {
+    return Nat.Rec(
+        func(Nat) Type { return Nat },
+        m,
+        func(k Nat, ih Nat) Nat { return Nat{Succ: ih} },
+        n,
+    )
+}
+
+func AddZero(n Nat) Equal(Nat, Add(n, zero), n) {
+    return Nat.Rec(
+        func(k Nat) Prop { return Equal(Nat, Add(k, zero), k) },
+        Refl(Nat, zero),
+        func(k Nat, ih Equal(Nat, Add(k, zero), k)) Equal(Nat, Add(Nat{Succ: k}, zero), Nat{Succ: k}) {
+            return Cong(Nat, Nat, func(x Nat) Nat { return Nat{Succ: x} }, Add(k, zero), k, ih)
+        },
+        n,
+    )
+}
+
+var twoPlusZero Equal(Nat, Add(two, zero), two) = AddZero(two)
+```
+
+At `Zero`, `.Rec` returns the base case. At `Succ(k)`, it calls the step with
+`k` and the recursive result for `k`. For `AddZero`, that result `ih` is the
+induction hypothesis; `Cong` lifts it through `Succ`.
+
+### Imperative syntax and the recursive argument
+
+Direct recursion selects its decreasing argument with `rec`. The following
+helper and loop compute the same count using the `Nat` definitions above:
+
+```go
+func CountRecursive(rest rec Nat, count int) int {
+    switch rest {
+    case Nat{Zero: _}: return count
+    case Nat{Succ: k}: return CountRecursive(k, count + 1)
+    }
+}
+
+func Count(rest Nat) int {
+    var count = 0
+    for {
+        switch rest {
+        case Nat{Zero: _}: return count
+        case Nat{Succ: k}: rest = k; count++
+        }
+    }
+}
+
+var recursiveCount int = CountRecursive(two, 0) // 2
+var imperativeCount int = Count(two)          // 2
+```
+
+`rest rec Nat` keeps the type `Nat` and the same argument list. The recursive
+call must use a strictly smaller stored child such as `k`; an unchanged or
+reconstructed argument is rejected. The loop infers the same decrease from
+`rest = k` while its accumulator grows. Assignments become immutable variable
+versions, and the loop becomes a recursive helper checked by the core.
 
 ## Lean Go: interactive proofs
 
