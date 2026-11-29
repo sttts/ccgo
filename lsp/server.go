@@ -125,13 +125,14 @@ func (s *Server) dispatch(req request, output *[]json.RawMessage) (any, error) {
 			s.recheck(output)
 		}
 		return map[string]any{"module": module.Path, "files": module.Filenames()}, nil
-	case "textDocument/hover", "textDocument/completion", "textDocument/definition", "textDocument/documentSymbol", "ccgo/inspect", "ccgo/check":
+	case "textDocument/hover", "textDocument/completion", "textDocument/definition", "textDocument/documentSymbol", "ccgo/inspect", "ccgo/check", "ccgo/evaluate":
 		var params struct {
 			TextDocument struct {
 				URI string `json:"uri"`
 			} `json:"textDocument"`
 			Position Position `json:"position"`
 			Version  *int     `json:"version"`
+			Range    *Range   `json:"range"`
 		}
 		if err := json.Unmarshal(req.Params, &params); err != nil {
 			return nil, invalid("invalid document parameters")
@@ -154,6 +155,20 @@ func (s *Server) dispatch(req request, output *[]json.RawMessage) (any, error) {
 		offset, err := doc.offset(params.Position)
 		if err != nil {
 			return nil, err
+		}
+		if req.Method == "ccgo/evaluate" {
+			end := offset
+			if params.Range != nil {
+				offset, err = doc.offset(params.Range.Start)
+				if err != nil {
+					return nil, err
+				}
+				end, err = doc.offset(params.Range.End)
+				if err != nil || end < offset {
+					return nil, invalid("invalid evaluation selection")
+				}
+			}
+			return doc.evaluate(offset, end), nil
 		}
 		switch req.Method {
 		case "textDocument/hover":

@@ -24,6 +24,7 @@ type document struct {
 	module      *typecheck.Module
 	rootURI     string
 	coordinates map[string]*document
+	evalTargets []EvaluationTarget
 }
 
 func checkDocument(uri, text string, version int) *document {
@@ -202,6 +203,7 @@ func (d *document) inspect(offset int) Inspection {
 		}
 	}
 	inspection.ContextGroups = d.contextGroups(offset)
+	inspection.EvaluationTargets = d.evaluationTargets()
 	return inspection
 }
 

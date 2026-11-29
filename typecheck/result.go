@@ -63,6 +63,7 @@ type Info struct {
 	Definition *parser.Span
 	scope      *scope
 	typ        term
+	value      term
 }
 
 type Result struct {

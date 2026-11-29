@@ -59,16 +59,17 @@ type Selection struct {
 }
 
 type Inspection struct {
-	URI            string         `json:"uri"`
-	Version        int            `json:"version"`
-	Status         string         `json:"status"`
-	Selection      *Selection     `json:"selection"`
-	Context        []Binding      `json:"context"`
-	Goals          []Goal         `json:"goals"`
-	Errors         int            `json:"errors"`
-	CheckMillis    float64        `json:"checkMillis"`
-	PendingImports int            `json:"pendingImports"`
-	ContextGroups  []ContextGroup `json:"contextGroups"`
+	URI               string             `json:"uri"`
+	Version           int                `json:"version"`
+	Status            string             `json:"status"`
+	Selection         *Selection         `json:"selection"`
+	Context           []Binding          `json:"context"`
+	Goals             []Goal             `json:"goals"`
+	Errors            int                `json:"errors"`
+	CheckMillis       float64            `json:"checkMillis"`
+	PendingImports    int                `json:"pendingImports"`
+	ContextGroups     []ContextGroup     `json:"contextGroups"`
+	EvaluationTargets []EvaluationTarget `json:"evaluationTargets"`
 }
 
 type ContextGroup struct {

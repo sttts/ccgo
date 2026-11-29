@@ -192,6 +192,7 @@ func (c *checker) expression(expr parser.Expr, env environment, expected term) (
 			value = bad()
 		}
 		c.info(expr, value.typ, value.status, env)
+		c.result.Infos[len(c.result.Infos)-1].value = value.value
 	}()
 	switch node := expr.(type) {
 	case *parser.Hole:
