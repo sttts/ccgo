@@ -7,6 +7,11 @@ dependent functions and proofs, using the same language constructs.**
 
 **Don't bet your next Millennium Prize Problem proof on it. 😉**
 
+Foundations: [Calculus of Constructions](https://courses.grainger.illinois.edu/cs522/sp2016/TheCalculusOfConstructions.pdf)
+by [Thierry Coquand](https://www.chalmers.se/en/persons/coquand/) and Gérard Huet;
+[Calculus of Inductive Constructions](https://docs.rocq-prover.org/master/refman/language/cic.html),
+with [Coquand and Paulin's inductive types](https://link.springer.com/chapter/10.1007/3-540-52335-9_47).
+
 Inspired by [Go](https://go.dev/) for syntax,
 [Rocq/Coq](https://rocq-prover.org/) and [Lean](https://lean-lang.org/) for proofs,
 [Proof General](https://proofgeneral.github.io/) for proof feedback, and
