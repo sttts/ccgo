@@ -68,3 +68,15 @@ func TestVerifierRechecksStructuralRecursion(t *testing.T) {
 		t.Fatal("forged negative definition accepted")
 	}
 }
+
+func TestVerifierRejectsNegativeMutualDefinitions(t *testing.T) {
+	k := &Kernel{Remaining: 100000}
+	a := &DataDefinition{ID: FreshIdentity(), Name: "A", Kind: Universe(1), Complete: true}
+	b := &DataDefinition{ID: FreshIdentity(), Name: "B", Kind: Universe(1), Complete: true}
+	at, bt := &DataType{Definition: a}, &DataType{Definition: b}
+	a.Constructors = []Constructor{{Name: "C", Payload: bt}}
+	b.Constructors = []Constructor{{Name: "D", Payload: k.FunctionType([]Parameter{{ID: FreshIdentity(), Type: at}}, Primitive("int"))}}
+	if Verify(at, Universe(1)) == nil {
+		t.Fatal("negative mutual cycle bypassed independent positivity checking")
+	}
+}

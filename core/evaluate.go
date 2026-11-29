@@ -43,6 +43,7 @@ type evaluationFrame struct {
 type machine struct {
 	k          *Kernel
 	references map[*Reference]*runtimeValue
+	quoted     map[*runtimeValue]Term
 }
 
 const (
@@ -377,6 +378,17 @@ func cloneBindings(bound map[uint64]bool) map[uint64]bool {
 	return inner
 }
 func (m *machine) quote(value *runtimeValue) Term {
+	if m.quoted == nil {
+		m.quoted = map[*runtimeValue]Term{}
+	}
+	if cached := m.quoted[value]; cached != nil {
+		return cached
+	}
+	result := m.quoteValue(value)
+	m.quoted[value] = result
+	return result
+}
+func (m *machine) quoteValue(value *runtimeValue) Term {
 	if !m.k.Step() {
 		return Unknown{}
 	}

@@ -9,9 +9,15 @@ func (v *verifier) definition(d *DataDefinition) {
 	}
 	v.identities[d.ID] = d
 	if v.definitions[d] != 0 {
+		if v.definitions[d] == 1 && v.owner != d {
+			v.fail("mutually recursive inductive definitions require a joint positivity check")
+		}
 		return
 	}
 	v.definitions[d] = 1
+	previousOwner := v.owner
+	v.owner = d
+	defer func() { v.owner = previousOwner }()
 	env := v.telescope(d.Params, verificationScope{})
 	v.sort(d.Kind, env)
 	if _, ok := v.k.SortLevel(d.Kind); !ok {

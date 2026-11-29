@@ -53,3 +53,16 @@ func Post(rest Nat) int {
 var post [Post(two)-2]int=[0]int{}
 `)
 }
+
+func TestOpenLoopAndRecursiveArgumentsRemainGoals(t *testing.T) {
+	for _, source := range []string{
+		naturalNumbers + `func Open(n Nat) int {for {switch n {case Nat{Zero:_}:return 0;case Nat{Succ:k}:n=?}}}`,
+		naturalNumbers + `func Open(n rec Nat) Nat {return Open(?)}`,
+		`func Open() int {for false {var x int=?};return 0}`,
+	} {
+		result := Check("open.ccgo", []byte(source))
+		if result.Status != Incomplete || len(result.Goals) != 1 || len(result.Diagnostics) != 0 {
+			t.Fatalf("open termination obligation treated as a completed or invalid proof: %s, %+v", result.Status, result.Diagnostics)
+		}
+	}
+}

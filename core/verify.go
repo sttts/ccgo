@@ -26,7 +26,12 @@ func VerifyIn(value, expected Term, context []Parameter) (err error) {
 	v.shape(value, map[Term]bool{}, 0)
 	v.shape(expected, map[Term]bool{}, 0)
 	env := verificationScope{}
+	seenContext := map[uint64]bool{}
 	for _, p := range context {
+		if seenContext[p.ID] {
+			v.fail("duplicate context binder")
+		}
+		seenContext[p.ID] = true
 		v.sort(p.Type, env)
 		env = v.bind(env, p)
 	}
@@ -48,6 +53,7 @@ type verifier struct {
 	definitions map[*DataDefinition]uint8
 	identities  map[uint64]*DataDefinition
 	depth       int
+	owner       *DataDefinition
 	references  map[*Reference]bool
 	shaped      map[Term]bool
 }
@@ -359,6 +365,7 @@ func (v *verifier) infer(t Term, env verificationScope) Term {
 		if v.definitions[t.Definition] != 2 {
 			v.fail("elimination during inductive definition")
 		}
+		v.sort(t.Type, env)
 		canonical := v.k.MakeRecursor(t.Definition)
 		v.equal(t.Type, canonical.Type)
 		if canonical.UniverseParams != t.UniverseParams {

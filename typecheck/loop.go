@@ -107,7 +107,7 @@ func (c *checker) forStatement(node *parser.ForStmt, expected term, env environm
 	}
 	c.recursive, c.loop, c.continuation, c.breakTarget = previousRec, previousLoop, previousNext, previousBreak
 	lambda := &functionValue{Type: signature, Body: body.value}
-	if context.used {
+	if context.used && body.status == Checked {
 		lambda.Self = self.ID
 		found := false
 		for i, p := range params {

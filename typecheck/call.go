@@ -101,7 +101,7 @@ func (c *checker) call(node *parser.Call, env environment) judgment {
 		}
 		m.Locked = true
 	}
-	if self {
+	if self && state == Checked {
 		c.recursive.used = true
 		for i, root := range c.recursive.parameters {
 			if c.recursive.candidates[root] && !c.descends(values[i], root, env) {

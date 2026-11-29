@@ -370,6 +370,11 @@ func TestNestingLimit(t *testing.T) {
 
 func FuzzParse(f *testing.F) {
 	for _, seed := range []string{
+		"func F(b bool) int {var x=0;if b {x=?};return x}",
+		"func F(b bool) Type {return if b {int} else {string}}",
+		"type N sum {Z struct{};S N};func F(n rec N) N {return switch n {case N{Z:_}:n;case N{S:k}:F(k)}}",
+		"type N sum {Z struct{};S N};func F(n N) int {var x=0;for {switch n {case N{Z:_}:return x;case N{S:k}:n=k;x++}}}",
+
 		"", "?", "_", "var x = ?", "func F(T Type, x T) T { return x }",
 		"package p\nimport \"x/y\"\nvar v = ?",
 		"func Swap(A, B Type, a A, b B) (B, A) { return b, a }; var b, a = Swap(1, true)",
