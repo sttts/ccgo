@@ -1,0 +1,1482 @@
+# ccgo — Calculus of Constructions in Go syntax
+
+ccgo uses Go syntax to express the Calculus of Constructions. Inductive types
+and their automatically generated dependent eliminators extend that core to
+the Calculus of Inductive Constructions (CIC).
+
+The language extends Go with:
+
+- First-class types
+- Type constructors
+- Polymorphic functions
+- Dependent types
+- Dependent function types
+- Product and sum types
+- Inductive types
+- Automatically generated dependent eliminators
+- Propositions and proofs
+- A hierarchy of universes
+- Definitional equality
+- A pure, terminating fragment
+
+
+## 1. Universes
+
+Types are themselves expressions and have types.
+
+```go
+int     // : Type(0)
+string  // : Type(0)
+bool    // : Type(0)
+
+Type(0) // : Type(1)
+Type(1) // : Type(2)
+Type(2) // : Type(3)
+
+Prop    // : Type(0)
+```
+
+`Type` is shorthand for `Type(0)`.
+
+`Prop` is the universe of propositions. A value of a proposition is a
+proof of that proposition.
+
+`Sort` provides a common notation for propositions and types:
+
+```go
+Sort(0) // Prop
+Sort(1) // Type(0)
+Sort(2) // Type(1)
+```
+
+Universe levels may themselves be parameters of definitions.
+Universe parameters can generally be inferred by the compiler.
+
+
+## 2. Product Types
+
+Product types use the existing Go struct syntax.
+
+```go
+// Point is a product of two integers.
+type Point struct {
+    X int
+    Y int
+}
+
+var p Point = Point{X: 1, Y: 2}
+```
+
+The empty product is the unit type.
+
+```go
+// Unit has exactly one inhabitant.
+type Unit struct{}
+
+var unit Unit = Unit{}
+```
+
+
+## 3. Sum Types
+
+Sum types are introduced using the `sum` keyword.
+
+```go
+// Value is either an integer or a string.
+type Value sum {
+    Int    int
+    String string
+}
+
+var a Value = Value{Int: 42}
+var b Value = Value{String: "hello"}
+```
+
+A sum literal must specify exactly one alternative.
+
+The empty sum has no inhabitants.
+
+```go
+// Empty is an uninhabited type.
+type Empty sum {}
+```
+
+Sum types have no implicit zero value.
+
+
+## 4. Function Types
+
+Function types retain the existing Go syntax.
+
+```go
+// F is a non-dependent function type.
+type F func(int) int
+
+var f F = func(x int) int {
+    return x + 1
+}
+
+var x int = f(42)
+```
+
+Functions may return functions.
+
+```go
+// Add is a curried function type.
+type Add func(int) func(int) int
+
+var add Add = func(x int) func(int) int {
+    return func(y int) int {
+        return x + y
+    }
+}
+
+var result int = add(1)(2)
+```
+
+
+## 5. Type Constructors
+
+Type declarations may abstract over types.
+
+```go
+// Pair constructs a product type from two types.
+type Pair(A Type, B Type) struct {
+    First  A
+    Second B
+}
+
+var p Pair(int, string) = Pair(int, string){
+    First:  42,
+    Second: "hello",
+}
+```
+
+```go
+// Either constructs a sum type from two types.
+type Either(A Type, B Type) sum {
+    Left  A
+    Right B
+}
+
+var e Either(int, string) = Either(int, string){
+    Right: "hello",
+}
+```
+
+Type constructors can themselves be passed as arguments.
+
+```go
+// Constructor is the type of unary type constructors.
+type Constructor func(Type) Type
+
+// Optional constructs a type with an optional value.
+type Optional(T Type) sum {
+    None Unit
+    Some T
+}
+
+var constructor Constructor = Optional
+
+// Apply applies a type constructor to a type.
+type Apply(F Constructor, T Type) F(T)
+
+var value Apply(Optional, int) = Optional(int){Some: 42}
+```
+
+A type constructor is a function at the type level.
+It is not itself a type until its required arguments have been supplied.
+
+
+## 6. Polymorphic Functions
+
+Functions may abstract over types just as they abstract over values.
+
+```go
+// Identity is a polymorphic function type.
+type Identity func(T Type) func(T) T
+
+var identity Identity = func(T Type) func(T) T {
+    return func(t T) T {
+        return t
+    }
+}
+
+var i int = identity(int)(42)
+var s string = identity(string)("hello")
+```
+
+Multiple parameters may be combined.
+
+```go
+// Identity is a polymorphic function type with combined parameters.
+type Identity func(T Type, t T) T
+
+var identity Identity = func(T Type, t T) T {
+    return t
+}
+
+var i int = identity(int, 42)
+```
+
+Type arguments may be inferred.
+
+```go
+var i int = identity(42)
+```
+
+Polymorphic functions are first-class values.
+
+```go
+// UseIdentity takes a polymorphic function as an argument.
+func UseIdentity(f Identity) Pair(int, string) {
+    return Pair(int, string){
+        First:  f(int, 42),
+        Second: f(string, "hello"),
+    }
+}
+
+var p Pair(int, string) = UseIdentity(identity)
+```
+
+Polymorphism over `Type` is predicative.
+Polymorphism into `Prop` may be impredicative.
+
+
+## 7. Dependent Type Families
+
+Type declarations may abstract over ordinary values.
+
+```go
+// Vector is an array type indexed by its element type and length.
+type Vector(T Type, n Nat) [n]T
+
+var v Vector(int, 3) = Vector(int, 3){1, 2, 3}
+```
+
+Unlike ordinary Go array types, the length expression need not be a
+compile-time constant. It may refer to a bound term variable.
+
+Different indices generally produce different types.
+
+```go
+Vector(int, 3)
+Vector(int, 4)
+```
+
+Type families may abstract over both types and values.
+
+```go
+// Matrix is an array type indexed by its dimensions.
+type Matrix(T Type, rows Nat, columns Nat) [rows][columns]T
+
+var m Matrix(int, 2, 2) = Matrix(int, 2, 2){
+    {1, 2},
+    {3, 4},
+}
+```
+
+
+## 8. Dependent Function Types
+
+The type of a parameter or result may depend on preceding parameters.
+
+```go
+// Append is a dependent function type preserving the vector length.
+type Append func(
+    T Type,
+    n Nat,
+    v Vector(T, n),
+    x T,
+) Vector(T, n+1)
+
+var appendVector Append = func(
+    T Type,
+    n Nat,
+    v Vector(T, n),
+    x T,
+) Vector(T, n+1) {
+    return Vector(T, n+1){...v, x}
+}
+
+var v Vector(int, 3) = Vector(int, 3){1, 2, 3}
+
+var w Vector(int, 4) = appendVector(int, 3, v, 4)
+```
+
+All function types are therefore potentially dependent function types
+(Pi types).
+
+Ordinary function types and polymorphic function types are special cases
+of the same construct.
+
+
+## 9. Dependent Product Types
+
+The type of a struct field may depend on preceding fields.
+
+```go
+// SizedVector is a vector packaged together with its length.
+type SizedVector(T Type) struct {
+    N Nat
+    V Vector(T, N)
+}
+
+var v SizedVector(int) = SizedVector(int){
+    N: 3,
+    V: Vector(int, 3){1, 2, 3},
+}
+```
+
+Fields may also depend on fields containing types.
+
+```go
+// Dynamic packages a type together with a value of that type.
+type Dynamic struct {
+    T Type
+    V T
+}
+
+var a Dynamic = Dynamic{
+    T: int,
+    V: 42,
+}
+
+var b Dynamic = Dynamic{
+    T: string,
+    V: "hello",
+}
+```
+
+Such structures are dependent product types (Sigma types).
+
+Field projection preserves dependencies.
+
+```go
+var t Type = a.T
+var v a.T = a.V
+```
+
+Dependent fields cannot be mutated independently when doing so would
+invalidate the types of other fields.
+
+
+## 10. Type-Level Functions
+
+Types may be computed by ordinary function expressions.
+
+```go
+// Select selects one of two types.
+func Select(b bool, A Type, B Type) Type {
+    switch b {
+    case true:
+        return A
+    case false:
+        return B
+    }
+}
+
+var x Select(true, int, string) = 42
+var y Select(false, int, string) = "hello"
+```
+
+Type declarations with parameters are transparent abstractions.
+
+```go
+// Endomorphism constructs a function type.
+type Endomorphism(T Type) func(T) T
+```
+
+They are equivalent to type-valued functions.
+
+```go
+var Endomorphism = func(T Type) Type {
+    return func(T) T
+}
+```
+
+Functions used during type checking must belong to the pure,
+terminating fragment of the language.
+
+
+## 11. Inductive Types
+
+Inductive types are introduced as recursively defined sum types.
+
+No additional `inductive` keyword is required.
+
+### Natural Numbers
+
+```go
+// Nat is the inductive type of natural numbers.
+type Nat sum {
+    Zero Unit
+    Succ Nat
+}
+
+var zero Nat = Nat{Zero: Unit{}}
+var one Nat = Nat{Succ: zero}
+var two Nat = Nat{Succ: one}
+```
+
+### Lists
+
+```go
+// List is an inductive type parameterized by its element type.
+type List(T Type) sum {
+    Nil  Unit
+    Cons struct {
+        Head T
+        Tail List(T)
+    }
+}
+
+var list List(int) = List(int){Cons: {
+    Head: 1,
+    Tail: List(int){Cons: {
+        Head: 2,
+        Tail: List(int){Nil: Unit{}},
+    }},
+}}
+```
+
+### Trees
+
+```go
+// Tree is an inductive type with multiple recursive occurrences.
+type Tree(T Type) sum {
+    Leaf T
+    Node struct {
+        Left  Tree(T)
+        Right Tree(T)
+    }
+}
+
+var tree Tree(int) = Tree(int){Node: {
+    Left:  Tree(int){Leaf: 1},
+    Right: Tree(int){Leaf: 2},
+}}
+```
+
+Inductive definitions must be strictly positive.
+
+Recursive occurrences are permitted in constructor fields but not
+in negative positions such as function argument types.
+
+```go
+// Valid is a strictly positive inductive type.
+type Valid sum {
+    Leaf Unit
+    Node Valid
+}
+```
+
+```go
+// Invalid is rejected by the compiler.
+type Invalid sum {
+    Node func(Invalid) int
+}
+```
+
+The compiler introduces any necessary indirection in the runtime
+representation of inductive values.
+
+Inductive values represent finite, immutable constructions.
+They cannot contain cyclic references to themselves.
+
+
+## 12. Indexed Inductive Types
+
+Inductive types may additionally have indices.
+
+Each constructor specifies the indices of its resulting type.
+
+```go
+// Vec is an inductive list indexed by its length.
+type Vec(T Type; n Nat) sum {
+    Nil Unit -> Vec(T, zero)
+
+    Cons struct {
+        N    Nat
+        Head T
+        Tail Vec(T, N)
+    } -> Vec(T, Nat{Succ: N})
+}
+
+var empty Vec(int, zero) = Vec(int, zero){Nil: Unit{}}
+
+var single Vec(int, one) = Vec(int, one){Cons: {
+    N:    zero,
+    Head: 42,
+    Tail: empty,
+}}
+```
+
+The semicolon separates uniform parameters from indices.
+
+Parameters remain unchanged across recursive occurrences.
+Indices may vary between constructors and recursive occurrences.
+
+Constructor applications determine or constrain the resulting indices.
+
+The compiler may infer indices from constructor arguments.
+
+
+## 13. Automatically Generated Eliminators
+
+Every inductive type automatically receives a dependent eliminator
+named `Rec`.
+
+The eliminator is generated by the compiler, including its type and
+its computation rules.
+
+### Natural Numbers
+
+```go
+// Nat is the inductive type of natural numbers.
+type Nat sum {
+    Zero Unit
+    Succ Nat
+}
+```
+
+The compiler generates the equivalent of:
+
+```go
+// Nat.Rec is the universe-polymorphic dependent eliminator for Nat.
+func Nat.Rec(
+    P func(Nat) Sort(u),
+    zero P(Nat{Zero: Unit{}}),
+    succ func(n Nat, ih P(n)) P(Nat{Succ: n}),
+    n Nat,
+) P(n)
+```
+
+`P` describes the result type for every possible natural number.
+
+For every constructor, the caller provides a corresponding case.
+
+For every directly recursive constructor argument, the corresponding
+case receives an additional recursively computed result.
+
+This is the induction hypothesis when the result type is a proposition.
+
+### Computation Rules
+
+```go
+Nat.Rec(P, z, s, Nat{Zero: Unit{}})
+```
+
+reduces to:
+
+```go
+z
+```
+
+And:
+
+```go
+Nat.Rec(P, z, s, Nat{Succ: n})
+```
+
+reduces to:
+
+```go
+s(n, Nat.Rec(P, z, s, n))
+```
+
+These are definitional reductions, not merely runtime equivalences.
+
+### Lists
+
+For `List`, the compiler generates:
+
+```go
+// List.Rec is the dependent eliminator for List.
+func List.Rec(
+    T Type,
+    P func(List(T)) Sort(u),
+    nil P(List(T){Nil: Unit{}}),
+    cons func(
+        head T,
+        tail List(T),
+        ih P(tail),
+    ) P(List(T){Cons: {Head: head, Tail: tail}}),
+    list List(T),
+) P(list)
+```
+
+### Trees
+
+For `Tree`, the compiler generates:
+
+```go
+// Tree.Rec is the dependent eliminator for Tree.
+func Tree.Rec(
+    T Type,
+    P func(Tree(T)) Sort(u),
+    leaf func(x T) P(Tree(T){Leaf: x}),
+    node func(
+        left Tree(T),
+        right Tree(T),
+        ihLeft P(left),
+        ihRight P(right),
+    ) P(Tree(T){Node: {
+        Left:  left,
+        Right: right,
+    }}),
+    tree Tree(T),
+) P(tree)
+```
+
+### Indexed Inductive Types
+
+For `Vec`, the motive abstracts over both the index and the value.
+
+```go
+// Vec.Rec is the dependent eliminator for Vec.
+func Vec.Rec(
+    T Type,
+    P func(n Nat, v Vec(T, n)) Sort(u),
+    nil P(zero, Vec(T, zero){Nil: Unit{}}),
+    cons func(
+        n Nat,
+        head T,
+        tail Vec(T, n),
+        ih P(n, tail),
+    ) P(
+        Nat{Succ: n},
+        Vec(T, Nat{Succ: n}){Cons: {
+            N:    n,
+            Head: head,
+            Tail: tail,
+        }},
+    ),
+    n Nat,
+    v Vec(T, n),
+) P(n, v)
+```
+
+The compiler derives the motive and the constructor cases from the
+inductive declaration, including all index dependencies.
+
+
+## 14. Iteration and Recursion
+
+Recursion is a special case of dependent elimination in which the
+result type does not depend on the input value.
+
+```go
+// Add computes addition by primitive recursion.
+func Add(n Nat, m Nat) Nat {
+    return Nat.Rec(
+        func(Nat) Type { return Nat },
+        m,
+        func(k Nat, ih Nat) Nat {
+            return Nat{Succ: ih}
+        },
+        n,
+    )
+}
+```
+
+```go
+// Length computes the length of a list.
+func Length(T Type, list List(T)) Nat {
+    return List.Rec(
+        T,
+        func(List(T)) Type { return Nat },
+        zero,
+        func(head T, tail List(T), ih Nat) Nat {
+            return Nat{Succ: ih}
+        },
+        list,
+    )
+}
+```
+
+```go
+// Map applies a function to every element of a list.
+func Map(A Type, B Type, f func(A) B, list List(A)) List(B) {
+    return List.Rec(
+        A,
+        func(List(A)) Type { return List(B) },
+        List(B){Nil: Unit{}},
+        func(head A, tail List(A), ih List(B)) List(B) {
+            return List(B){Cons: {
+                Head: f(head),
+                Tail: ih,
+            }}
+        },
+        list,
+    )
+}
+```
+
+```go
+// Fold folds a list into a value of an arbitrary type.
+func Fold(A Type, B Type, z B, f func(A, B) B, list List(A)) B {
+    return List.Rec(
+        A,
+        func(List(A)) Type { return B },
+        z,
+        func(head A, tail List(A), ih B) B {
+            return f(head, ih)
+        },
+        list,
+    )
+}
+```
+
+Iteration, primitive recursion and induction are not separate
+primitive language constructs.
+
+They are different applications of the same dependent eliminator.
+
+
+## 15. Pattern Matching
+
+The existing Go switch syntax is extended with constructor patterns.
+
+```go
+// IsZero determines whether a natural number is zero.
+func IsZero(n Nat) bool {
+    switch n {
+    case Nat{Zero: _}:
+        return true
+    case Nat{Succ: k}:
+        return false
+    }
+}
+```
+
+Patterns may introduce variables and may be nested.
+
+```go
+// Head returns the first element of a list, if present.
+func Head(T Type, list List(T)) Optional(T) {
+    switch list {
+    case List(T){Nil: _}:
+        return Optional(T){None: Unit{}}
+    case List(T){Cons: {Head: x, Tail: _}}:
+        return Optional(T){Some: x}
+    }
+}
+```
+
+The compiler checks pattern matching for exhaustiveness.
+
+For indexed inductive types, impossible constructor cases need
+not be provided.
+
+
+## 16. Structural Recursion
+
+Functions may be written using direct structural recursion instead
+of explicitly applying generated eliminators.
+
+```go
+// Add computes addition by structural recursion.
+func Add(n Nat, m Nat) Nat {
+    switch n {
+    case Nat{Zero: _}:
+        return m
+    case Nat{Succ: k}:
+        return Nat{Succ: Add(k, m)}
+    }
+}
+```
+
+```go
+// Length computes the length of a list.
+func Length(T Type, list List(T)) Nat {
+    switch list {
+    case List(T){Nil: _}:
+        return zero
+    case List(T){Cons: {Head: _, Tail: tail}}:
+        return Nat{Succ: Length(T, tail)}
+    }
+}
+```
+
+The compiler verifies that recursive calls operate on structurally
+smaller values.
+
+Accepted structural recursion is elaborated into applications of
+inductive eliminators.
+
+Pattern matching and structural recursion are therefore convenient
+surface syntax, not additional logical primitives.
+
+More general terminating recursion may be expressed using
+well-founded recursion and termination proofs.
+
+
+## 17. Dependent Pattern Matching
+
+Pattern matching refines both values and their types.
+
+```go
+// Head returns the first element of a non-empty vector.
+func Head(T Type, n Nat, v Vec(T, Nat{Succ: n})) T {
+    switch v {
+    case Vec(T, Nat{Succ: n}){Cons: {Head: x, Tail: _}}:
+        return x
+    }
+}
+```
+
+There is no `Nil` case because the index of a nil vector is zero.
+
+```go
+// Tail removes the first element of a non-empty vector.
+func Tail(T Type, n Nat, v Vec(T, Nat{Succ: n})) Vec(T, n) {
+    switch v {
+    case Vec(T, Nat{Succ: n}){Cons: {Head: _, Tail: tail}}:
+        return tail
+    }
+}
+```
+
+The compiler refines the types of constructor fields and the expected
+result type in each branch.
+
+
+## 18. Propositions
+
+Propositions are types living in the distinguished universe `Prop`.
+
+```go
+// True is the inhabited proposition.
+type True = Prop struct{}
+
+var truth True = True{}
+```
+
+```go
+// False is the uninhabited proposition.
+type False = Prop sum {}
+```
+
+The annotation `Prop` declares that the resulting type is a proposition
+rather than an ordinary data type.
+
+Logical implication is a function type between propositions.
+
+```go
+// Implies constructs an implication.
+type Implies(P Prop, Q Prop) func(P) Q
+```
+
+Logical negation is implication into `False`.
+
+```go
+// Not constructs the negation of a proposition.
+type Not(P Prop) func(P) False
+```
+
+Conjunction is a propositional product.
+
+```go
+// And constructs the conjunction of two propositions.
+type And(P Prop, Q Prop) = Prop struct {
+    Left  P
+    Right Q
+}
+```
+
+Disjunction is a propositional sum.
+
+```go
+// Or constructs the disjunction of two propositions.
+type Or(P Prop, Q Prop) = Prop sum {
+    Left  P
+    Right Q
+}
+```
+
+Universal quantification is a dependent function type into `Prop`.
+
+```go
+// ForAll constructs a universally quantified proposition.
+type ForAll(T Type, P func(T) Prop) func(x T) P(x)
+```
+
+Existential quantification is a propositional dependent product.
+
+```go
+// Exists constructs an existential proposition.
+type Exists(T Type, P func(T) Prop) = Prop struct {
+    Witness T
+    Proof   P(Witness)
+}
+```
+
+Unlike an ordinary dependent product, a propositional existential
+does not generally permit extraction of computational data.
+
+
+## 19. Impredicativity
+
+The universe `Prop` is impredicative.
+
+A function type whose result is a proposition is itself a proposition,
+even if it quantifies over types or propositions.
+
+```go
+// TrueChurch is the impredicative encoding of truth.
+type TrueChurch func(P Prop) func(P) P
+
+var truth TrueChurch = func(P Prop) func(P) P {
+    return func(p P) P {
+        return p
+    }
+}
+```
+
+```go
+// FalseChurch is the impredicative encoding of falsity.
+type FalseChurch func(P Prop) P
+```
+
+```go
+// AndChurch is the impredicative encoding of conjunction.
+type AndChurch(P Prop, Q Prop) func(
+    R Prop,
+    f func(P, Q) R,
+) R
+```
+
+```go
+// OrChurch is the impredicative encoding of disjunction.
+type OrChurch(P Prop, Q Prop) func(
+    R Prop,
+    left func(P) R,
+    right func(Q) R,
+) R
+```
+
+The ordinary `Type` universes remain predicative.
+
+In particular, quantification over `Type(0)` with a result in
+`Type(0)` generally produces a type in `Type(1)`.
+
+
+## 20. Equality
+
+Equality is an indexed inductive proposition.
+
+```go
+// Equal is the propositional equality of two values.
+type Equal(T Type; x T, y T) = Prop sum {
+    Refl struct {
+        Value T
+    } -> Equal(T, Value, Value)
+}
+
+var eq Equal(int, 42, 42) = Equal(int, 42, 42){Refl: {
+    Value: 42,
+}}
+```
+
+The compiler generates the dependent eliminator for equality just as
+for other inductive types.
+
+Equality permits substitution in dependent types.
+
+```go
+// Transport transports a value along an equality proof.
+func Transport(
+    T Type,
+    P func(T) Type,
+    x T,
+    y T,
+    eq Equal(T, x, y),
+    value P(x),
+) P(y) {
+    switch eq {
+    case Equal(T, x, y){Refl: {Value: _}}:
+        return value
+    }
+}
+```
+
+Within the `Refl` case, the compiler refines `x` and `y` to the same value.
+
+Transport is the fundamental mechanism for using propositional equality
+in dependent types.
+
+
+## 21. Proofs
+
+A proof is an inhabitant of a proposition.
+
+There is no separate proof language.
+
+```go
+// AndComm proves the commutativity of conjunction.
+func AndComm(P Prop, Q Prop, p And(P, Q)) And(Q, P) {
+    return And(Q, P){
+        Left:  p.Right,
+        Right: p.Left,
+    }
+}
+```
+
+```go
+// EqSym proves the symmetry of equality.
+func EqSym(T Type, x T, y T, eq Equal(T, x, y)) Equal(T, y, x) {
+    switch eq {
+    case Equal(T, x, y){Refl: {Value: v}}:
+        return Equal(T, v, v){Refl: {Value: v}}
+    }
+}
+```
+
+```go
+// EqTrans proves the transitivity of equality.
+func EqTrans(
+    T Type,
+    x T,
+    y T,
+    z T,
+    p Equal(T, x, y),
+    q Equal(T, y, z),
+) Equal(T, x, z) {
+    switch p {
+    case Equal(T, x, y){Refl: {Value: _}}:
+        return q
+    }
+}
+```
+
+Proof construction and ordinary programming use the same syntax
+and the same fundamental language constructs.
+
+
+## 22. Induction
+
+Induction is an application of an inductive eliminator with a
+propositional motive.
+
+```go
+// AddZeroRight proves that adding zero preserves a natural number.
+func AddZeroRight(n Nat) Equal(Nat, Add(n, zero), n) {
+    return Nat.Rec(
+        func(k Nat) Prop {
+            return Equal(Nat, Add(k, zero), k)
+        },
+
+        Equal(Nat, zero, zero){Refl: {Value: zero}},
+
+        func(
+            k Nat,
+            ih Equal(Nat, Add(k, zero), k),
+        ) Equal(Nat, Add(Nat{Succ: k}, zero), Nat{Succ: k}) {
+            return Congruence(
+                Nat,
+                Nat,
+                func(x Nat) Nat { return Nat{Succ: x} },
+                Add(k, zero),
+                k,
+                ih,
+            )
+        },
+
+        n,
+    )
+}
+```
+
+The induction hypothesis is the recursively computed proof for
+the smaller natural number.
+
+The required congruence theorem is itself an ordinary function.
+
+```go
+// Congruence proves that functions preserve equality.
+func Congruence(
+    A Type,
+    B Type,
+    f func(A) B,
+    x A,
+    y A,
+    eq Equal(A, x, y),
+) Equal(B, f(x), f(y)) {
+    switch eq {
+    case Equal(A, x, y){Refl: {Value: v}}:
+        return Equal(B, f(v), f(v)){Refl: {Value: f(v)}}
+    }
+}
+```
+
+Inductive proofs may also use structural recursion directly.
+
+```go
+// AddZeroRight proves that adding zero preserves a natural number.
+func AddZeroRight(n Nat) Equal(Nat, Add(n, zero), n) {
+    switch n {
+    case Nat{Zero: _}:
+        return Equal(Nat, zero, zero){Refl: {Value: zero}}
+
+    case Nat{Succ: k}:
+        return Congruence(
+            Nat,
+            Nat,
+            func(x Nat) Nat { return Nat{Succ: x} },
+            Add(k, zero),
+            k,
+            AddZeroRight(k),
+        )
+    }
+}
+```
+
+
+## 23. Definitional Equality
+
+The compiler compares types up to computation.
+
+```go
+type Identity(T Type) T
+
+var x Identity(int) = 42
+```
+
+Function application reduces by substitution.
+
+```go
+func Double(n Nat) Nat {
+    return Add(n, n)
+}
+
+var v Vector(int, Double(two)) = Vector(int, 4){1, 2, 3, 4}
+```
+
+Inductive eliminators reduce when their constructor argument is known.
+
+```go
+Add(zero, n)
+```
+
+is definitionally equal to:
+
+```go
+n
+```
+
+Consequently, no explicit proof is required to establish their equality.
+
+```go
+// AddZeroLeft proves an equality that holds definitionally.
+func AddZeroLeft(n Nat) Equal(Nat, Add(zero, n), n) {
+    return Equal(Nat, n, n){Refl: {Value: n}}
+}
+```
+
+Definitional equality includes:
+
+- Reduction of function applications
+- Unfolding transparent definitions
+- Reduction of inductive eliminators
+- Reduction of field projections
+- Substitution of local definitions
+
+This is distinct from propositional equality, which requires an
+explicit inhabitant of `Equal` when definitional equality does not
+suffice.
+
+Transparent type-level definitions do not introduce new nominal types.
+Nominal Go types remain distinct unless explicitly defined as aliases
+or otherwise declared transparent.
+
+
+## 24. Universe Checking
+
+The compiler determines the universe of every type expression.
+
+For dependent function types:
+
+- A result in `Prop` produces a type in `Prop`, independently of the
+  universe of the argument.
+- A result in `Type` produces a type in a universe large enough to
+  contain both the argument type and the result type.
+
+For ordinary product and sum types:
+
+- The resulting universe accommodates the universes of their fields
+  or constructor arguments.
+- Propositional products and sums are explicitly declared in `Prop`.
+
+```go
+type F func(int) int              // : Type(0)
+type I func(T Type, t T) T        // : Type(1)
+type Q func(P Prop, p P) P        // : Prop
+
+type Dynamic struct {
+    T Type
+    V T
+}                                // : Type(1)
+```
+
+Definitions may be universe-polymorphic.
+
+```go
+// Identity works at any universe level.
+func Identity(T Type(u), t T) T {
+    return t
+}
+```
+
+Universe levels are inferred where possible.
+
+No universe is an inhabitant of itself.
+
+
+## 25. Proof Irrelevance
+
+Proofs in `Prop` carry no computationally observable information.
+
+Two proofs of the same proposition are definitionally equal.
+
+Proof arguments, proof fields and proof results may be erased during
+compilation.
+
+Elimination from `Prop` into ordinary data types is restricted.
+
+In particular, a proof of an existential proposition cannot generally
+be used to extract its witness into an ordinary data type.
+
+Exceptions include:
+
+- Elimination of the empty proposition
+- Equality elimination
+- Eligible singleton elimination
+
+The compiler enforces these restrictions when generating and applying
+eliminators.
+
+
+## 26. The Pure Fragment
+
+Ordinary Go permits unrestricted recursion, mutation, side effects,
+panics, goroutines and communication.
+
+These features cannot be admitted unrestricted into the logical
+fragment of the language.
+
+The compiler distinguishes ordinary computations from pure,
+terminating computations.
+
+```go
+// Add is accepted as a pure, terminating definition.
+func Add(n Nat, m Nat) Nat {
+    switch n {
+    case Nat{Zero: _}:
+        return m
+    case Nat{Succ: k}:
+        return Nat{Succ: Add(k, m)}
+    }
+}
+```
+
+```go
+// Loop is an ordinary, potentially non-terminating Go function.
+func Loop() int {
+    for {
+    }
+}
+```
+
+`Loop` cannot participate in type-level computation or proof
+construction.
+
+The pure fragment excludes:
+
+- Unrestricted recursion
+- Unrestricted loops
+- Mutable state
+- Panics and exceptions
+- Goroutines and channels
+- I/O
+- Unsafe operations
+- Calls to potentially effectful or non-terminating functions
+
+Loops with statically established termination may be admitted.
+
+Ordinary Go functions may consume values and types from the pure
+fragment. Only checked pure computations may be used where logical
+soundness or definitional equality depends on them.
+
+A diverging computation is not a proof of `False`.
+
+
+## 27. Compilation and Erasure
+
+Type checking takes place before runtime erasure.
+
+The compiler may erase:
+
+- Universe arguments
+- Type arguments used only during type checking
+- Values whose types live in `Prop`
+- Proof fields in data structures
+- Indices that are not computationally required
+
+```go
+// NonZero packages a natural number with a proof that it is non-zero.
+type NonZero struct {
+    Value Nat
+    Proof Not(Equal(Nat, Value, zero))
+}
+```
+
+At runtime, `NonZero` need only contain its natural number.
+
+Ordinary dependent data is not automatically erased.
+
+```go
+type SizedVector(T Type) struct {
+    N Nat
+    V Vector(T, N)
+}
+```
+
+The length may be required at runtime and must then be preserved.
+
+Type erasure must preserve the information necessary for runtime
+representation, dispatch and computation.
+
+
+## 28. The Lambda Cube
+
+All four directions of abstraction are provided by the same
+function and type declaration syntax.
+
+```go
+// Terms depending on terms.
+func Increment(x int) int {
+    return x + 1
+}
+
+// Terms depending on types.
+func Identity(T Type, x T) T {
+    return x
+}
+
+// Types depending on terms.
+type Vector(T Type, n Nat) [n]T
+
+// Types depending on types.
+type Endomorphism(T Type) func(T) T
+```
+
+Dependent function types unify the corresponding forms of
+quantification.
+
+```go
+// Ordinary function type.
+type F func(int) int
+
+// Polymorphic function type.
+type I func(T Type, t T) T
+
+// Dependent function type.
+type V func(n Nat) Vector(int, n)
+
+// Universally quantified proposition.
+type Q(T Type, P func(T) Prop) func(t T) P(t)
+```
+
+The impredicative universe `Prop` provides the full combination of
+abstraction and product formation associated with the Calculus
+of Constructions.
+
+Inductive definitions and their dependent eliminators extend this
+foundation to the Calculus of Inductive Constructions.
+
+
+## 29. Core Language
+
+The logical core consists of:
+
+- Universes
+- Variables
+- Function abstraction
+- Function application
+- Dependent function types
+- Inductive type declarations
+- Inductive constructors
+- Dependent eliminators
+
+The following constructs are derived from this core:
+
+| Construct               | Implementation                 |
+|-------------------------|--------------------------------|
+| Ordinary functions      | Non-dependent Pi types        |
+| Polymorphic functions   | Pi types over universes        |
+| Type constructors       | Functions returning types      |
+| Dependent type families | Functions returning types      |
+| Structs                 | Single-constructor inductives  |
+| Dependent structs       | Dependent inductive products   |
+| Sums                    | Multi-constructor inductives   |
+| Pattern matching        | Dependent eliminators          |
+| Iteration               | Non-dependent elimination      |
+| Structural recursion    | Inductive eliminators          |
+| Induction               | Propositional elimination      |
+| Equality                | Indexed inductive proposition  |
+| Proofs                  | Ordinary terms                 |
+
+
+## 30. Open Design Decisions
+
+The logical architecture is intentionally small. Several surface
+language and implementation decisions remain open:
+
+- Syntax for indexed inductive constructor result types (`->`).
+- Separation of uniform parameters and indices (`;`).
+- Explicit universe annotations for inductive declarations (`= Prop`).
+- Implicit arguments and universe inference.
+- Nominal Go types versus transparent type definitions.
+- Interaction of dependent types with mutable Go data structures.
+- Representation and allocation of recursive sum types.
+- Representation of first-class polymorphic functions.
+- Purity and termination inference versus explicit annotations.
+- Support for mutual and nested inductive definitions.
+- Compilation of general well-founded recursion.
+- Compatibility with existing Go generics and interfaces.
+- Whether multiple function parameters are internally curried.
+- Runtime representation of dependently sized arrays.
+- Array literals with spread expressions (`...v`).
+
+These are primarily questions of surface syntax, elaboration and
+runtime representation. They should not introduce unnecessary
+primitives into the logical core.
+
+
+## 31. Design Philosophy
+
+Go already provides much of the surface syntax required for a
+dependently typed programming language.
+
+The extension should therefore not introduce a separate language
+for types, another language for proofs and yet another language
+for generic programming.
+
+Types are expressions.
+
+Type constructors are functions.
+
+Dependent types are computed types.
+
+Polymorphic functions are functions taking types.
+
+Propositions are types.
+
+Proofs are values.
+
+Recursion and induction are applications of automatically generated
+dependent eliminators.
+
+The compiler checks the logic.
+The programmer writes Go.
