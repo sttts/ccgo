@@ -71,6 +71,26 @@ use zero Lean axioms. The concrete graph interpretation uses Lean's standard
 `propext`, `Classical.choice` and `Quot.sound`.
 [Trace construction](CCGo/Source/Sets.lean) · [Checked axiom lists](CCGo/Source/Audit.lean)
 
+### Constructed bounded universes
+
+`Universes` constructs two transitive data universes `U0 ∈ U1` from extensional
+sets presented by Lean-small well-founded trees. Both universes are closed
+under dependent products, power sets, indexed unions and finite path sets.
+The syntactic `Fragment.Typing` and `Fragment.Equal` judgments restrict sort
+introduction to `Prop : Type(0)` and `Type(0) : Type(1)`. Their erasure into
+the original source judgments is proved. A polymorphic identity quantifies
+over `Type(0)`, and `Fragment.noClosedChurchFalse` proves consistency of this
+fragment without an external hierarchy parameter.
+[Construction](CCGo/Source/Universes.lean) · [Bounded source rules](CCGo/Source/UniversesFragment.lean)
+
+`Universes.ConcreteTree` also proves smallness of encoded indexed W-tree
+fibers, a dependent recursor and its iota equation in these concrete universes.
+Its branches are Lean functions on child positions. This bounded construction
+does not supply the original all-level `TreeHierarchy` or a translation of
+source inductive declarations. The semantic results use Lean's standard
+`propext`, `Classical.choice` and `Quot.sound`.
+[Concrete trees](CCGo/Source/UniversesTrees.lean)
+
 ## Reduction
 
 `instantiate` proves the source substitution lemma for typing. Substituting

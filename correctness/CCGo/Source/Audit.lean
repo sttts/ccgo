@@ -1,6 +1,8 @@
 import CCGo.Source.Examples
 import CCGo.Source.Confluence
 import CCGo.Source.SubjectReduction
+import CCGo.Source.UniversesFragment
+import CCGo.Source.UniversesTrees
 
 -- The model and hierarchy arguments remain explicit hypotheses. The axioms
 -- audited here are Lean's standard axioms, not new consistency assumptions.
@@ -91,3 +93,59 @@ import CCGo.Source.SubjectReduction
 /-- info: 'CCGo.Source.TreeHierarchy.elimEvidence' does not depend on any axioms -/
 #guard_msgs in
 #print axioms CCGo.Source.TreeHierarchy.elimEvidence
+
+/-- info: 'CCGo.Source.Universes.U0Closed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms CCGo.Source.Universes.U0Closed
+
+/-- info: 'CCGo.Source.Universes.U1Closed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms CCGo.Source.Universes.U1Closed
+
+/-- info: 'CCGo.Source.Universes.piMem' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms CCGo.Source.Universes.piMem
+
+/-- info: 'CCGo.Source.Universes.Fragment.sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms CCGo.Source.Universes.Fragment.sound
+
+/-- info: 'CCGo.Source.Universes.Fragment.equalSound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms CCGo.Source.Universes.Fragment.equalSound
+
+/-- info: 'CCGo.Source.Universes.Fragment.noClosedChurchFalse' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms CCGo.Source.Universes.Fragment.noClosedChurchFalse
+
+/-- info: 'CCGo.Source.Universes.Fragment.noTopSortIntro' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms CCGo.Source.Universes.Fragment.noTopSortIntro
+
+/-- info: 'CCGo.Source.Universes.Fragment.Typing.erase' does not depend on any axioms -/
+#guard_msgs in
+#print axioms CCGo.Source.Universes.Fragment.Typing.erase
+
+/-- info: 'CCGo.Source.Universes.Fragment.Equal.erase' does not depend on any axioms -/
+#guard_msgs in
+#print axioms CCGo.Source.Universes.Fragment.Equal.erase
+
+/-- info: 'CCGo.Source.Universes.Fragment.polymorphicIdentityTyped' does not depend on any axioms -/
+#guard_msgs in
+#print axioms CCGo.Source.Universes.Fragment.polymorphicIdentityTyped
+
+/-- info: 'CCGo.Source.Universes.ConcreteTree.fiberInDataSort' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms CCGo.Source.Universes.ConcreteTree.fiberInDataSort
+
+/-- info: 'CCGo.Source.Universes.ConcreteTree.recValueMem' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms CCGo.Source.Universes.ConcreteTree.recValueMem
+
+/-- info: 'CCGo.Source.Universes.ConcreteTree.recValueIota' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms CCGo.Source.Universes.ConcreteTree.recValueIota
+
+/-- info: 'CCGo.Source.Universes.ConcreteTree.excluded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms CCGo.Source.Universes.ConcreteTree.excluded
