@@ -149,7 +149,7 @@ test("new documents open the complete tutorial at the beginning", async ({
     "type Equal(",
     "func DeMorgan(",
     "G-------------H",
-    "var universeTwo Type(3) = Type(2)",
+    "const universeTwo Type(3) = Type(2)",
     "type UniverseLargeProof",
     "type Vec(",
     "EXERCISE SOLUTIONS",
@@ -160,7 +160,7 @@ test("new documents open the complete tutorial at the beginning", async ({
   await expect(page.locator("#expected-type")).toHaveText("int");
   await expect(page.locator("#selection-status")).toHaveText("Open goal");
   await expect(page.locator(".view-lines")).toContainText(
-    "var LiteralPractice",
+    "const LiteralPractice",
   );
 });
 
@@ -854,7 +854,7 @@ test("each import has a collapsible context row and a direct source opener", asy
     exact: true,
   });
   await input.press("Control+g");
-  await page.locator(".quick-input-widget input").fill(":7:24");
+  await page.locator(".quick-input-widget input").fill(":7:26");
   await page.locator(".quick-input-widget input").press("Enter");
   await expect(imported.locator(".context-binding")).toContainText(
     "logic.Identity",
@@ -1039,7 +1039,7 @@ test("unfinished imports show right-hand markers linking to the actual proof", a
     exact: true,
   });
   await input.press("Control+g");
-  await page.locator(".quick-input-widget input").fill(":7:24");
+  await page.locator(".quick-input-widget input").fill(":7:26");
   await page.locator(".quick-input-widget input").press("Enter");
   await input.press("F12");
   await expect(page.locator("#filename")).toHaveText("logic/identity.ccgo");
@@ -1171,7 +1171,7 @@ test("Explorer and tabs follow definitions and browser back restores the exact s
   await expect(logic).toBeVisible();
   await logic.press("ArrowLeft");
   await expect(logic).toHaveAttribute("aria-expanded", "false");
-  await goToLine(page, "7:24");
+  await goToLine(page, "7:26");
   await page
     .getByRole("textbox", { name: "ccgo source editor", exact: true })
     .press("F12");
@@ -1186,9 +1186,9 @@ test("Explorer and tabs follow definitions and browser back restores the exact s
   ).toHaveAttribute("aria-selected", "true");
   await page.goBack();
   await expect(page.locator("#filename")).toHaveText("main.ccgo");
-  await expect(page.locator("#cursor-position")).toHaveText("Ln 7, Col 24");
+  await expect(page.locator("#cursor-position")).toHaveText("Ln 7, Col 26");
   await page.reload();
-  await expect(page.locator("#cursor-position")).toHaveText("Ln 7, Col 24");
+  await expect(page.locator("#cursor-position")).toHaveText("Ln 7, Col 26");
   await page.goForward();
   await expect(page.locator("#filename")).toHaveText("logic/identity.ccgo");
   await expect(page.locator("#cursor-position")).toHaveText("Ln 3, Col 6");
@@ -1200,7 +1200,7 @@ test("Explorer and tabs follow definitions and browser back restores the exact s
     .getByRole("button", { name: "Navigate back", exact: true })
     .click();
   await expect(page.locator("#filename")).toHaveText("main.ccgo");
-  await expect(page.locator("#cursor-position")).toHaveText("Ln 7, Col 24");
+  await expect(page.locator("#cursor-position")).toHaveText("Ln 7, Col 26");
   await page
     .getByRole("button", { name: "Close logic/identity.ccgo", exact: true })
     .click();

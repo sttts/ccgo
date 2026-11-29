@@ -220,11 +220,13 @@ type TypeDecl struct {
 	Type     Expr
 }
 
+// VarDecl represents a const or var binding with an initializer.
 type VarDecl struct {
 	Span
-	Names  []*Ident
-	Type   Expr
-	Values []Expr
+	Names    []*Ident
+	Type     Expr
+	Values   []Expr
+	Constant bool
 }
 
 type ImportDecl struct {

@@ -33,6 +33,7 @@ export const examples = {
 
     // Recognize untouched older tutorials when migrating browser drafts.
     previousVersions: [
+      "f99530ba26c47502cf131d0750c651b8d8828f68860c53619dde2df915588c52",
       "9ee0bf0f6f291de408468f41a204ec3a12015311471846792c9319d70bc84caf",
       "ec1a3cca5219e4f6546230464600477135eec4c4b54032065496ddf28ae2c223",
       "8957c4ab2d6d5aa88a68e7ab30c95d1e42f1b23853483c0ab685e72ddc59efc4",
@@ -48,7 +49,10 @@ export const examples = {
     startAtTop: true,
     wordWrap: "on",
     source: leanTutorial,
-    previousVersions: ["71243bad90657c595801dc7cb95e003d9c9a74beab07869bd945c6faeb5d44f8"],
+    previousVersions: [
+      "e5b67f49744272129f5e8bce25e034d7478b300af9bdf8484b59587a602d33bb",
+      "71243bad90657c595801dc7cb95e003d9c9a74beab07869bd945c6faeb5d44f8",
+    ],
   },
   "tactic-extensions": {
     filename: "tactic-extensions.ccgo",
@@ -71,7 +75,7 @@ export const examples = {
 // Click its orange marker on the right, replace the goal with x, then return here.
 import "example.com/proofs/logic"
 
-var answer int = logic.Identity(42)
+const answer int = logic.Identity(42)
 `,
       "logic/identity.ccgo": `package logic
 

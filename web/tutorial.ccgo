@@ -27,17 +27,19 @@ package tutorial
 // --------------------------------
 // A binding names a value. The type may be explicit or inferred.
 // int is an exact integer type; string and bool are primitive types too.
-// var introduces an immutable binding, even though it looks like Go.
+// const introduces an immutable binding: a value, function, type or proof.
+// A value or ? is required. Global var remains an immutable compatibility
+// spelling; local var and := allow assignment, as shown in chapter 3.
 
-var answer int = 42
-var greeting = "hello, ccgo"
-var enabled bool = true
+const answer int = 42
+const greeting = "hello, ccgo"
+const enabled bool = true
 
 func Add(x, y int) int {
     return x + y
 }
 
-var fortyTwo int = Add(40, 2)
+const fortyTwo int = Add(40, 2)
 
 // Try changing 2 to "two". The checker underlines the type mismatch.
 // Independent definitions below it still check. Undo restores the program.
@@ -45,7 +47,7 @@ var fortyTwo int = Add(40, 2)
 
 // Put the cursor on fortyTwo and press Shift+Enter to see 42 : int.
 // The terminal REPL uses the same evaluator: go run ./cmd/iccgo
-// > var n = 41
+// > const n = 41
 // n = 41 : int
 // > n + 1
 // 42 : int
@@ -56,7 +58,7 @@ var fortyTwo int = Add(40, 2)
 // Worked introductions stay complete; practice repeats familiar forms.
 
 // Exercise 1: fill in an integer literal, just as in answer above.
-var LiteralPractice int = ?
+const LiteralPractice int = ?
 
 // Exercise 2: add one to n, using the addition shown in Add.
 func AddOnePractice(n int) int {
@@ -66,7 +68,7 @@ func AddOnePractice(n int) int {
 // 2. FUNCTIONS AS VALUES AND EXPLICIT CLOSURES
 // --------------------------------------------
 // func(int) int is a function type. An anonymous func is a function value.
-var increment func(int) int = func(n int) int {
+const increment func(int) int = func(n int) int {
     return n + 1
 }
 
@@ -79,11 +81,11 @@ func MakeAdder(x int) func(int) int {
     }
 }
 
-var alsoFortyTwo int = MakeAdder(40)(2)
+const alsoFortyTwo int = MakeAdder(40)(2)
 
 // Exercise 3: write a function value that doubles its integer argument.
 // Hint: use the anonymous func form above; its body can add n to itself.
-var DoublePractice func(int) int = ?
+const DoublePractice func(int) int = ?
 
 // 3. SIMPLE EXPRESSIONS AND LOCAL ASSIGNMENT
 // ------------------------------------------
@@ -92,8 +94,8 @@ var DoublePractice func(int) int = ?
 func Choose(b bool) int {
     return if b { 42 } else { 0 }
 }
-var chosen int = Choose(true) // 42 : int
-var other int = Choose(false) // 0 : int
+const chosen int = Choose(true) // 42 : int
+const other int = Choose(false) // 0 : int
 
 // A switch expression has values in its cases, without return statements.
 func Flip(b bool) bool {
@@ -102,14 +104,14 @@ func Flip(b bool) bool {
     case false: true
     }
 }
-var flipped bool = Flip(true) // false : bool
+const flipped bool = Flip(true) // false : bool
 
 // Assigning a local name creates a new immutable version internally.
 func Bump(x int) int {
     x++
     return x
 }
-var bumped int = Bump(41) // 42 : int
+const bumped int = Bump(41) // 42 : int
 
 // A statement if can omit else; the other path keeps the previous value.
 func Branch(b bool) int {
@@ -117,8 +119,8 @@ func Branch(b bool) int {
     if b { x = 2 }
     return x
 }
-var branchYes int = Branch(true) // 2 : int
-var branchNo int = Branch(false) // 1 : int
+const branchYes int = Branch(true) // 2 : int
+const branchNo int = Branch(false) // 1 : int
 
 // 4. TYPES ARE VALUES
 // -------------------
@@ -129,8 +131,8 @@ func Identity(T Type, value T) T {
     return value
 }
 
-var explicit int = Identity(int, 42)
-var inferred string = Identity("type arguments can be inferred")
+const explicit int = Identity(int, 42)
+const inferred string = Identity("type arguments can be inferred")
 
 // Exercise 4: repeat Identity by returning the value of the required type.
 func IdentityPractice(T Type, value T) T {
@@ -140,9 +142,9 @@ func IdentityPractice(T Type, value T) T {
 // Type means Type(0). int : Type(0), Type(0) : Type(1), and so on.
 // The hierarchy prevents a universe from containing itself.
 
-var integerType Type = int
-var smallUniverse Type(1) = Type
-var nextUniverse Type(2) = Type(1)
+const integerType Type = int
+const smallUniverse Type(1) = Type
+const nextUniverse Type(2) = Type(1)
 
 // 5. TYPE CONSTRUCTORS
 // --------------------
@@ -151,19 +153,19 @@ var nextUniverse Type(2) = Type(1)
 
 type Endomorphism(T Type) func(T) T
 
-var integerEndomorphism Endomorphism(int) = increment
+const integerEndomorphism Endomorphism(int) = increment
 
 type Apply(F func(Type) Type, T Type) F(T)
 
-var anotherIncrement Apply(Endomorphism, int) = integerEndomorphism
-var next int = anotherIncrement(answer)
+const anotherIncrement Apply(Endomorphism, int) = integerEndomorphism
+const next int = anotherIncrement(answer)
 
 // A type constructor also describes a function parameter.
 func Twice(T Type, f Endomorphism(T), value T) T {
     return f(f(value))
 }
 
-var fortyFour int = Twice(int, increment, 42)
+const fortyFour int = Twice(int, increment, 42)
 
 // 6. PRODUCTS AND SUMS
 // --------------------
@@ -172,16 +174,16 @@ var fortyFour int = Twice(int, increment, 42)
 type Unit struct{}
 type Pair(A, B Type) struct { First A; Second B }
 type Either(A, B Type) sum { Left A; Right B }
-var pair Pair(int, string) = Pair(int, string){First: 42, Second: "hello"}
-var choice Either(int, string) = Either(int, string){Right: "hello"}
-var firstField int = pair.First
+const pair Pair(int, string) = Pair(int, string){First: 42, Second: "hello"}
+const choice Either(int, string) = Either(int, string){Right: "hello"}
+const firstField int = pair.First
 
 // Exercise 5: supply the integer field of another pair.
 // Hint: the earlier pair uses 42 in its First field.
-var PairPractice Pair(int, string) = Pair(int, string){First: ?, Second: "hello"}
+const PairPractice Pair(int, string) = Pair(int, string){First: ?, Second: "hello"}
 
 // Exercise 6: supply a string for the already selected Right constructor.
-var EitherPractice Either(int, string) = Either(int, string){Right: ?}
+const EitherPractice Either(int, string) = Either(int, string){Right: ?}
 
 // 7. MULTIPLE RESULTS
 // -------------------
@@ -192,8 +194,8 @@ func Swap(A, B Type, a A, b B) (B, A) {
     return b, a
 }
 
-var swappedText, swappedNumber = Swap(42, "hello")
-var _, keptNumber = Swap(42, "ignore the first result")
+const swappedText, swappedNumber = Swap(42, "hello")
+const _, keptNumber = Swap(42, "ignore the first result")
 
 func Forward(A, B Type, a A, b B) (B, A) {
     return Swap(A, B, a, b)
@@ -205,7 +207,7 @@ func KeepText(text string, number int) string {
     return text
 }
 
-var message string = KeepText(Swap(42, "hello"))
+const message string = KeepText(Swap(42, "hello"))
 
 // 8. MORE EXERCISES: FOLLOW THE EXPECTED TYPE
 // -------------------------------------------
@@ -236,8 +238,8 @@ func Select(b bool, A, B Type) Type {
     }
 }
 
-var selectedInt Select(true, int, string) = 42
-var selectedString Select(false, int, string) = "hello"
+const selectedInt Select(true, int, string) = 42
+const selectedString Select(false, int, string) = "hello"
 
 func DependentIdentity(b bool, value Select(b, int, string)) Select(b, int, string) {
     switch b {
@@ -250,14 +252,14 @@ func DependentIdentity(b bool, value Select(b, int, string)) Select(b, int, stri
 // Inspect the two return expressions to see the refined contexts.
 // Both cases are required: the function must return for every boolean.
 
-var dependentNumber int = DependentIdentity(true, 42)
-var dependentText string = DependentIdentity(false, "hello")
+const dependentNumber int = DependentIdentity(true, 42)
+const dependentText string = DependentIdentity(false, "hello")
 
 // Later fields depend on earlier fields. Record literals are checked in
 // declaration order, even when keyed fields are written in another order.
 type SizedVector(T Type) struct { N int; Values [N]T }
-var sized SizedVector(int) = SizedVector(int){N: 3, Values: {1, 2, 3}}
-var finalElement int = sized.Values[2]
+const sized SizedVector(int) = SizedVector(int){N: 3, Values: {1, 2, 3}}
+const finalElement int = sized.Values[2]
 
 // 10. COMPUTATION IS PART OF TYPE CHECKING
 // ----------------------------------------
@@ -265,7 +267,7 @@ var finalElement int = sized.Values[2]
 // Function application, aliases and exact primitive arithmetic participate
 // in definitional equality. The checker can compute this condition too.
 
-var computedType Select(Add(20, 22) == 42, int, string) = 42
+const computedType Select(Add(20, 22) == 42, int, string) = 42
 
 // 11. THE LAMBDA CUBE
 // -------------------
@@ -304,21 +306,21 @@ var computedType Select(Add(20, 22) == 42, int, string) = 42
 // https://homepages.inf.ed.ac.uk/wadler/papers/barendregt/pure-type-systems.pdf
 
 // Terms depending on terms: an ordinary function consumes data.
-var cubeOrdinary func(int, int) int = Add
+const cubeOrdinary func(int, int) int = Add
 
 // Terms depending on types: one implementation works for any small type.
-var cubePolymorphic func(T Type, value T) T = Identity
+const cubePolymorphic func(T Type, value T) T = Identity
 
 // Types depending on types: a constructor computes a function type.
-var cubeTypeOperator func(Type) Type = Endomorphism
+const cubeTypeOperator func(Type) Type = Endomorphism
 
 // Types depending on terms: an ordinary boolean indexes a type family.
 func CubeFamily(b bool) Type {
     return Select(b, int, string)
 }
 
-var cubeNumber CubeFamily(true) = 42
-var cubeText CubeFamily(false) = "hello"
+const cubeNumber CubeFamily(true) = 42
+const cubeText CubeFamily(false) = "hello"
 
 // These are ccgo illustrations of the dependencies. Its universe hierarchy,
 // primitives and Go-style argument lists go beyond the classic two-sort cube.
@@ -334,17 +336,17 @@ var cubeText CubeFamily(false) = "hello"
 // Type abbreviates Type(0). Prop classifies propositions; P is a claim,
 // and p is its evidence. A higher universe lets us talk about lower ones.
 
-var universeZero Type(1) = Type(0)
-var universeOne Type(2) = Type(1)
-var universeTwo Type(3) = Type(2)
-var propositionUniverse Type(0) = Prop
+const universeZero Type(1) = Type(0)
+const universeOne Type(2) = Type(1)
+const universeTwo Type(3) = Type(2)
+const propositionUniverse Type(0) = Prop
 
 // Sort provides one notation spanning propositions and data universes:
 //   Sort(0) = Prop; Sort(1) = Type(0); Sort(2) = Type(1).
 
-var sortZero Type(0) = Sort(0)
-var sortOne Type(1) = Sort(1)
-var sortTwo Type(2) = Sort(2)
+const sortZero Type(0) = Sort(0)
+const sortOne Type(1) = Sort(1)
+const sortTwo Type(2) = Sort(2)
 
 // Inspect the following types. A data-valued function type lives high
 // enough to contain its parameter and result types. Quantifying over
@@ -353,8 +355,8 @@ var sortTwo Type(2) = Sort(2)
 type UniverseOrdinary func(int) int
 type UniversePolymorphic func(T Type, value T) T
 
-var ordinaryFunctionUniverse Type(0) = UniverseOrdinary
-var polymorphicFunctionUniverse Type(1) = UniversePolymorphic
+const ordinaryFunctionUniverse Type(0) = UniverseOrdinary
+const polymorphicFunctionUniverse Type(1) = UniversePolymorphic
 
 // Identity's T : Type(0) cannot stand for Type(0), whose type is Type(1).
 // To pass such a type, write an identity at the next concrete level.
@@ -363,17 +365,17 @@ func IdentityLarge(T Type(1), value T) T {
     return value
 }
 
-var largeIdentityExample Type = IdentityLarge(Type, int)
-var largeFunctionExample UniversePolymorphic = IdentityLarge(UniversePolymorphic, Identity)
+const largeIdentityExample Type = IdentityLarge(Type, int)
+const largeFunctionExample UniversePolymorphic = IdentityLarge(UniversePolymorphic, Identity)
 
 // Try these deliberately invalid declarations, then undo them:
-//   var impossibleUniverse Type(0) = Type(0)
-//   var wrongLevel = Identity(Type, int)
+//   const impossibleUniverse Type(0) = Type(0)
+//   const wrongLevel = Identity(Type, int)
 // No Type(n) has itself as its type. Symbolic Type(u) works too: the
 // checker introduces and infers the nonnegative universe parameter u.
 func IdentityAtAnyUniverse(T Type(u), value T) T { return value }
-var smallUniverseIdentity int = IdentityAtAnyUniverse(42)
-var largeUniverseIdentity Type(1) = IdentityAtAnyUniverse(Type(0))
+const smallUniverseIdentity int = IdentityAtAnyUniverse(42)
+const largeUniverseIdentity Type(1) = IdentityAtAnyUniverse(Type(0))
 
 // 13. FROM PROGRAMS TO PROOFS
 // ---------------------------
@@ -400,10 +402,10 @@ corollary IdentityCorollary(P Prop, p P) P { return p }
 
 // An always-provable proposition: evidence for P can be returned unchanged.
 type True func(P Prop, p P) P
-var truth True = IdentityProof
-var truthFromTheorem True = IdentityTheorem
-var truthFromLemma True = IdentityLemma
-var truthFromCorollary True = IdentityCorollary
+const truth True = IdentityProof
+const truthFromTheorem True = IdentityTheorem
+const truthFromLemma True = IdentityLemma
+const truthFromCorollary True = IdentityCorollary
 
 // All four keywords also accept by { ... } to construct their body with
 // tactics. The Lean Go tutorial shows that spelling, including func ... by.
@@ -425,8 +427,8 @@ func ComposeProofs(P, Q, R Prop, pq Implies(P, Q), qr Implies(Q, R)) Implies(P, 
 type UniverseProof func(P Prop, proof P) P
 type UniverseLargeProof func(U Type(2), P Prop, proof P) P
 
-var proofFunctionUniverse Prop = UniverseProof
-var largeProofFunctionUniverse Prop = UniverseLargeProof
+const proofFunctionUniverse Prop = UniverseProof
+const largeProofFunctionUniverse Prop = UniverseLargeProof
 
 // Exercise 9: use the proof of P, then the implication to Q, then to R.
 func ComposePractice(P, Q, R Prop, pq Implies(P, Q), qr Implies(Q, R), p P) R {
@@ -565,9 +567,9 @@ type ∀(T Type, P func(T) Prop) = ForAll(T, P)
 type ∃(T Type, P func(T) Prop) = Exists(T, P)
 
 // ∀ b : bool, b = b; ∃ b : bool, b = true.
-var everyBooleanReflexive ∀(bool, func(b bool) Prop { return Equal(bool, b, b) }) =
+const everyBooleanReflexive ∀(bool, func(b bool) Prop { return Equal(bool, b, b) }) =
     func(b bool) Equal(bool, b, b) { return Refl(bool, b) }
-var someBooleanTrue ∃(bool, func(b bool) Prop { return Equal(bool, b, true) }) = TrueWitness()
+const someBooleanTrue ∃(bool, func(b bool) Prop { return Equal(bool, b, true) }) = TrueWitness()
 
 // 17. A SMALL THEORY OF BOOLEANS
 // ------------------------------
@@ -644,9 +646,9 @@ func AndTruePractice(b bool) Equal(bool, BoolAnd(b, true), b) {
 // Recursive occurrences must be strictly positive and parameters uniform.
 // Negative occurrences such as Node func(Bad) int are rejected.
 type Nat sum { Zero Unit; Succ Nat }
-var zero Nat = Nat{Zero: Unit{}}
-var one Nat = Nat{Succ: zero}
-var two Nat = Nat{Succ: one}
+const zero Nat = Nat{Zero: Unit{}}
+const one Nat = Nat{Succ: zero}
+const two Nat = Nat{Succ: one}
 
 type List(T Type) sum {
     Nil Unit
@@ -679,8 +681,8 @@ func NatAddDirect(n rec Nat, m Nat) Nat {
     }
 }
 
-var additionByRec Equal(Nat, NatAdd(one, one), two) = Refl(Nat, two)
-var additionByCases Equal(Nat, NatAddDirect(one, one), two) = Refl(Nat, two)
+const additionByRec Equal(Nat, NatAdd(one, one), two) = Refl(Nat, two)
+const additionByCases Equal(Nat, NatAddDirect(one, one), two) = Refl(Nat, two)
 
 // P is a proposition about every natural number. The successor case gets
 // the induction hypothesis for the strictly smaller predecessor.
@@ -713,8 +715,8 @@ func NatAddZeroDirect(n rec Nat) Equal(Nat, NatAdd(n, zero), n) {
     }
 }
 
-var additionIdentity ForAll(Nat, func(n Nat) Prop { return Equal(Nat, NatAdd(n, zero), n) }) = NatAddZero
-var additionIdentityDirect Equal(Nat, NatAdd(two, zero), two) = NatAddZeroDirect(two)
+const additionIdentity ForAll(Nat, func(n Nat) Prop { return Equal(Nat, NatAdd(n, zero), n) }) = NatAddZero
+const additionIdentityDirect Equal(Nat, NatAdd(two, zero), two) = NatAddZeroDirect(two)
 
 // A semicolon separates uniform parameters from indices. Constructors
 // determine the result's index; the tail is one element shorter.
@@ -723,8 +725,8 @@ type Vec(T Type; n Nat) sum {
     Cons struct { N Nat; Head T; Tail Vec(T, N) } -> Vec(T, Nat{Succ: N})
 }
 
-var emptyVector Vec(int, zero) = Vec(int, zero){Nil: Unit{}}
-var singleVector Vec(int, one) = Vec(int, one){Cons: {N: zero, Head: 42, Tail: emptyVector}}
+const emptyVector Vec(int, zero) = Vec(int, zero){Nil: Unit{}}
+const singleVector Vec(int, one) = Vec(int, one){Cons: {N: zero, Head: 42, Tail: emptyVector}}
 
 // Nil is impossible at a successor index, so no Nil case is needed.
 // Matching Cons refines N to n; consequently tail has type Vec(T, n).
@@ -738,8 +740,8 @@ func VectorTail(T Type, n Nat, v Vec(T, Nat{Succ: n})) Vec(T, n) {
     case Vec(T, Nat{Succ: n}){Cons: {Head: _, Tail: tail}}: return tail
     }
 }
-var vectorHead int = VectorHead(int, zero, singleVector)
-var vectorTail Vec(int, zero) = VectorTail(int, zero, singleVector)
+const vectorHead int = VectorHead(int, zero, singleVector)
+const vectorTail Vec(int, zero) = VectorTail(int, zero, singleVector)
 
 // Propositional products and sums use an explicit = Prop annotation.
 // Local proof assumptions can be used to construct other proofs.
@@ -761,14 +763,14 @@ func ExistsDataIntro(T Type, P func(T) Prop, x T, proof P(x)) ExistsData(T, P) {
 func SelectExpression(b bool, A Type, B Type) Type {
     return if b { A } else { B }
 }
-var chosenExpression SelectExpression(true, int, string) = 42
+const chosenExpression SelectExpression(true, int, string) = 42
 func Predecessor(n Nat) Nat {
     return switch n {
     case Nat{Zero: _}: zero
     case Nat{Succ: k}: k
     }
 }
-var predecessorOfTwo Equal(Nat, Predecessor(two), one) = Refl(Nat, one)
+const predecessorOfTwo Equal(Nat, Predecessor(two), one) = Refl(Nat, one)
 
 // A local assignment creates a new immutable version internally. The two
 // right-hand sides of a parallel assignment both read the previous versions.
@@ -779,17 +781,17 @@ func Versioned(a int) int {
     x, y = y, x
     return x * y
 }
-var versionedResult Equal(int, Versioned(20), 42) = Refl(int, 42)
+const versionedResult Equal(int, Versioned(20), 42) = Refl(int, 42)
 
 // Earlier types keep their original meaning when a surface name is assigned.
 func OldType() int {
     var T Type = int
-    var value T = 42
+    const value T = 42
     T = string
-    var text T = "hello"
+    const text T = "hello"
     return value
 }
-var preservedType Equal(int, OldType(), 42) = Refl(int, 42)
+const preservedType Equal(int, OldType(), 42) = Refl(int, 42)
 
 // An imperative if may omit else. Both slots are passed together to one
 // shared continuation; the condition and the following code are not copied.
@@ -799,8 +801,8 @@ func BranchState(b bool) int {
     if b { x = 2; y = 20 }
     return x + y
 }
-var branchTrue Equal(int, BranchState(true), 22) = Refl(int, 22)
-var branchFalse Equal(int, BranchState(false), 11) = Refl(int, 11)
+const branchTrue Equal(int, BranchState(true), 22) = Refl(int, 22)
+const branchFalse Equal(int, BranchState(false), 11) = Refl(int, 11)
 
 // First count with a tail-recursive helper: rest decreases, count may grow.
 // rec marks the selected function parameter; Nat and the arity stay unchanged.
@@ -810,7 +812,7 @@ func NaturalCountRecursive(rest rec Nat, count int) int {
     case Nat{Succ: k}: return NaturalCountRecursive(k, count + 1)
     }
 }
-var countedRecursively Equal(int, NaturalCountRecursive(two, 0), 2) = Refl(int, 2)
+const countedRecursively Equal(int, NaturalCountRecursive(two, 0), 2) = Refl(int, 2)
 
 // The imperative version carries the same two values across iterations.
 // The loop infers rest as its decreasing state; no rec annotation is needed.
@@ -824,7 +826,7 @@ func NaturalCount(rest Nat) int {
         }
     }
 }
-var countedTwo Equal(int, NaturalCount(two), 2) = Refl(int, 2)
+const countedTwo Equal(int, NaturalCount(two), 2) = Refl(int, 2)
 // continue runs the post statement before the next iteration. break leaves
 // the nearest loop or switch, as in Go. Block-local names do not escape.
 // A loop with an unchanged or growing rest is rejected. General integer loops

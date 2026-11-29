@@ -55,14 +55,14 @@ func IdentityAsTerm(P Prop) func(P) P {
 // ------------------------------
 // Go-style arity is preserved: intro(A, value) introduces this entire list.
 // intro(A) alone would be an error; tactics do not curry the function.
-var identity func(A Type, value A) A = by {
+const identity func(A Type, value A) A = by {
     intro(A, value)
     exact(value)
 }
 
 // by is an expression with an EXPECTED type. It also constructs ordinary data.
 // Without the int annotation, this by expression would need an expected type.
-var answer int = by { exact(identity(42)) }
+const answer int = by { exact(identity(42)) }
 
 // An explicitly nested function has two lists, so it takes two intro steps.
 theorem Nested(P Prop) func(Q Prop) func(P) P by {
@@ -108,7 +108,7 @@ lemma ModusPonens(P, Q Prop, pq func(P) Q, p P) Q by {
 // result are inferred; other arguments, including undetermined types, become
 // goals in parameter order. Here A is inferred to be int and value remains.
 func IdentityData(A Type, value A) A { return value }
-var anotherAnswer int = by {
+const anotherAnswer int = by {
     apply(IdentityData)
     exact(42)
 }
@@ -229,7 +229,7 @@ theorem AndPractice(P, Q Prop, p P, q Q) And(P, Q) by {
 // 9. ONE LAST EXERCISE
 // --------------------
 // EXERCISE 5. This is data polymorphism, using one list with two parameters.
-var dataPractice func(A Type, value A) A = by {
+const dataPractice func(A Type, value A) A = by {
     intro(A, value)
     refine(?)
 }

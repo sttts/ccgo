@@ -95,7 +95,7 @@ type Point struct {
     Y int
 }
 
-var p Point = Point{X: 1, Y: 2}
+const p Point = Point{X: 1, Y: 2}
 ```
 
 The empty product is the unit type.
@@ -104,7 +104,7 @@ The empty product is the unit type.
 // Unit has exactly one inhabitant.
 type Unit struct{}
 
-var unit Unit = Unit{}
+const unit Unit = Unit{}
 ```
 
 
@@ -119,8 +119,8 @@ type Value sum {
     String string
 }
 
-var a Value = Value{Int: 42}
-var b Value = Value{String: "hello"}
+const a Value = Value{Int: 42}
+const b Value = Value{String: "hello"}
 ```
 
 A sum literal must specify exactly one alternative.
@@ -143,11 +143,11 @@ Function types and calls use Go-style parameter lists.
 // F is a non-dependent function type.
 type F func(int) int
 
-var f F = func(x int) int {
+const f F = func(x int) int {
     return x + 1
 }
 
-var x int = f(42)
+const x int = f(42)
 ```
 
 Multiple parameters belong to one parameter list and are supplied in a
@@ -158,11 +158,11 @@ arity; there is no implicit currying or partial application.
 // Add takes two arguments in one call.
 type Add func(int, int) int
 
-var add Add = func(x int, y int) int {
+const add Add = func(x int, y int) int {
     return x + y
 }
 
-var result int = add(1, 2)
+const result int = add(1, 2)
 ```
 
 Functions may explicitly return functions, as in Go. This is a distinct
@@ -172,13 +172,13 @@ function type with a separate call for each parameter list.
 // MakeAdder returns a function that adds a fixed integer.
 type MakeAdder func(int) func(int) int
 
-var makeAdder MakeAdder = func(x int) func(int) int {
+const makeAdder MakeAdder = func(x int) func(int) int {
     return func(y int) int {
         return x + y
     }
 }
 
-var result int = makeAdder(1)(2)
+const result int = makeAdder(1)(2)
 ```
 
 
@@ -193,8 +193,8 @@ func Swap(A, B Type, a A, b B) (B, A) {
     return b, a
 }
 
-var text, number = Swap(int, string, 42, "hello")
-var inferredText, inferredNumber = Swap(42, "hello")
+const text, number = Swap(int, string, 42, "hello")
+const inferredText, inferredNumber = Swap(42, "hello")
 
 func Forward(A, B Type, a A, b B) (B, A) {
     return Swap(A, B, a, b)
@@ -219,7 +219,7 @@ type Pair(A Type, B Type) struct {
     Second B
 }
 
-var p Pair(int, string) = Pair(int, string){
+const p Pair(int, string) = Pair(int, string){
     First:  42,
     Second: "hello",
 }
@@ -232,7 +232,7 @@ type Either(A Type, B Type) sum {
     Right B
 }
 
-var e Either(int, string) = Either(int, string){
+const e Either(int, string) = Either(int, string){
     Right: "hello",
 }
 ```
@@ -249,12 +249,12 @@ type Optional(T Type) sum {
     Some T
 }
 
-var constructor Constructor = Optional
+const constructor Constructor = Optional
 
 // Apply applies a type constructor to a type.
 type Apply(F Constructor, T Type) F(T)
 
-var value Apply(Optional, int) = Optional(int){Some: 42}
+const value Apply(Optional, int) = Optional(int){Some: 42}
 ```
 
 A type constructor is a function at the type level.
@@ -269,18 +269,18 @@ Functions may abstract over types just as they abstract over values.
 // Identity takes a type and a value in one parameter list.
 type Identity func(T Type, t T) T
 
-var identity Identity = func(T Type, t T) T {
+const identity Identity = func(T Type, t T) T {
     return t
 }
 
-var i int = identity(int, 42)
-var s string = identity(string, "hello")
+const i int = identity(int, 42)
+const s string = identity(string, "hello")
 ```
 
 Type arguments may be inferred.
 
 ```go
-var i int = identity(42)
+const i int = identity(42)
 ```
 
 Polymorphic functions are first-class values.
@@ -294,7 +294,7 @@ func UseIdentity(f Identity) Pair(int, string) {
     }
 }
 
-var p Pair(int, string) = UseIdentity(identity)
+const p Pair(int, string) = UseIdentity(identity)
 ```
 
 Polymorphism over `Type` is predicative.
@@ -309,7 +309,7 @@ Type declarations may abstract over ordinary values.
 // Vector is an array type indexed by its element type and length.
 type Vector(T Type, n Nat) [n]T
 
-var v Vector(int, 3) = Vector(int, 3){1, 2, 3}
+const v Vector(int, 3) = Vector(int, 3){1, 2, 3}
 ```
 
 Unlike ordinary Go array types, the length expression need not be a
@@ -328,7 +328,7 @@ Type families may abstract over both types and values.
 // Matrix is an array type indexed by its dimensions.
 type Matrix(T Type, rows Nat, columns Nat) [rows][columns]T
 
-var m Matrix(int, 2, 2) = Matrix(int, 2, 2){
+const m Matrix(int, 2, 2) = Matrix(int, 2, 2){
     {1, 2},
     {3, 4},
 }
@@ -348,7 +348,7 @@ type Append func(
     x T,
 ) Vector(T, n+1)
 
-var appendVector Append = func(
+const appendVector Append = func(
     T Type,
     n Nat,
     v Vector(T, n),
@@ -357,9 +357,9 @@ var appendVector Append = func(
     return Vector(T, n+1){...v, x}
 }
 
-var v Vector(int, 3) = Vector(int, 3){1, 2, 3}
+const v Vector(int, 3) = Vector(int, 3){1, 2, 3}
 
-var w Vector(int, 4) = appendVector(int, 3, v, 4)
+const w Vector(int, 4) = appendVector(int, 3, v, 4)
 ```
 
 All function types are therefore potentially dependent function types
@@ -402,7 +402,7 @@ type SizedVector(T Type) struct {
     V Vector(T, N)
 }
 
-var v SizedVector(int) = SizedVector(int){
+const v SizedVector(int) = SizedVector(int){
     N: 3,
     V: Vector(int, 3){1, 2, 3},
 }
@@ -417,12 +417,12 @@ type Dynamic struct {
     V T
 }
 
-var a Dynamic = Dynamic{
+const a Dynamic = Dynamic{
     T: int,
     V: 42,
 }
 
-var b Dynamic = Dynamic{
+const b Dynamic = Dynamic{
     T: string,
     V: "hello",
 }
@@ -433,12 +433,15 @@ Such structures are dependent product types (Sigma types).
 Field projection preserves dependencies.
 
 ```go
-var t Type = a.T
-var v a.T = a.V
+const t Type = a.T
+const v a.T = a.V
 ```
 
-`var` introduces an immutable binding. Struct fields are immutable as
-well. Constructing a different value requires supplying fields whose
+`const` introduces an immutable binding, globally or locally. Its value may
+be a function, a record, a type or a proof, as well as a literal. An initializer
+is required; `?` leaves an open goal. Global `var` remains supported with the
+same immutable semantics. Local `var` and `:=` bindings permit assignment.
+Struct fields are immutable as well. Constructing a different value requires supplying fields whose
 types satisfy the dependencies together.
 
 
@@ -457,8 +460,8 @@ func Select(b bool, A Type, B Type) Type {
     }
 }
 
-var x Select(true, int, string) = 42
-var y Select(false, int, string) = "hello"
+const x Select(true, int, string) = 42
+const y Select(false, int, string) = "hello"
 ```
 
 Type declarations with parameters are transparent abstractions.
@@ -471,7 +474,7 @@ type Endomorphism(T Type) func(T) T
 They are equivalent to type-valued functions.
 
 ```go
-var Endomorphism = func(T Type) Type {
+const Endomorphism = func(T Type) Type {
     return func(T) T
 }
 ```
@@ -495,9 +498,9 @@ type Nat sum {
     Succ Nat
 }
 
-var zero Nat = Nat{Zero: Unit{}}
-var one Nat = Nat{Succ: zero}
-var two Nat = Nat{Succ: one}
+const zero Nat = Nat{Zero: Unit{}}
+const one Nat = Nat{Succ: zero}
+const two Nat = Nat{Succ: one}
 ```
 
 ### Lists
@@ -512,7 +515,7 @@ type List(T Type) sum {
     }
 }
 
-var list List(int) = List(int){Cons: {
+const list List(int) = List(int){Cons: {
     Head: 1,
     Tail: List(int){Cons: {
         Head: 2,
@@ -533,7 +536,7 @@ type Tree(T Type) sum {
     }
 }
 
-var tree Tree(int) = Tree(int){Node: {
+const tree Tree(int) = Tree(int){Node: {
     Left:  Tree(int){Leaf: 1},
     Right: Tree(int){Leaf: 2},
 }}
@@ -584,9 +587,9 @@ type Vec(T Type; n Nat) sum {
     } -> Vec(T, Nat{Succ: N})
 }
 
-var empty Vec(int, zero) = Vec(int, zero){Nil: Unit{}}
+const empty Vec(int, zero) = Vec(int, zero){Nil: Unit{}}
 
-var single Vec(int, one) = Vec(int, one){Cons: {
+const single Vec(int, one) = Vec(int, one){Cons: {
     N:    zero,
     Head: 42,
     Tail: empty,
@@ -965,7 +968,7 @@ The simplest examples reuse the shapes of `Unit` and `Empty`:
 // True is the inhabited proposition.
 type True = Prop struct{}
 
-var truth True = True{}
+const truth True = True{}
 ```
 
 ```go
@@ -1068,7 +1071,7 @@ even if it quantifies over types or propositions.
 // TrueChurch is the impredicative encoding of truth.
 type TrueChurch func(P Prop, p P) P
 
-var truth TrueChurch = func(P Prop, p P) P {
+const truth TrueChurch = func(P Prop, p P) P {
     return p
 }
 ```
@@ -1113,7 +1116,7 @@ type Equal(T Type; x T, y T) = Prop sum {
     } -> Equal(T, Value, Value)
 }
 
-var eq Equal(int, 42, 42) = Equal(int, 42, 42){Refl: {
+const eq Equal(int, 42, 42) = Equal(int, 42, 42){Refl: {
     Value: 42,
 }}
 ```
@@ -1279,7 +1282,7 @@ The compiler compares types up to computation.
 ```go
 type Identity(T Type) T
 
-var x Identity(int) = 42
+const x Identity(int) = 42
 ```
 
 Function application reduces by substitution.
@@ -1289,7 +1292,7 @@ func Double(n Nat) Nat {
     return Add(n, n)
 }
 
-var v Vector(int, Double(two)) = Vector(int, 4){1, 2, 3, 4}
+const v Vector(int, Double(two)) = Vector(int, 4){1, 2, 3, 4}
 ```
 
 Inductive eliminators reduce when their constructor argument is known.

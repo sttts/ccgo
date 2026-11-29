@@ -113,7 +113,7 @@ func (p *parser) ident() *Ident {
 
 func (p *parser) atDeclaration() bool {
 	switch p.current().kind {
-	case token.TYPE, token.VAR, theoremToken, lemmaToken, corollaryToken, tacticToken, externToken:
+	case token.TYPE, token.VAR, token.CONST, theoremToken, lemmaToken, corollaryToken, tacticToken, externToken:
 		return true
 	case token.FUNC:
 		return p.tokens[p.index+1].kind == token.IDENT
@@ -139,8 +139,8 @@ func (p *parser) declaration() Decl {
 		}
 		decl.Span = Span{Start: start.span.Start, End: decl.Type.Range().End}
 		return decl
-	case token.VAR:
-		decl := &VarDecl{Names: []*Ident{p.ident()}}
+	case token.VAR, token.CONST:
+		decl := &VarDecl{Names: []*Ident{p.ident()}, Constant: start.kind == token.CONST}
 		for p.take(token.COMMA) {
 			decl.Names = append(decl.Names, p.ident())
 		}

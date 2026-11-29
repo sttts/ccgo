@@ -55,16 +55,20 @@ func UnwrapOr(T Type, value Maybe(T), fallback T) T {
     }
 }
 
-var increment func(int) int = func(n int) int { return n + 1 }
-var point Point = Point{X: increment(41), Y: 0}
-var optional Maybe(Point) = Maybe(Point){Some: point}
-var chosen Point = UnwrapOr(optional, Point{X: 0, Y: 0})
+const increment func(int) int = func(n int) int { return n + 1 }
+const point Point = Point{X: increment(41), Y: 0}
+const optional Maybe(Point) = Maybe(Point){Some: point}
+const chosen Point = UnwrapOr(optional, Point{X: 0, Y: 0})
 ```
 
 A `struct` contains all its fields; a `sum` chooses one constructor.
 `func(int) int` is a function type, and `func(n int) int { ... }` is a function
 abstraction. `T Type` abstracts over a type, making `Maybe` a type constructor.
 Calls use Go-style argument lists; the type argument to `UnwrapOr` is inferred.
+
+`const` names an immutable value, including functions, records and proofs.
+Local `var` bindings and `:=` can be assigned; global `var` remains supported
+as an immutable spelling for compatibility. Every binding needs a value or `?`.
 
 ### The Ellipse: `?`
 
@@ -74,8 +78,8 @@ Calls use Go-style argument lists; the type argument to `UnwrapOr` is inferred.
 ```go
 package unfinished
 
-var number int = ?
-var message string = ?
+const number int = ?
+const message string = ?
 func Todo(T Type) T { return ? }
 ```
 
@@ -101,7 +105,7 @@ type ForAll(T Type, P func(T) Prop) func(x T) P(x)
 // ∃ x : T, P(x).
 type Exists(T Type, P func(T) Prop) func(R Prop, use func(x T, proof P(x)) R) R
 
-var truth True = func(P Prop, p P) P { return p }
+const truth True = func(P Prop, p P) P { return p }
 
 func FromFalse(P Prop, impossible False) P {
     return impossible(P)
@@ -127,18 +131,18 @@ func Cong(A, B Type, f func(A) B, x, y A, xy Equal(A, x, y)) Equal(B, f(x), f(y)
 }
 
 // ∀ x : int, x = x.
-var reflexivity ForAll(int, func(x int) Prop { return Equal(int, x, x) }) =
+const reflexivity ForAll(int, func(x int) Prop { return Equal(int, x, x) }) =
     func(x int) Equal(int, x, x) { return Refl(int, x) }
 
 // ∃ x : int, x = 42.
-var witness Exists(int, func(x int) Prop { return Equal(int, x, 42) }) =
+const witness Exists(int, func(x int) Prop { return Equal(int, x, 42) }) =
     ExistsIntro(int, func(x int) Prop { return Equal(int, x, 42) }, 42, Refl(int, 42))
 
 // Same proofs, now dressed for a mathematics paper.
 type ∀(T Type, P func(T) Prop) = ForAll(T, P)
 type ∃(T Type, P func(T) Prop) = Exists(T, P)
-var unicodeReflexivity ∀(int, func(x int) Prop { return Equal(int, x, x) }) = reflexivity
-var unicodeWitness ∃(int, func(x int) Prop { return Equal(int, x, 42) }) = witness
+const unicodeReflexivity ∀(int, func(x int) Prop { return Equal(int, x, x) }) = reflexivity
+const unicodeWitness ∃(int, func(x int) Prop { return Equal(int, x, 42) }) = witness
 ```
 
 `True` has a proof; a proof of `False` would prove any proposition.
@@ -161,8 +165,8 @@ func Swap(A, B Type, a A, b B) (B, A) {
     return b, a
 }
 
-var answer int = Identity(42)
-var text, number = Swap(42, "hello")
+const answer int = Identity(42)
+const text, number = Swap(42, "hello")
 ```
 
 Types are ordinary arguments: `Identity(42)` infers `T = int`;
@@ -223,9 +227,9 @@ an already computed result. Here is addition, followed by a proof of
 
 ```go
 type Nat sum { Zero struct{}; Succ Nat }
-var zero Nat = Nat{Zero: {}}
-var one Nat = Nat{Succ: zero}
-var two Nat = Nat{Succ: one}
+const zero Nat = Nat{Zero: {}}
+const one Nat = Nat{Succ: zero}
+const two Nat = Nat{Succ: one}
 
 func Add(n, m Nat) Nat {
     return Nat.Rec(
@@ -247,7 +251,7 @@ func AddZero(n Nat) Equal(Nat, Add(n, zero), n) {
     )
 }
 
-var twoPlusZero Equal(Nat, Add(two, zero), two) = AddZero(two)
+const twoPlusZero Equal(Nat, Add(two, zero), two) = AddZero(two)
 ```
 
 At `Zero`, `.Rec` returns the base case. At `Succ(k)`, it calls the step with
@@ -277,8 +281,8 @@ func Count(rest Nat) int {
     }
 }
 
-var recursiveCount int = CountRecursive(two, 0) // 2
-var imperativeCount int = Count(two)          // 2
+const recursiveCount int = CountRecursive(two, 0) // 2
+const imperativeCount int = Count(two)          // 2
 ```
 
 `rest rec Nat` keeps the type `Nat` and the same argument list. The recursive
@@ -385,7 +389,7 @@ go run ./cmd/iccgo
 ```
 
 ```text
-> var answer = 40 + 2
+> const answer = 40 + 2
 answer = 42 : int
 > answer + 1
 43 : int

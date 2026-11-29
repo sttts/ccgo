@@ -13,7 +13,7 @@ func Refl(T Type, x T) Equal(T, x, x) {
 }
 
 type Nat sum { Zero struct{}; Succ Nat }
-var Zero Nat = Nat{Zero: {}}
+const Zero Nat = Nat{Zero: {}}
 
 func Add(n, m Nat) Nat {
     switch n {

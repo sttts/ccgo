@@ -57,3 +57,24 @@ var later int=42
   await lastTerm(page, source);
   await expect(page.getByRole("status", { name: "Evaluation result", exact: true })).toContainText("later = 42 : int");
 });
+
+test("const values evaluate while local var stays assignable", async ({ page }) => {
+  const source = `package constants
+const increment = func(x int) int { return x + 1 }
+func Next(x int) int {
+    const saved = increment(x)
+    var next = saved
+    next++
+    return next
+}
+const answer = Next(40)
+`;
+  await open(page, source);
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await lastTerm(page, source);
+  await expect(page.getByRole("status", { name: "Evaluation result", exact: true }))
+    .toContainText("answer = 42 : int");
+  await editor(page).press("ControlOrMeta+A");
+  await page.keyboard.insertText(source.replace("next++", "saved++"));
+  await expect(page.locator("#problem-list")).toContainText("assignment-target");
+});

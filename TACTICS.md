@@ -159,12 +159,12 @@ the parameter of the result function.
 wherever such a type is available:
 
 ```go
-var identity func(P Prop, p P) P = by {
+const identity func(P Prop, p P) P = by {
     intro(P, p)
     exact(p)
 }
 
-var answer int = by {
+const answer int = by {
     exact(42)
 }
 ```
@@ -175,7 +175,7 @@ the `by` expression itself. Kernel restrictions on eliminating proofs into
 data continue to apply.
 
 The initial version requires an expected type. An unannotated binding such
-as `var value = by { ... }` produces a diagnostic requesting an annotation
+as `const value = by { ... }` produces a diagnostic requesting an annotation
 when no surrounding constraint determines its type. Executing an arbitrary
 script to guess its own initial goal is not an inference rule.
 
@@ -510,7 +510,7 @@ identities introduced for preceding parameters. It refines the original
 goal with a function abstraction whose body is that fresh goal.
 
 ```go
-var identity func(T Type, value T) T = by {
+const identity func(T Type, value T) T = by {
     intro(T, value)
     exact(value)
 }
@@ -524,7 +524,7 @@ A goal explicitly containing a function returning a function can be
 introduced in successive steps:
 
 ```go
-var keep func(P Prop) func(P) P = by {
+const keep func(P Prop) func(P) P = by {
     intro(P)
     intro(p)
     exact(p)

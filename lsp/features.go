@@ -165,7 +165,8 @@ func (d *document) completions(offset int) []Completion {
 		add("theorem", "Lean Go · a proof of a proposition", "theorem ${1:Identity}(P Prop) func(P) P by {\n\tintro(p)\n\texact(p)\n}", 15, 2)
 		add("tactic", "Lean Go · define a tactic", "tactic ${1:Close}() {\n\tassumption()\n}", 15, 2)
 		add("func", "Function declaration", "func ${1:Identity}(T Type, value T) T {\n\treturn ${2:?}\n}", 15, 2)
-		add("var", "Immutable binding", "var ${1:value} ${2:int} = ${3:?}", 15, 2)
+		add("const", "Immutable binding", "const ${1:value} ${2:int} = ${3:?}", 15, 2)
+		add("var", "Variable binding; local variables can be assigned", "var ${1:value} ${2:int} = ${3:?}", 15, 2)
 		add("type", "Transparent type", "type ${1:Endomorphism}(T Type) func(T) T", 15, 2)
 		add("return", "Return a value", "return ${1:?}", 14, 2)
 	}
@@ -181,6 +182,9 @@ func (d *document) symbols() []any {
 		switch item := item.(type) {
 		case *parser.VarDecl:
 			names = item.Names
+			if item.Constant {
+				kind = 14
+			}
 		case *parser.TypeDecl:
 			names, kind = []*parser.Ident{item.Name}, 26
 		case *parser.FuncDecl:
