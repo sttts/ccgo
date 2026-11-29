@@ -91,6 +91,46 @@ Types are ordinary arguments: `Identity(42)` infers `T = int`;
 `Swap` returns a `string` and an `int`. Types can also depend on values.
 `Type` means `Type(0)`, with `Type(n)` itself in `Type(n+1)`.
 
+## The lambda cube
+
+Henk Barendregt introduced the lambda cube in
+[Introduction to generalized type systems (1991), §2](https://homepages.inf.ed.ac.uk/wadler/papers/barendregt/pure-type-systems.pdf).
+Its eight corners classify three independent extensions of ordinary functions:
+
+```text
+             G-------------H
+            /|            /|
+           / |           / |
+          C-------------D  |
+          |  |          |  |
+          |  E----------|--F
+          | /           | /
+          |/            |/
+          A-------------B
+```
+
+- **A → B: polymorphism** — terms depending on types.
+- **A → C: type operators** — types depending on types.
+- **A → E: dependent types** — types depending on terms.
+
+Terms depending on terms are present at every corner. Each parallel edge adds
+the same feature; H combines all three in the Calculus of Constructions.
+
+| Corner | System | Example term in ccgo syntax |
+| --- | --- | --- |
+| A | λ→, simply typed | `func(x int) int { return x }` |
+| B | λ2, System F | `func(A Type, x A) A { return x }` |
+| C | λω_, type operators | `func(A Type) Type { return func(A) A }` |
+| D | λω, System Fω | `func(F func(Type) Type, A Type, x F(A)) F(A) { return x }` |
+| E | λP, dependent types | `func(x A, p P(x)) P(x) { return p }` |
+| F | λP2 | `func(A Type, P func(A) Type, x A, p P(x)) P(x) { return p }` |
+| G | λPω_ | `func(A Type, P func(A) Type, x A) Type { return func(P(x)) P(x) }` |
+| H | λC, Calculus of Constructions | `func(A Type, P func(A) Type, x A, F func(Type) Type, p F(P(x))) F(P(x)) { return p }` |
+
+At E, `A Type` and the family `P func(A) Type` are already in the context.
+`ω_` denotes weak omega, without polymorphism. These examples illustrate the
+dependencies using ccgo's universe hierarchy and primitive types.
+
 The [tutorial](web/tutorial.ccgo) continues through conjunction, disjunction,
 boolean laws, induction, indexed vectors, the ASCII lambda cube and universes.
 Seven `?` exercises have hints and solutions. A `?` is an open proof or program
