@@ -15,12 +15,20 @@ package leantutorial
 
 // 1. A PROOF IS STILL A TERM
 // --------------------------
-// P : Prop describes a proposition; p : P is evidence for it. theorem, lemma
-// and corollary have the same semantics and require one result in Prop.
-// An ordinary body works exactly as it does with func:
+// P : Prop describes a proposition; p : P is evidence for it. For proofs,
+// func, theorem, lemma and corollary declare the same ordinary functions.
+// Each definition below has type func(P Prop, p P) P and returns p:
+func IdentityFunc(P Prop, p P) P { return p }
+theorem IdentityTheorem(P Prop, p P) P { return p }
 lemma IdentityTerm(P Prop, p P) P {
     return p
 }
+corollary IdentityCorollary(P Prop, p P) P { return p }
+
+// Names describe the mathematical role. The proof labels additionally require
+// one proposition result in Prop; func also permits ordinary data results.
+// All four can be called, passed as values and reduced in the same way.
+// They all accept an ordinary body or by { ... }.
 
 // Here the result is a function from evidence for P to evidence for P.
 // The declared parameter P is already in the context. intro introduces the
@@ -30,6 +38,12 @@ theorem Identity(P Prop) func(P) P by {
 
     exact(p)
 
+}
+
+// A tactic body works with func too. It constructs exactly the same function.
+func IdentityBy(P Prop) func(P) P by {
+    intro(p)
+    exact(p)
 }
 
 // Identity elaborates to this ordinary term; executing it never reruns tactics.

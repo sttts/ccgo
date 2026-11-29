@@ -391,9 +391,22 @@ func IdentityProof(P Prop, p P) P {
     return p
 }
 
+// For proofs, func, theorem, lemma and corollary declare the same ordinary
+// functions. These are the same proof, with the same type and call syntax.
+// The proof labels additionally require one proposition result in Prop.
+theorem IdentityTheorem(P Prop, p P) P { return p }
+lemma IdentityLemma(P Prop, p P) P { return p }
+corollary IdentityCorollary(P Prop, p P) P { return p }
+
 // An always-provable proposition: evidence for P can be returned unchanged.
 type True func(P Prop, p P) P
 var truth True = IdentityProof
+var truthFromTheorem True = IdentityTheorem
+var truthFromLemma True = IdentityLemma
+var truthFromCorollary True = IdentityCorollary
+
+// All four keywords also accept by { ... } to construct their body with
+// tactics. The Lean Go tutorial shows that spelling, including func ... by.
 
 func ModusPonens(P, Q Prop, pq Implies(P, Q), p P) Q {
     return pq(p)

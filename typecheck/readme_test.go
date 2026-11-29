@@ -19,12 +19,16 @@ func TestReadmeInductionAndRecursion(t *testing.T) {
 	var examples []string
 	for _, block := range regexp.MustCompile("(?s)```go\n(.*?)\n```").FindAllSubmatch(document, -1) {
 		source := string(block[1])
-		if strings.HasPrefix(source, "package proofs\n") || strings.HasPrefix(source, "type Nat sum") || strings.HasPrefix(source, "func CountRecursive(") {
+		if strings.HasPrefix(source, "package proofs\n") ||
+			strings.HasPrefix(source, "type Nat sum") ||
+			strings.HasPrefix(source, "func CountRecursive(") ||
+			strings.HasPrefix(source, "func IdentityFunc(") ||
+			strings.HasPrefix(source, "func Compose(") {
 			examples = append(examples, source)
 		}
 	}
-	if len(examples) != 3 {
-		t.Fatalf("expected the proof, induction and imperative examples, got %d", len(examples))
+	if len(examples) != 5 {
+		t.Fatalf("expected the proof, induction, imperative and Lean Go examples, got %d", len(examples))
 	}
 	result := checked(t, strings.Join(examples, "\n"))
 

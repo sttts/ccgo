@@ -91,9 +91,11 @@ theorem Compose(
 }
 ```
 
-`theorem`, `lemma` and `corollary` have identical typing and execution
-semantics. Their different names communicate the mathematical role of a
-declaration: a theorem, a supporting lemma or a consequence.
+For proofs, `func`, `theorem`, `lemma` and `corollary` declare the same ordinary
+functions with the same types, calls and evaluation. Their different names
+communicate the mathematical role of a declaration: a function, a theorem,
+a supporting lemma or a consequence. All four accept ordinary bodies or
+`by { ... }`; tactics also work in a `func` declaration.
 
 After checking the parameters in source order, the declared result `P` must
 satisfy `P : Prop` in that parameter context. Each proof declaration has one

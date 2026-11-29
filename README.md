@@ -274,18 +274,34 @@ versions, and the loop becomes a recursive helper checked by the core.
 
 ## Lean Go: interactive proofs
 
-Lean Go constructs proofs with tactics while preserving the same types and
-fixed function arity. `intro` introduces a parameter list; `exact` closes a goal;
-`refine` allows `?` subgoals; `apply` creates the missing argument goals.
+For proofs, **`func`, `theorem`, `lemma` and `corollary` all declare the same
+ordinary functions**. These four definitions have the same type and behavior:
 
 ```go
-theorem Compose(P, Q, R Prop, pq func(P) Q, qr func(Q) R) func(P) R by {
+func IdentityFunc(P Prop, p P) P { return p }
+theorem IdentityTheorem(P Prop, p P) P { return p }
+lemma IdentityLemma(P Prop, p P) P { return p }
+corollary IdentityCorollary(P Prop, p P) P { return p }
+```
+
+Each has type `func(P Prop, p P) P`, can be called and passed as a value, and
+reduces to the same proof. The proof labels describe a mathematical role and
+add a check that the declaration returns one proposition in `Prop`; `func`
+also supports ordinary data results.
+
+All four accept an ordinary body or `by { ... }`. Tactics construct the same
+checked terms; **`func` can use tactics too**:
+
+```go
+func Compose(P, Q, R Prop, pq func(P) Q, qr func(Q) R) func(P) R by {
     intro(p)
     have(q, Q, by { exact(pq(p)) })
     exact(qr(q))
 }
 ```
 
+`intro` introduces a complete parameter list; `exact` closes a goal;
+`refine` allows `?` subgoals; `apply` creates the missing argument goals.
 The [Lean Go tutorial](web/lean-tutorial.ccgo) has five exercises and solutions.
 Completed terms pass the independent core checker. Unfinished obligations stay
 visible; there is no `admit` or `sorry`.

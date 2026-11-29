@@ -22,6 +22,9 @@ theorem Identity(P Prop) func(P) P by {
     PrivateIdentity()
 }
 
+// func, theorem, lemma and corollary all construct ordinary functions here.
+// Replacing theorem with func above preserves its type, proof and evaluation.
+
 // The private p belongs to this invocation, even when the caller also has p.
 // A later caller-owned exact(p) cannot accidentally refer to that private name.
 theorem Scoped(P Prop, p P) func(P) P by {
