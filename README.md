@@ -15,7 +15,9 @@ by [Thierry Coquand](https://www.chalmers.se/en/persons/coquand/) and Gérard Hu
 with [Coquand and Paulin's inductive types](https://link.springer.com/chapter/10.1007/3-540-52335-9_47).
 
 Inspired by [Go](https://go.dev/) for syntax,
-[Rocq/Coq](https://rocq-prover.org/) and [Lean](https://lean-lang.org/) for proofs,
+[Rocq/Coq](https://rocq-prover.org/), [Lean](https://lean-lang.org/),
+[Agda](https://wiki.portal.chalmers.se/agda/) and
+[Minlog](https://github.com/minlog-system/minlog) for proofs,
 [Proof General](https://proofgeneral.github.io/) for proof feedback, and
 [Scheme](https://www.scheme.org/) for the REPL.
 The editor uses [Monaco](https://microsoft.github.io/monaco-editor/).
