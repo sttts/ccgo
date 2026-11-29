@@ -1,0 +1,548 @@
+package typecheck
+
+import (
+	"go/token"
+	"math/big"
+	"strings"
+	"sync/atomic"
+)
+
+var identities atomic.Uint64
+
+func freshIdentity() uint64 { return identities.Add(1) }
+
+// Sort 0 is Prop; sort n+1 is Type(n).
+type term interface{ coreTerm() }
+type universe int
+type primitive string
+type unknown struct{}
+
+type variable struct {
+	id   uint64
+	name string
+	typ  term
+	open bool
+}
+
+type parameter = variable
+
+type functionType struct {
+	params []parameter
+	result term
+	kind   term
+}
+
+type functionValue struct {
+	typ  *functionType
+	body term
+}
+
+type application struct {
+	function term
+	args     []term
+}
+
+type literal struct {
+	typ  primitive
+	text string
+}
+
+type operation struct {
+	op   token.Token
+	args []term
+	typ  term
+}
+
+type choice struct {
+	test, yes, no term
+	typ           term
+}
+
+type hole struct {
+	id  uint64
+	typ term
+}
+
+// Metas are internal inference variables, distinct from user-written ? holes.
+type meta struct {
+	id       uint64
+	typ      term
+	solution term
+	allowed  map[uint64]bool
+	locked   bool
+}
+
+func (universe) coreTerm()       {}
+func (primitive) coreTerm()      {}
+func (unknown) coreTerm()        {}
+func (variable) coreTerm()       {}
+func (*functionType) coreTerm()  {}
+func (*functionValue) coreTerm() {}
+func (*application) coreTerm()   {}
+func (literal) coreTerm()        {}
+func (*operation) coreTerm()     {}
+func (*choice) coreTerm()        {}
+func (*hole) coreTerm()          {}
+func (*meta) coreTerm()          {}
+
+// A bounded kernel keeps expensive conversion from blocking all later items.
+type kernel struct {
+	remaining int
+	exhausted bool
+}
+
+func (k *kernel) step() bool {
+	if k.remaining <= 0 {
+		k.exhausted = true
+		return false
+	}
+	k.remaining--
+	return true
+}
+
+func (k *kernel) reduce(t term) term {
+	for k.step() {
+		switch value := t.(type) {
+		case *meta:
+			if value.solution == nil {
+				return value
+			}
+			t = value.solution
+		case *application:
+			function := k.reduce(value.function)
+			if lambda, ok := function.(*functionValue); ok && len(lambda.typ.params) == len(value.args) {
+				substitutions := make(map[uint64]term, len(value.args))
+				for i, param := range lambda.typ.params {
+					substitutions[param.id] = value.args[i]
+				}
+				t = k.substitute(lambda.body, substitutions)
+			} else {
+				return &application{function: function, args: value.args}
+			}
+		case *choice:
+			test := k.reduce(value.test)
+			if boolean, ok := test.(literal); ok && boolean.typ == "bool" {
+				if boolean.text == "true" {
+					t = value.yes
+				} else {
+					t = value.no
+				}
+			} else {
+				return &choice{test: test, yes: value.yes, no: value.no, typ: value.typ}
+			}
+		case *operation:
+			args := make([]term, len(value.args))
+			for i, arg := range value.args {
+				args[i] = k.reduce(arg)
+			}
+			if folded := fold(value.op, args); folded != nil {
+				return folded
+			}
+			return &operation{op: value.op, args: args, typ: value.typ}
+		default:
+			if t == nil {
+				return unknown{}
+			}
+			return t
+		}
+	}
+	return unknown{}
+}
+
+func (k *kernel) typeOf(t term) term {
+	if !k.step() {
+		return unknown{}
+	}
+	switch t := k.reduce(t).(type) {
+	case universe:
+		return t + 1
+	case primitive:
+		return universe(1)
+	case variable:
+		return t.typ
+	case literal:
+		return t.typ
+	case *hole:
+		return t.typ
+	case *meta:
+		return t.typ
+	case *functionType:
+		return t.kind
+	case *functionValue:
+		return t.typ
+	case *operation:
+		return t.typ
+	case *choice:
+		return t.typ
+	case *application:
+		if typ, ok := k.reduce(k.typeOf(t.function)).(*functionType); ok && len(typ.params) == len(t.args) {
+			substitutions := make(map[uint64]term, len(t.args))
+			for i, param := range typ.params {
+				substitutions[param.id] = t.args[i]
+			}
+			return k.substitute(typ.result, substitutions)
+		}
+	}
+	return unknown{}
+}
+
+func (k *kernel) substitute(t term, replacements map[uint64]term) term {
+	if !k.step() {
+		return unknown{}
+	}
+	switch t := t.(type) {
+	case variable:
+		if value, ok := replacements[t.id]; ok {
+			return value
+		}
+		return variable{id: t.id, name: t.name, typ: k.substitute(t.typ, replacements), open: t.open}
+	case *meta:
+		if t.solution != nil {
+			return k.substitute(t.solution, replacements)
+		}
+		return t
+	case *hole:
+		return &hole{id: t.id, typ: k.substitute(t.typ, replacements)}
+	case *functionType:
+		typ, _ := k.substituteSignature(t, replacements)
+		return typ
+	case *functionValue:
+		typ, active := k.substituteSignature(t.typ, replacements)
+		return &functionValue{typ: typ, body: k.substitute(t.body, active)}
+	case *application:
+		args := make([]term, len(t.args))
+		for i, arg := range t.args {
+			args[i] = k.substitute(arg, replacements)
+		}
+		return &application{function: k.substitute(t.function, replacements), args: args}
+	case *operation:
+		args := make([]term, len(t.args))
+		for i, arg := range t.args {
+			args[i] = k.substitute(arg, replacements)
+		}
+		return &operation{op: t.op, args: args, typ: k.substitute(t.typ, replacements)}
+	case *choice:
+		return &choice{test: k.substitute(t.test, replacements), yes: k.substitute(t.yes, replacements), no: k.substitute(t.no, replacements), typ: k.substitute(t.typ, replacements)}
+	default:
+		return t
+	}
+}
+
+func (k *kernel) substituteSignature(typ *functionType, replacements map[uint64]term) (*functionType, map[uint64]term) {
+	active := make(map[uint64]term, len(replacements)+len(typ.params))
+	for id, value := range replacements {
+		active[id] = value
+	}
+	params := make([]parameter, len(typ.params))
+	for i, param := range typ.params {
+		// Fresh binders also prevent capture when a definition is used twice.
+		params[i] = parameter{id: freshIdentity(), name: param.name, typ: k.substitute(param.typ, active)}
+		active[param.id] = params[i]
+	}
+	return &functionType{params: params, result: k.substitute(typ.result, active), kind: typ.kind}, active
+}
+
+func (k *kernel) equal(left, right term) bool {
+	if !k.step() {
+		return false
+	}
+	left, right = k.reduce(left), k.reduce(right)
+	if m, ok := left.(*meta); ok && !m.locked {
+		return k.solve(m, right)
+	}
+	if m, ok := right.(*meta); ok && !m.locked {
+		return k.solve(m, left)
+	}
+
+	// Proofs are interchangeable only after their proposition types agree.
+	typ := k.typeOf(left)
+	if sort, ok := k.reduce(k.typeOf(typ)).(universe); ok && sort == 0 && k.equal(typ, k.typeOf(right)) {
+		return true
+	}
+	switch left := left.(type) {
+	case universe:
+		other, ok := right.(universe)
+		return ok && left == other
+	case primitive:
+		other, ok := right.(primitive)
+		return ok && left == other
+	case variable:
+		other, ok := right.(variable)
+		return ok && left.id == other.id
+	case literal:
+		other, ok := right.(literal)
+		return ok && left == other
+	case *hole:
+		other, ok := right.(*hole)
+		return ok && left.id == other.id
+	case *meta:
+		other, ok := right.(*meta)
+		return ok && left.id == other.id
+	case *functionType:
+		other, ok := right.(*functionType)
+		if !ok || len(left.params) != len(other.params) {
+			return false
+		}
+		renames := make(map[uint64]term, len(left.params))
+		for i, param := range left.params {
+			if !k.equal(param.typ, k.substitute(other.params[i].typ, renames)) {
+				return false
+			}
+			renames[other.params[i].id] = param
+		}
+		return k.equal(left.result, k.substitute(other.result, renames))
+	case *functionValue:
+		other, ok := right.(*functionValue)
+		if !ok || !k.equal(left.typ, other.typ) {
+			return false
+		}
+		renames := make(map[uint64]term, len(left.typ.params))
+		for i, param := range left.typ.params {
+			renames[other.typ.params[i].id] = param
+		}
+		return k.equal(left.body, k.substitute(other.body, renames))
+	case *application:
+		other, ok := right.(*application)
+		return ok && k.equal(left.function, other.function) && k.equalList(left.args, other.args)
+	case *operation:
+		other, ok := right.(*operation)
+		return ok && left.op == other.op && k.equalList(left.args, other.args)
+	case *choice:
+		other, ok := right.(*choice)
+		return ok && k.equal(left.test, other.test) && k.equal(left.yes, other.yes) && k.equal(left.no, other.no)
+	}
+	return false
+}
+
+func (k *kernel) equalList(left, right []term) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for i := range left {
+		if !k.equal(left[i], right[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func (k *kernel) solve(m *meta, value term) bool {
+	if other, ok := value.(*meta); ok && other.id == m.id {
+		return true
+	}
+	if !k.allowed(value, m.id, m.allowed, nil) || uncertain(value) {
+		return false
+	}
+	kind := k.typeOf(value)
+	if _, open := m.typ.(unknown); open {
+		if _, isType := k.reduce(kind).(universe); !isType {
+			return false
+		}
+		m.typ = kind
+	} else if !k.equal(m.typ, kind) {
+		return false
+	}
+	m.solution = value
+	return true
+}
+
+func (k *kernel) allowed(t term, metaID uint64, allowed map[uint64]bool, bound map[uint64]bool) bool {
+	if !k.step() {
+		return false
+	}
+	switch t := t.(type) {
+	case variable:
+		return !t.open && (allowed[t.id] || bound[t.id])
+	case *meta:
+		if t.id == metaID {
+			return false
+		}
+		return t.solution != nil && k.allowed(t.solution, metaID, allowed, bound)
+	case *functionType:
+		inner := make(map[uint64]bool, len(bound)+len(t.params))
+		for id, present := range bound {
+			inner[id] = present
+		}
+		for _, param := range t.params {
+			if !k.allowed(param.typ, metaID, allowed, inner) {
+				return false
+			}
+			inner[param.id] = true
+		}
+		return k.allowed(t.result, metaID, allowed, inner)
+	case *functionValue:
+		if !k.allowed(t.typ, metaID, allowed, bound) {
+			return false
+		}
+		inner := make(map[uint64]bool, len(bound)+len(t.typ.params))
+		for id, present := range bound {
+			inner[id] = present
+		}
+		for _, param := range t.typ.params {
+			inner[param.id] = true
+		}
+		return k.allowed(t.body, metaID, allowed, inner)
+	case *application:
+		if !k.allowed(t.function, metaID, allowed, bound) {
+			return false
+		}
+		for _, arg := range t.args {
+			if !k.allowed(arg, metaID, allowed, bound) {
+				return false
+			}
+		}
+	case *operation:
+		for _, arg := range t.args {
+			if !k.allowed(arg, metaID, allowed, bound) {
+				return false
+			}
+		}
+	case *choice:
+		return k.allowed(t.test, metaID, allowed, bound) && k.allowed(t.yes, metaID, allowed, bound) && k.allowed(t.no, metaID, allowed, bound)
+	case *hole, unknown:
+		return false
+	}
+	return true
+}
+
+func uncertain(t term) bool { return uncertainty(t, true) }
+
+func uncertainty(t term, includeFlexible bool) bool {
+	switch t := t.(type) {
+	case nil, unknown, *hole:
+		return true
+	case variable:
+		return t.open
+	case *meta:
+		if t.solution == nil {
+			return includeFlexible || t.locked
+		}
+		return uncertainty(t.solution, includeFlexible)
+	case *functionType:
+		for _, param := range t.params {
+			if uncertainty(param.typ, includeFlexible) {
+				return true
+			}
+		}
+		return uncertainty(t.result, includeFlexible)
+	case *functionValue:
+		return uncertainty(t.typ, includeFlexible) || uncertainty(t.body, includeFlexible)
+	case *application:
+		if uncertainty(t.function, includeFlexible) {
+			return true
+		}
+		for _, arg := range t.args {
+			if uncertainty(arg, includeFlexible) {
+				return true
+			}
+		}
+	case *operation:
+		for _, arg := range t.args {
+			if uncertainty(arg, includeFlexible) {
+				return true
+			}
+		}
+	case *choice:
+		return uncertainty(t.test, includeFlexible) || uncertainty(t.yes, includeFlexible) || uncertainty(t.no, includeFlexible)
+	}
+	return false
+}
+
+func fold(op token.Token, args []term) term {
+	values := make([]literal, len(args))
+	for i, arg := range args {
+		value, ok := arg.(literal)
+		if !ok {
+			return nil
+		}
+		values[i] = value
+	}
+	if len(values) == 0 {
+		return nil
+	}
+	a := values[0]
+	boolean := func(value bool) term {
+		if value {
+			return literal{typ: "bool", text: "true"}
+		}
+		return literal{typ: "bool", text: "false"}
+	}
+	if len(values) == 1 {
+		if a.typ == "bool" && op == token.NOT {
+			return boolean(a.text == "false")
+		}
+		if a.typ == "int" {
+			x, ok := new(big.Int).SetString(a.text, 10)
+			if !ok {
+				return nil
+			}
+			switch op {
+			case token.ADD:
+				return a
+			case token.SUB:
+				return literal{typ: "int", text: x.Neg(x).String()}
+			case token.XOR:
+				return literal{typ: "int", text: x.Not(x).String()}
+			}
+		}
+		return nil
+	}
+	b := values[1]
+	if a.typ != b.typ {
+		return nil
+	}
+	if op == token.EQL || op == token.NEQ {
+		return boolean((a.text == b.text) == (op == token.EQL))
+	}
+	if a.typ == "bool" {
+		switch op {
+		case token.LAND:
+			return boolean(a.text == "true" && b.text == "true")
+		case token.LOR:
+			return boolean(a.text == "true" || b.text == "true")
+		}
+	}
+	comparison := 0
+	if a.typ == "string" {
+		if op == token.ADD {
+			return literal{typ: "string", text: a.text + b.text}
+		}
+		comparison = strings.Compare(a.text, b.text)
+	} else if a.typ == "int" {
+		x, xOK := new(big.Int).SetString(a.text, 10)
+		y, yOK := new(big.Int).SetString(b.text, 10)
+		if !xOK || !yOK {
+			return nil
+		}
+		comparison = x.Cmp(y)
+		switch op {
+		case token.ADD:
+			return literal{typ: "int", text: x.Add(x, y).String()}
+		case token.SUB:
+			return literal{typ: "int", text: x.Sub(x, y).String()}
+		case token.MUL:
+			return literal{typ: "int", text: x.Mul(x, y).String()}
+		case token.AND:
+			return literal{typ: "int", text: x.And(x, y).String()}
+		case token.OR:
+			return literal{typ: "int", text: x.Or(x, y).String()}
+		case token.XOR:
+			return literal{typ: "int", text: x.Xor(x, y).String()}
+		case token.AND_NOT:
+			return literal{typ: "int", text: x.AndNot(x, y).String()}
+		}
+	} else {
+		return nil
+	}
+	switch op {
+	case token.LSS:
+		return boolean(comparison < 0)
+	case token.LEQ:
+		return boolean(comparison <= 0)
+	case token.GTR:
+		return boolean(comparison > 0)
+	case token.GEQ:
+		return boolean(comparison >= 0)
+	}
+	return nil
+}

@@ -1,0 +1,176 @@
+package typecheck
+
+import (
+	"fmt"
+	"go/token"
+	"math/big"
+
+	"github.com/sttts/ccgo/parser"
+)
+
+func (c *checker) call(node *parser.Call, env environment) judgment {
+	if ident, ok := node.Function.(*parser.Ident); ok {
+		if binding := env.lookup(ident.Name); binding != nil && binding.prelude && (ident.Name == "Type" || ident.Name == "Sort") {
+			c.info(ident, binding.typ, Checked, env)
+			return c.universeCall(node, ident.Name, env)
+		}
+	}
+	function := c.infer(node.Function, env)
+	signature, ok := c.k.reduce(function.typ).(*functionType)
+	if !ok {
+		for _, arg := range node.Args {
+			c.infer(arg, env)
+		}
+		if function.status == Checked {
+			c.error(node.Function.Range(), "not-callable", "cannot call a value of "+display(function.typ))
+			return bad()
+		}
+		return judgment{value: unknown{}, typ: unknown{}, status: function.status}
+	}
+	missing := len(signature.params) - len(node.Args)
+	if missing < 0 {
+		missing = -1
+	} else {
+		for i := 0; i < missing; i++ {
+			if _, ok := c.k.reduce(signature.params[i].typ).(universe); !ok {
+				missing = -1
+				break
+			}
+		}
+	}
+	if missing < 0 {
+		for _, arg := range node.Args {
+			c.infer(arg, env)
+		}
+		c.error(node.Range(), "arity", fmt.Sprintf("expected %d arguments in one call, got %d", len(signature.params), len(node.Args)))
+		return bad()
+	}
+	state := function.status
+	args := make([]term, len(signature.params))
+	substitutions := make(map[uint64]term, len(args))
+	var inferred []*meta
+	for i, param := range signature.params {
+		expected := c.k.substitute(param.typ, substitutions)
+		if i < missing {
+			m := &meta{id: c.fresh(), typ: expected, allowed: env.allowed()}
+			args[i] = m
+			inferred = append(inferred, m)
+		} else {
+			arg := c.check(node.Args[i-missing], expected, env)
+			args[i], state = arg.value, combine(state, arg.status)
+		}
+		substitutions[param.id] = args[i]
+	}
+	for _, m := range inferred {
+		if m.solution == nil {
+			if state == Checked {
+				c.error(node.Range(), "cannot-infer", "cannot infer an omitted type argument; supply it explicitly")
+				state = Invalid
+			}
+		}
+		m.locked = true
+	}
+	return judgment{value: &application{function: function.value, args: args}, typ: c.k.substitute(signature.result, substitutions), status: state}
+}
+
+func (c *checker) universeCall(node *parser.Call, name string, env environment) judgment {
+	if len(node.Args) != 1 {
+		for _, arg := range node.Args {
+			c.infer(arg, env)
+		}
+		c.error(node.Range(), "arity", name+" expects one universe level")
+		return bad()
+	}
+	level := c.check(node.Args[0], primitive("int"), env)
+	if level.status != Checked {
+		return judgment{value: unknown{}, typ: unknown{}, status: level.status}
+	}
+	integer, ok := c.k.reduce(level.value).(literal)
+	if !ok || integer.typ != "int" {
+		c.error(node.Args[0].Range(), "unsupported-universe", "symbolic universe levels are not implemented yet")
+		return bad()
+	}
+	n, valid := new(big.Int).SetString(integer.text, 10)
+	if !valid || n.Sign() < 0 || !n.IsInt64() || n.Int64() > 1000000 {
+		c.error(node.Args[0].Range(), "universe-level", "universe level must be a nonnegative integer no larger than 1000000")
+		return bad()
+	}
+	value := universe(n.Int64())
+	if name == "Type" {
+		value++
+	}
+	return judgment{value: value, typ: value + 1, status: Checked}
+}
+
+func (c *checker) unary(node *parser.UnaryExpr, env environment) judgment {
+	expected := primitive("int")
+	if node.Op == token.NOT {
+		expected = "bool"
+	}
+	value := c.check(node.Value, expected, env)
+	return judgment{value: &operation{op: node.Op, args: []term{value.value}, typ: expected}, typ: expected, status: value.status}
+}
+
+func (c *checker) binary(node *parser.BinaryExpr, env environment, expected term) judgment {
+	allowed := []primitive{"int"}
+	comparison := false
+	switch node.Op {
+	case token.ADD:
+		allowed = []primitive{"int", "string"}
+	case token.SUB, token.MUL, token.AND, token.OR, token.XOR, token.AND_NOT:
+	case token.LAND, token.LOR:
+		allowed = []primitive{"bool"}
+	case token.EQL, token.NEQ:
+		allowed, comparison = []primitive{"int", "string", "bool"}, true
+	case token.LSS, token.LEQ, token.GTR, token.GEQ:
+		allowed, comparison = []primitive{"int", "string"}, true
+	default:
+		c.infer(node.Left, env)
+		c.infer(node.Right, env)
+		c.error(node.Range(), "unsupported-operator", "operator "+node.Op.String()+" requires totality rules that are not implemented yet")
+		return bad()
+	}
+	accepts := func(t primitive) bool {
+		for _, candidate := range allowed {
+			if candidate == t {
+				return true
+			}
+		}
+		return false
+	}
+	var operandType term
+	if len(allowed) == 1 {
+		operandType = allowed[0]
+	} else if !comparison {
+		if typ, ok := c.k.reduce(expected).(primitive); ok && accepts(typ) {
+			operandType = typ
+		}
+	}
+	var left, right judgment
+	if operandType != nil {
+		left, right = c.check(node.Left, operandType, env), c.check(node.Right, operandType, env)
+	} else {
+		left, right = c.infer(node.Left, env), c.infer(node.Right, env)
+		if typ, ok := c.k.reduce(left.typ).(primitive); ok && accepts(typ) {
+			operandType = typ
+		} else if typ, ok := c.k.reduce(right.typ).(primitive); ok && accepts(typ) {
+			operandType = typ
+		}
+		if operandType != nil {
+			left, right = c.constrain(left, operandType, node.Left), c.constrain(right, operandType, node.Right)
+		}
+	}
+	state := combine(left.status, right.status)
+	if operandType == nil {
+		operandType = unknown{}
+		if state == Checked {
+			c.error(node.Range(), "operator-type", "operator "+node.Op.String()+" does not accept "+display(left.typ)+" and "+display(right.typ))
+			state = Invalid
+		}
+	}
+	resultType := operandType
+	if comparison {
+		resultType = primitive("bool")
+	}
+	return judgment{value: &operation{op: node.Op, args: []term{left.value, right.value}, typ: resultType}, typ: resultType, status: state}
+}

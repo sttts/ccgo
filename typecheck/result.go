@@ -1,0 +1,89 @@
+// Package typecheck checks ccgo programs in source order, retaining diagnostics,
+// expression types and local contexts for incomplete editor input.
+package typecheck
+
+import "github.com/sttts/ccgo/parser"
+
+type Status string
+
+const (
+	Checked    Status = "checked"
+	Incomplete Status = "incomplete"
+	Blocked    Status = "blocked"
+	Invalid    Status = "invalid"
+)
+
+type Diagnostic struct {
+	Span     parser.Span
+	Code     string
+	Message  string
+	Severity string
+}
+
+type Binding struct {
+	Name       string
+	Type       string
+	Status     Status
+	TypeStatus Status
+	Span       parser.Span
+	Local      bool
+}
+
+type Goal struct {
+	Span     parser.Span
+	Expected string
+	Context  []Binding
+}
+
+type Info struct {
+	Span   parser.Span
+	Type   string
+	Status Status
+	scope  *scope
+	typ    term
+}
+
+type Result struct {
+	File        *parser.File
+	Status      Status
+	Diagnostics []Diagnostic
+	Goals       []Goal
+	Infos       []Info
+	Bindings    []Binding
+}
+
+// At returns the smallest checked source region containing a byte offset.
+func (r *Result) At(offset int) *Info {
+	var best *Info
+	for i := range r.Infos {
+		info := &r.Infos[i]
+		if offset < info.Span.Start.Offset || offset >= info.Span.End.Offset {
+			continue
+		}
+		if best == nil || info.Span.End.Offset-info.Span.Start.Offset < best.Span.End.Offset-best.Span.Start.Offset {
+			best = info
+		}
+	}
+	return best
+}
+
+// ContextAt builds the visible context lazily instead of copying it per node.
+func (r *Result) ContextAt(offset int) []Binding {
+	if info := r.At(offset); info != nil {
+		return context(info.scope)
+	}
+	return nil
+}
+
+func combine(states ...Status) Status {
+	result := Checked
+	for _, state := range states {
+		if state == Invalid {
+			return Invalid
+		}
+		if state == Blocked || state == Incomplete && result == Checked {
+			result = state
+		}
+	}
+	return result
+}

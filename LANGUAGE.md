@@ -1565,6 +1565,29 @@ The native REPL and the browser use the same Go language implementation.
 Browser execution uses WebAssembly, with the Go runtime support embedded
 in the HTML artifact.
 
+### Current Checker Milestone
+
+`typecheck.Check(filename, source)` checks the initial CC fragment:
+
+- Concrete universes, including impredicative products into `Prop`.
+- Dependent function types with Go-style argument lists.
+- Function abstraction, application and inference of leading type arguments.
+- Transparent type constructors and immutable local and global bindings.
+- Beta reduction, alpha equivalence, proof irrelevance and exact primitive arithmetic during conversion.
+- Exhaustive boolean switches, including dependent branch refinement.
+- Open `?` terms with expected types, contexts and source ranges.
+
+The result contains diagnostics, hole goals, expression information and
+visible bindings. States distinguish checked, incomplete, blocked and
+invalid source. `Result.At` and `Result.ContextAt` locate the type and
+context at a source byte offset. Conversion has a per-item resource
+budget; exceeding it does not stop independent later items.
+
+Inductive data types, generated eliminators, structural recursion,
+symbolic universe polymorphism and package loading remain subsequent
+implementation layers. Encountering an unsupported construct produces
+a diagnostic instead of accepting it as checked.
+
 ### Checking Incomplete Programs
 
 The typechecker processes source from top to bottom and checks as much

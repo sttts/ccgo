@@ -1,0 +1,406 @@
+package typecheck
+
+import (
+	"fmt"
+	"go/token"
+	"math/big"
+	"path"
+	"slices"
+	"strconv"
+
+	"github.com/sttts/ccgo/parser"
+)
+
+const conversionBudget = 100000
+
+type judgment struct {
+	value, typ term
+	status     Status
+}
+
+type pendingGoal struct {
+	span     parser.Span
+	hole     *hole
+	scope    *scope
+	expected string
+}
+
+type checker struct {
+	result *Result
+	k      *kernel
+	goals  []pendingGoal
+}
+
+// Check parses and checks source in order, collecting diagnostics and hole goals.
+// It never treats recovered syntax or unfinished definitions as checked values.
+func Check(filename string, src []byte) *Result {
+	file, syntaxErrors := parser.ParseFileWithErrors(filename, src)
+	c := &checker{result: &Result{File: file, Status: Checked}, k: &kernel{}}
+	for _, diagnostic := range syntaxErrors {
+		c.error(diagnostic.Range(), "syntax", diagnostic.Message)
+		c.result.Status = Invalid
+	}
+	env := c.prelude()
+	for _, item := range file.Items {
+		c.k = &kernel{remaining: conversionBudget}
+		var state Status
+		if decl, ok := item.(parser.Decl); ok {
+			env, state = c.declaration(decl, env)
+		} else if expr, ok := item.(parser.Expr); ok {
+			state = c.infer(expr, env).status
+		} else {
+			state = Invalid
+			c.info(item, unknown{}, state, env)
+		}
+		if c.k.exhausted {
+			c.error(item.Range(), "resource-limit", "conversion budget exhausted while checking this item")
+			state = Invalid
+		}
+		c.result.Status = combine(c.result.Status, state)
+	}
+	for i := range c.result.Infos {
+		c.result.Infos[i].Type = display(c.result.Infos[i].typ)
+	}
+	for _, pending := range c.goals {
+		expected := pending.expected
+		if expected == "" {
+			expected = display(pending.hole.typ)
+		}
+		c.result.Goals = append(c.result.Goals, Goal{Span: pending.span, Expected: expected, Context: context(pending.scope)})
+	}
+	slices.SortStableFunc(c.result.Goals, func(a, b Goal) int { return a.Span.Start.Offset - b.Span.Start.Offset })
+	c.result.Bindings = context(env.head)
+	slices.SortStableFunc(c.result.Diagnostics, func(a, b Diagnostic) int { return a.Span.Start.Offset - b.Span.Start.Offset })
+	return c.result
+}
+
+func (c *checker) fresh() uint64 { return freshIdentity() }
+
+func (c *checker) prelude() environment {
+	env := environment{}
+	for _, name := range []string{"int", "string", "bool", "Type", "Prop", "Sort", "true", "false"} {
+		var value, typ term
+		switch name {
+		case "Type":
+			value, typ = universe(1), universe(2)
+		case "Prop":
+			value, typ = universe(0), universe(1)
+		case "Sort":
+			value, typ = unknown{}, unknown{}
+		case "true", "false":
+			value, typ = literal{typ: "bool", text: name}, primitive("bool")
+		default:
+			value, typ = primitive(name), universe(1)
+		}
+		env = env.add(&symbol{variable: variable{id: c.fresh(), name: name, typ: typ}, value: value, status: Checked, typeState: Checked, prelude: true})
+	}
+	return env
+}
+
+func (c *checker) error(span parser.Span, code, message string) {
+	if c.k.exhausted && code != "resource-limit" {
+		return
+	}
+	c.result.Diagnostics = append(c.result.Diagnostics, Diagnostic{Span: span, Code: code, Message: message, Severity: "error"})
+}
+
+func (c *checker) info(node parser.Node, typ term, state Status, env environment) {
+	c.result.Infos = append(c.result.Infos, Info{Span: node.Range(), Status: state, scope: env.head, typ: typ})
+}
+
+func bad() judgment { return judgment{value: unknown{}, typ: unknown{}, status: Invalid} }
+
+func (c *checker) newHole(node *parser.Hole, expected term, env environment, label string) judgment {
+	if expected == nil {
+		expected = &meta{id: c.fresh(), typ: unknown{}, allowed: env.allowed()}
+	}
+	value := &hole{id: c.fresh(), typ: expected}
+	c.goals = append(c.goals, pendingGoal{span: node.Range(), hole: value, scope: env.head, expected: label})
+	return judgment{value: value, typ: expected, status: Incomplete}
+}
+
+func (c *checker) infer(expr parser.Expr, env environment) judgment {
+	return c.expression(expr, env, nil)
+}
+
+func (c *checker) check(expr parser.Expr, expected term, env environment) judgment {
+	value := c.expression(expr, env, expected)
+	return c.constrain(value, expected, expr)
+}
+
+func (c *checker) constrain(value judgment, expected term, expr parser.Expr) judgment {
+	if !c.k.equal(value.typ, expected) {
+		if value.status != Invalid && !uncertain(value.typ) && !uncertainty(expected, false) {
+			message := fmt.Sprintf("expected %s, got %s", display(expected), display(value.typ))
+			want, wantVariable := c.k.reduce(expected).(variable)
+			got, gotVariable := c.k.reduce(value.typ).(variable)
+			if wantVariable && gotVariable && want.name == got.name && want.id != got.id {
+				message = "expected " + want.name + ", got a different binding named " + got.name
+			}
+			c.error(expr.Range(), "type-mismatch", message)
+			value.status = Invalid
+		} else if value.status == Checked {
+			value.status = Incomplete
+		}
+	}
+	if c.k.exhausted {
+		value.status = Invalid
+	}
+	for i := len(c.result.Infos) - 1; i >= 0; i-- {
+		if c.result.Infos[i].Span == expr.Range() {
+			c.result.Infos[i].Status = value.status
+			break
+		}
+	}
+	return value
+}
+
+func (c *checker) typeExpression(expr parser.Expr, env environment) judgment {
+	if node, ok := expr.(*parser.Hole); ok {
+		value := c.newHole(node, unknown{}, env, "Sort(?)")
+		c.info(node, value.typ, value.status, env)
+		return value
+	}
+	value := c.infer(expr, env)
+	if _, ok := c.k.reduce(value.typ).(universe); !ok {
+		if value.status == Checked {
+			c.error(expr.Range(), "expected-type", fmt.Sprintf("expected a type, got a value of %s", display(value.typ)))
+			value.status = Invalid
+			c.result.Infos[len(c.result.Infos)-1].Status = Invalid
+		}
+		value.value = unknown{}
+	}
+	return value
+}
+
+func (c *checker) expression(expr parser.Expr, env environment, expected term) (value judgment) {
+	if !c.k.step() {
+		value = bad()
+		c.info(expr, value.typ, value.status, env)
+		return value
+	}
+	defer func() {
+		if c.k.exhausted {
+			value = bad()
+		}
+		c.info(expr, value.typ, value.status, env)
+	}()
+	switch node := expr.(type) {
+	case *parser.Hole:
+		return c.newHole(node, expected, env, "")
+	case *parser.Ident:
+		if node.Name == "_" {
+			c.error(node.Range(), "blank-value", "_ is a wildcard, not a value; use ? for an open term")
+			return bad()
+		}
+		binding := env.lookup(node.Name)
+		if binding == nil {
+			c.error(node.Range(), "unknown-name", "unknown name "+node.Name)
+			return bad()
+		}
+		if binding.active {
+			c.error(node.Range(), "unsupported-recursion", "recursive definitions require structural termination checking, which is not implemented yet")
+			return judgment{value: unknown{}, typ: binding.typ, status: Invalid}
+		}
+		if binding.prelude && node.Name == "Sort" {
+			c.error(node.Range(), "universe-level", "Sort requires a universe level")
+			return bad()
+		}
+		if binding.status != Checked {
+			state := Blocked
+			code := "blocked-dependency"
+			if binding.status == Incomplete {
+				state, code = Incomplete, "incomplete-dependency"
+			}
+			c.result.Diagnostics = append(c.result.Diagnostics, Diagnostic{Span: node.Range(), Code: code, Message: node.Name + " has no checked definition", Severity: "information"})
+			value := binding.variable
+			value.open = true
+			return judgment{value: value, typ: binding.typ, status: state}
+		}
+		return judgment{value: binding.value, typ: binding.typ, status: Checked}
+	case *parser.Literal:
+		switch node.Kind {
+		case token.INT:
+			integer, ok := new(big.Int).SetString(node.Text, 0)
+			if ok {
+				return judgment{value: literal{typ: "int", text: integer.String()}, typ: primitive("int"), status: Checked}
+			}
+		case token.CHAR:
+			r, _, tail, err := strconv.UnquoteChar(node.Text[1:len(node.Text)-1], '\'')
+			if err == nil && tail == "" {
+				return judgment{value: literal{typ: "int", text: strconv.FormatInt(int64(r), 10)}, typ: primitive("int"), status: Checked}
+			}
+		case token.STRING:
+			text, err := strconv.Unquote(node.Text)
+			if err == nil {
+				return judgment{value: literal{typ: "string", text: text}, typ: primitive("string"), status: Checked}
+			}
+		}
+		c.error(node.Range(), "unsupported-literal", "only integer, string and character literals are implemented")
+		return bad()
+	case *parser.ParenExpr:
+		if expected != nil {
+			return c.check(node.Value, expected, env)
+		}
+		return c.infer(node.Value, env)
+	case *parser.FuncType:
+		signature, _, state := c.signature(node, env)
+		return judgment{value: signature, typ: signature.kind, status: state}
+	case *parser.FuncLiteral:
+		signature, bodyEnv, state := c.signature(node.Signature, env)
+		body := c.block(node.Body, signature.result, bodyEnv)
+		return judgment{value: &functionValue{typ: signature, body: body.value}, typ: signature, status: combine(state, body.status)}
+	case *parser.Call:
+		return c.call(node, env)
+	case *parser.UnaryExpr:
+		return c.unary(node, env)
+	case *parser.BinaryExpr:
+		return c.binary(node, env, expected)
+	case *parser.Selector:
+		base := c.infer(node.Value, env)
+		if base.status != Checked {
+			return judgment{value: unknown{}, typ: unknown{}, status: base.status}
+		}
+		c.error(node.Range(), "unsupported-feature", "field projection and imported package members are not implemented yet")
+		return bad()
+	default:
+		c.error(node.Range(), "unsupported-feature", "this construct is not implemented in the CC-core checker yet")
+		return bad()
+	}
+}
+
+func (c *checker) signature(node *parser.FuncType, env environment) (*functionType, environment, Status) {
+	params, inner, state := c.parameters(node.Params, env)
+	result := c.typeExpression(node.Result, inner)
+	state = combine(state, result.status)
+	return c.functionType(params, result.value), inner, state
+}
+
+func (c *checker) parameters(nodes []parser.Parameter, env environment) ([]parameter, environment, Status) {
+	env.frame = c.fresh()
+	var params []parameter
+	state := Checked
+	for _, node := range nodes {
+		typ := c.typeExpression(node.Type, env)
+		name := ""
+		if node.Name != nil {
+			name = node.Name.Name
+		}
+		param := parameter{id: c.fresh(), name: name, typ: typ.value}
+		params = append(params, param)
+		state = combine(state, typ.status)
+		if name != "" && name != "_" {
+			if env.current(name) {
+				c.error(node.Name.Range(), "duplicate-name", "duplicate parameter "+name)
+				state = Invalid
+			} else {
+				env = env.add(&symbol{variable: param, value: param, status: typ.status, typeState: typ.status, span: node.Name.Range(), frame: env.frame})
+			}
+			c.info(node.Name, typ.value, typ.status, env)
+		}
+	}
+	return params, env, state
+}
+
+func (c *checker) functionType(params []parameter, result term) *functionType {
+	var kind term = unknown{}
+	if level, ok := c.k.reduce(c.k.typeOf(result)).(universe); ok {
+		if level != 0 {
+			for _, param := range params {
+				if domain, ok := c.k.reduce(c.k.typeOf(param.typ)).(universe); ok {
+					level = max(level, domain)
+				} else {
+					return &functionType{params: params, result: result, kind: unknown{}}
+				}
+			}
+		}
+		kind = level
+	}
+	return &functionType{params: params, result: result, kind: kind}
+}
+
+func (c *checker) declaration(decl parser.Decl, env environment) (environment, Status) {
+	var name *parser.Ident
+	var typ, value term
+	state, typeState := Checked, Checked
+	switch node := decl.(type) {
+	case *parser.VarDecl:
+		name = node.Name
+		if node.Type != nil {
+			annotation := c.typeExpression(node.Type, env)
+			typ, typeState = annotation.value, annotation.status
+			checked := c.check(node.Value, typ, env)
+			value, state = checked.value, combine(typeState, checked.status)
+		} else {
+			checked := c.infer(node.Value, env)
+			typ, value, state = checked.typ, checked.value, checked.status
+			if uncertain(typ) {
+				typeState = Incomplete
+			}
+		}
+	case *parser.TypeDecl:
+		name = node.Name
+		params, inner, paramState := c.parameters(node.Params, env)
+		body := c.typeExpression(node.Type, inner)
+		typ, value, state = body.typ, body.value, combine(paramState, body.status)
+		if len(node.Indices) != 0 || node.Universe != nil {
+			c.error(node.Range(), "unsupported-feature", "indexed and explicitly sorted inductive declarations are not implemented yet")
+			state = Invalid
+		}
+		if len(node.Params) != 0 {
+			typ = c.functionType(params, body.typ)
+			value = &functionValue{typ: typ.(*functionType), body: body.value}
+		}
+		typeState = state
+	case *parser.FuncDecl:
+		var ok bool
+		name, ok = node.Name.(*parser.Ident)
+		if !ok {
+			c.error(node.Name.Range(), "unsupported-feature", "qualified function declarations are reserved for generated eliminators")
+			return env, Invalid
+		}
+		signature, bodyEnv, signatureState := c.signature(node.Signature, env)
+		typ, typeState = signature, signatureState
+		id := c.fresh()
+		if !bodyEnv.current(name.Name) {
+			bodyEnv = bodyEnv.add(&symbol{variable: variable{id: id, name: name.Name, typ: typ}, status: Blocked, typeState: typeState, frame: env.frame, active: true})
+		}
+		if node.Body == nil {
+			c.error(name.Range(), "missing-body", "a function signature without a body is not a checked definition")
+			value, state = unknown{}, Invalid
+		} else {
+			body := c.block(node.Body, signature.result, bodyEnv)
+			value, state = &functionValue{typ: signature, body: body.value}, combine(signatureState, body.status)
+		}
+	case *parser.ImportDecl:
+		c.error(node.Range(), "unsupported-import", "package loading is not implemented yet")
+		for _, spec := range node.Specs {
+			importPath, _ := strconv.Unquote(spec.Path.Text)
+			name := path.Base(importPath)
+			if spec.Name != nil {
+				name = spec.Name.Name
+			}
+			if name != "_" && name != "." && !env.current(name) {
+				env = env.add(&symbol{variable: variable{id: c.fresh(), name: name, typ: unknown{}}, status: Invalid, typeState: Invalid, span: spec.Range(), frame: env.frame})
+			}
+		}
+		c.info(decl, unknown{}, Invalid, env)
+		return env, Invalid
+	}
+	if c.k.exhausted {
+		state = Invalid
+	}
+	if env.current(name.Name) && name.Name != "_" {
+		c.error(name.Range(), "duplicate-name", "duplicate definition "+name.Name)
+		state = Invalid
+	} else if name.Name != "_" {
+		binding := &symbol{variable: variable{id: c.fresh(), name: name.Name, typ: typ}, status: state, typeState: typeState, span: name.Range(), frame: env.frame}
+		if state == Checked && typeState == Checked {
+			binding.value = value
+		}
+		env = env.add(binding)
+	}
+	c.info(name, typ, state, env)
+	c.info(decl, typ, state, env)
+	return env, state
+}
