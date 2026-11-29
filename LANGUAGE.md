@@ -1711,13 +1711,16 @@ Loading another file clears the previous file's inspection instead.
 
 Green backgrounds mark verified source regions, including closed subterms
 inside incomplete definitions. A line whose code is entirely verified gets a
-green background across the editor width and a green gutter stripe; comments
-and whitespace do not prevent this. Holes, errors, unresolved dependencies and
-uses of unfinished definitions are not verified. Independent definitions below
-them can still be green. Editing revokes the enclosing verified region and
+green background across the editor width, including valid package clauses;
+comments and whitespace do not prevent this. Holes, errors, unresolved
+dependencies and uses of unfinished definitions are not verified. Independent
+definitions below them can still be green. Editing revokes the enclosing verified region and
 later regions until the next result; earlier completed regions retain green.
 The language service supplies revision-specific `checkedRanges` in UTF-16
 coordinates and zero-based `checkedLines` with each `ccgo/inspect` result.
+Status markers appear only in Monaco's right-hand overview, with orange for
+actual goals and red for errors. Clicking one opens its source or dependency
+goal; the left margin retains line numbers and folding controls.
 
 The left pane provides Monaco's command palette, find and replace,
 folding, completion, hover, go to definition and document symbols. The
@@ -1728,9 +1731,9 @@ the browser; source files can also be opened and downloaded.
 **Open project** accepts a local folder containing `ccgo.mod` and `.ccgo`
 files. The Explorer lists project files alongside the examples and saved
 individual files. Imports resolve entirely in the WASM worker.
-An orange gutter `?` at an import marks an incomplete dependency, even
-when the current file contains no holes. Diagnostics link to open goals
-in the dependency, including through transitive imports. Missing or
+An orange marker in the right-hand overview at an import marks an incomplete
+dependency, even when the current file contains no holes. Diagnostics link to
+open goals in the dependency, including through transitive imports. Missing or
 invalid dependencies receive red error markers. Editing a dependency
 and returning to its importer checks the updated project snapshot.
 Project edits persist in browser storage; Download saves the current file.
@@ -1746,9 +1749,9 @@ There are currently no axiom declarations: the Axioms group is empty.
 Function parameters, including proof assumptions, belong to Local;
 kernel primitives are not displayed as axioms.
 
-An import's orange `?` is reserved for actual open hole goals in its
+An import's orange marker is reserved for actual open hole goals in its
 dependency graph. Its message distinguishes an already loaded dependency
-with unfinished proofs from an unresolved import. The gutter marker and
+with unfinished proofs from an unresolved import. The right-hand marker and
 the explicit Open ? goal action navigate to the original goal. Rechecking
 alone does not fill holes. F12 on an import path opens its source file.
 Missing projects or local packages offer Open project folder; unsupported

@@ -116,8 +116,9 @@
           aria-label="Files"
         ></div>
         <p class="explorer-note">
-          <span class="checked-key">Green = checked</span> · ? = open · ! =
-          error<br />
+          <span class="checked-key">Checked</span> ·
+          <span class="open-key">Open goal</span> ·
+          <span class="error-key">Error</span><br />
           Edits saved in this browser · checked as you type
         </p>
       </aside>
@@ -297,11 +298,11 @@
       </p>
       <p>
         Green backgrounds mark fully checked terms. Whole checked source lines
-        are green across the editor width, with a green gutter line. Closed
-        parts can be green even when other parts still have goals or errors.
-        Orange <code>?</code> marks open goals; red marks errors. Editing
-        removes green from the changed region and later code until checking
-        completes again.
+        are green across the editor width, including valid package clauses.
+        Closed parts can be green even when other parts still have goals or
+        errors. Orange <code>?</code> marks open goals; red marks errors.
+        Editing removes green from the changed region and later code until
+        checking completes again.
       </p>
       <dl class="shortcuts">
         <dt>Completion</dt>
@@ -327,13 +328,13 @@
       <p>
         Use <strong>Open project</strong> to select a folder containing
         <code>ccgo.mod</code> and <code>.ccgo</code> files. Imports resolve
-        within that module. An orange <code>?</code> at an import means the
-        dependency still has open goals, including transitive dependencies.
-        Select the reported origin to edit its proof. Missing or invalid
-        dependencies appear in red.
+        within that module. An orange marker in the right-hand overview at an
+        import means the dependency still has open goals, including transitive
+        dependencies. Select the reported origin to edit its proof. Missing or
+        invalid dependencies appear in red.
       </p>
       <p>
-        Click an import's gutter <code>?</code> or
+        Click an import's orange marker in the right-hand overview or
         <strong>Open ? goal</strong> to jump to its unfinished proof. Replace
         the hole to complete the proof; checking runs automatically as you type.
         F12 on an import path opens its source. For a missing project, use

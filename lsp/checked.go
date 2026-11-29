@@ -14,6 +14,9 @@ func (d *document) checkedRanges() []Range {
 		return d.checked
 	}
 	var candidates, blocked []parser.Span
+	if span := d.result.File.PackageSpan; span.Start.Offset < span.End.Offset {
+		candidates = append(candidates, span)
+	}
 	for _, info := range d.result.Infos {
 		if info.Status == typecheck.Checked && info.Span.Start.Offset < info.Span.End.Offset {
 			candidates = append(candidates, info.Span)

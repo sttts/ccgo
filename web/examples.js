@@ -50,7 +50,7 @@ export const examples = {
       "main.ccgo": `package demo
 
 // This import stays incomplete until every proof in logic is checked.
-// Click its gutter marker, replace the goal with x, then return here.
+// Click its orange marker on the right, replace the goal with x, then return here.
 import "example.com/proofs/logic"
 
 var answer int = logic.Identity(42)

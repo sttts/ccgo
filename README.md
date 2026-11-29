@@ -44,9 +44,11 @@ under **Files**. File actions are compact icons in the Explorer
 header; hovering shows their names. Checking runs automatically as you type.
 
 Green backgrounds mark fully checked terms. When all code on a line is checked,
-its background spans the editor width and its gutter turns green. Open goals,
-errors and uses of unfinished definitions stay outside the green regions;
-independent completed parts below them can still be green.
+its background spans the editor width, including valid `package` clauses.
+Open goals, errors and uses of unfinished definitions stay outside the green
+regions; independent completed parts below them can still be green.
+Status markers appear only in the overview on the right. Orange marks open goals;
+red marks errors. Click a marker to open its source or unfinished import proof.
 
 The Explorer shows source folders on the left. Files open in separate tabs,
 including files reached through imports, proof goals and F12. Each file
@@ -275,9 +277,9 @@ and `.ccgo` files. The Explorer shows the project's source folders.
 Imports resolve packages within that module, with Go-style exported names
 and aliases. No remote dependencies are fetched.
 
-An orange `?` in the gutter at an import means that the loaded dependency
-contains actual open `?` goals, including in its transitive imports.
-Click the gutter marker or **Open ? goal** in Problems to jump directly
+An orange marker in the right-hand overview at an import means that the loaded
+dependency contains actual open `?` goals, including in transitive imports.
+Click the right-hand marker or **Open ? goal** in Problems to jump directly
 to the unfinished proof. F12 on the import path opens its source file.
 The message identifies the first goal's file and line. Replace the hole to
 complete the proof; the checker updates automatically as you type.

@@ -56,7 +56,7 @@ let cursorRequest = 0;
 let loadRequest = 0;
 let checkTimer, inspectTimer, saveTimer;
 let diagnostics = [];
-let gutterLines = new Map();
+let overviewLines = new Map();
 let checkedRanges = [];
 let checkedLines = [];
 
@@ -77,7 +77,8 @@ const editor = monaco.editor.create($("editor"), {
   insertSpaces: true,
   scrollBeyondLastLine: false,
   renderLineHighlight: "line",
-  glyphMargin: true,
+  glyphMargin: false,
+  overviewRulerLanes: 1,
   lineDecorationsWidth: 12,
   folding: true,
   showFoldingControls: "mouseover",
@@ -91,7 +92,7 @@ const editor = monaco.editor.create($("editor"), {
   overviewRulerBorder: false,
 });
 const goalDecorations = editor.createDecorationsCollection();
-const gutterDecorations = editor.createDecorationsCollection();
+const overviewDecorations = editor.createDecorationsCollection();
 const checkedDecorations = editor.createDecorationsCollection();
 const contextView = new ContextView(
   $("context-list"),
@@ -214,8 +215,8 @@ function pending() {
     );
     $("complete-button").hidden = true;
     goalDecorations.clear();
-    gutterDecorations.clear();
-    gutterLines.clear();
+    overviewDecorations.clear();
+    overviewLines.clear();
     checkedRanges = [];
     checkedLines = [];
     checkedDecorations.clear();
@@ -492,7 +493,7 @@ function incompleteDependency(diagnostic) {
 }
 
 function renderProblems() {
-  renderGutter();
+  renderOverview();
   const severity = {
     1: monaco.MarkerSeverity.Error,
     2: monaco.MarkerSeverity.Warning,
@@ -566,8 +567,8 @@ function renderProblems() {
     $("problem-list").append(empty("No errors or warnings."));
 }
 
-function renderGutter() {
-  gutterLines = new Map();
+function renderOverview() {
+  overviewLines = new Map();
   for (const diagnostic of diagnostics) {
     const error = diagnostic.severity === 1;
     if (
@@ -580,7 +581,7 @@ function renderGutter() {
     const lastLine =
       end.line > start.line && end.character === 0 ? end.line - 1 : end.line;
     for (let line = start.line; line <= lastLine; line++) {
-      let entry = gutterLines.get(line + 1);
+      let entry = overviewLines.get(line + 1);
       if (!entry) {
         entry = {
           kind: error ? "error" : "goal",
@@ -591,7 +592,7 @@ function renderGutter() {
             : { uri: uri.toString(), range: diagnostic.range },
           messages: [],
         };
-        gutterLines.set(line + 1, entry);
+        overviewLines.set(line + 1, entry);
       }
 
       // One marker per line; an error takes precedence over an open goal.
@@ -607,22 +608,16 @@ function renderGutter() {
       }
     }
   }
-  gutterDecorations.set(
-    [...gutterLines].map(([line, entry]) => ({
+  overviewDecorations.set(
+    [...overviewLines].map(([line, entry]) => ({
       range: new monaco.Range(line, 1, line, 1),
       options: {
-        glyphMarginClassName: `ccgo-glyph ccgo-glyph-${entry.kind}`,
-        glyphMarginHoverMessage: {
-          value:
-            entry.messages.join("\n\n") +
-            (entry.kind === "goal" && entry.target.uri !== uri.toString()
-              ? "\n\nClick the ? in the gutter to open the first unfinished proof."
-              : ""),
-          isTrusted: false,
-          supportHtml: false,
+        overviewRuler: {
+          position: monaco.editor.OverviewRulerLane.Full,
+          color: {
+            id: `editorOverviewRuler.${entry.kind === "goal" ? "warning" : "error"}Foreground`,
+          },
         },
-        linesDecorationsClassName: `ccgo-line-${entry.kind}`,
-        linesDecorationsTooltip: entry.messages.join("\n"),
         stickiness:
           monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
       },
@@ -634,7 +629,7 @@ function renderGutter() {
 function renderChecked() {
   if (!model) return checkedDecorations.clear();
   const wholeLines = new Set(
-    checkedLines.filter((line) => !gutterLines.has(line + 1)),
+    checkedLines.filter((line) => !overviewLines.has(line + 1)),
   );
   const options = {
     hoverMessage: {
@@ -669,26 +664,64 @@ function renderChecked() {
         ...options,
         isWholeLine: true,
         className: "ccgo-checked-line",
-        linesDecorationsClassName: "ccgo-line-checked",
-        linesDecorationsTooltip:
-          "Fully checked line: no open goals or unchecked dependencies.",
       },
     });
   }
   checkedDecorations.set(marks);
 }
 
-editor.onMouseDown(({ target }) => {
-  const { GUTTER_GLYPH_MARGIN, GUTTER_LINE_DECORATIONS } =
-    monaco.editor.MouseTargetType;
-  if (
-    target.type !== GUTTER_GLYPH_MARGIN &&
-    target.type !== GUTTER_LINE_DECORATIONS
-  )
-    return;
-  const entry = gutterLines.get(target.position?.lineNumber);
-  if (entry) openLocation(entry.target);
-});
+function overviewEntry(event) {
+  if (!model) return;
+  const ruler = editor.getLayoutInfo().overviewRuler;
+  const bounds = editor.getDomNode().getBoundingClientRect();
+  const left = bounds.right - ruler.right - ruler.width;
+  const { clientX, clientY } = event;
+  if (clientX < left || clientX > left + ruler.width) return;
+  const y = clientY - bounds.top - ruler.top;
+  if (y < 0 || y > ruler.height) return;
+  const scale = ruler.height / editor.getScrollHeight();
+  const lineHeight = editor.getOption(monaco.editor.EditorOption.lineHeight);
+  let nearest = null,
+    distance = Infinity;
+  for (const [line, entry] of overviewLines) {
+    const center = (editor.getTopForLineNumber(line) + lineHeight / 2) * scale;
+    const delta = Math.abs(y - center);
+    if (delta < distance) {
+      distance = delta;
+      nearest = entry;
+    }
+  }
+  return distance <= Math.max(6, (lineHeight * scale) / 2) ? nearest : null;
+}
+
+// Capture marker clicks before native scrollbar dragging consumes their events.
+const editorElement = $("editor");
+editorElement.addEventListener(
+  "pointermove",
+  (event) => {
+    const entry = overviewEntry(event);
+    if (entry === undefined || !(event.target instanceof HTMLElement)) return;
+    event.target.title = entry
+      ? entry.messages.join("\n") +
+        "\nClick to open this " +
+        (entry.kind === "goal" ? "proof goal." : "error.")
+      : "";
+    event.target.style.cursor = entry ? "pointer" : "";
+  },
+  true,
+);
+editorElement.addEventListener(
+  "pointerdown",
+  (event) => {
+    if (event.button !== 0) return;
+    const entry = overviewEntry(event);
+    if (!entry) return;
+    event.preventDefault();
+    event.stopPropagation();
+    openLocation(entry.target);
+  },
+  true,
+);
 
 monaco.languages.registerHoverProvider("ccgo", {
   provideHover: async (model, position, token) => {
