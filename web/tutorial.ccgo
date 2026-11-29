@@ -11,7 +11,7 @@
 // Use Ctrl Space for completion, Ctrl / Cmd Enter to check, F1 for commands.
 // Hints accompany the exercises; solutions are at the bottom of this file.
 //
-// Chapters 1-14 run in today's checker. Chapter 15 previews the remaining
+// Chapters 1-16 run in today's checker. Chapter 17 previews the remaining
 // language design in comments, so it does not create unsupported errors.
 
 package tutorial
@@ -391,7 +391,122 @@ func AndTruePractice(b bool) Equal(bool, BoolAnd(b, true), b) {
     }
 }
 
-// 14. PROOF IRRELEVANCE AND THE BOUNDARY OF COMPUTATION
+// 14. THE LAMBDA CUBE
+// -------------------
+// The cube classifies three independent extensions of ordinary functions.
+// A is the simply typed lambda calculus; H combines all three extensions.
+// Every edge adds one feature. L means lambda; w means omega in this ASCII
+// notation, and w_ denotes weak omega (type operators without polymorphism).
+//
+//             G-------------H
+//            /|            /|
+//           / |           / |
+//          C-------------D  |
+//          |  |          |  |
+//          |  E----------|--F
+//          | /           | /
+//          |/            |/
+//          A-------------B
+//
+//   Corner  System   Added features
+//   A       L->      ordinary functions
+//   B       L2       polymorphism (System F)
+//   C       Lw_      type operators
+//   D       Lw       polymorphism + type operators (System Fw)
+//   E       LP       value-indexed types
+//   F       LP2      value-indexed types + polymorphism
+//   G       LPw_     value-indexed types + type operators
+//   H       LC       all three (Calculus of Constructions)
+//
+// Three axes, starting from A:
+//   A -> B: terms may depend on types (polymorphism).
+//   A -> C: types may depend on types (type operators).
+//   A -> E: types may depend on terms (dependent types).
+// Terms depending on terms are already present at every corner.
+//
+// Source: Barendregt, Introduction to generalized type systems (1991).
+// https://homepages.inf.ed.ac.uk/wadler/papers/barendregt/pure-type-systems.pdf
+
+// Terms depending on terms: an ordinary function consumes data.
+var cubeOrdinary func(int, int) int = Add
+
+// Terms depending on types: one implementation works for any small type.
+var cubePolymorphic func(T Type, value T) T = Identity
+
+// Types depending on types: a constructor computes a function type.
+var cubeTypeOperator func(Type) Type = Endomorphism
+
+// Types depending on terms: an ordinary boolean indexes a type family.
+func CubeFamily(b bool) Type {
+    return Select(b, int, string)
+}
+
+var cubeNumber CubeFamily(true) = 42
+var cubeText CubeFamily(false) = "hello"
+
+// These are ccgo illustrations of the dependencies. Its universe hierarchy,
+// primitives and Go-style argument lists go beyond the classic two-sort cube.
+// The cube's axes describe abstraction rules, not runtime evaluation order.
+
+// 15. UNIVERSES: TYPES HAVE TYPES TOO
+// -----------------------------------
+// A : B means "A has type B". Each colon below is a separate judgment:
+//
+//   42 : int : Type(0) : Type(1) : Type(2) : ...
+//    p : P   : Prop   : Type(0) : Type(1) : ...
+//
+// Type abbreviates Type(0). Prop classifies propositions; P is a claim,
+// and p is its evidence. A higher universe lets us talk about lower ones.
+
+var universeZero Type(1) = Type(0)
+var universeOne Type(2) = Type(1)
+var universeTwo Type(3) = Type(2)
+var propositionUniverse Type(0) = Prop
+
+// Sort provides one notation spanning propositions and data universes:
+//   Sort(0) = Prop; Sort(1) = Type(0); Sort(2) = Type(1).
+
+var sortZero Type(0) = Sort(0)
+var sortOne Type(1) = Sort(1)
+var sortTwo Type(2) = Sort(2)
+
+// Inspect the following types. A data-valued function type lives high
+// enough to contain its parameter and result types. Quantifying over
+// Type(0) therefore raises the polymorphic function type to Type(1).
+
+type UniverseOrdinary func(int) int
+type UniversePolymorphic func(T Type, value T) T
+
+var ordinaryFunctionUniverse Type(0) = UniverseOrdinary
+var polymorphicFunctionUniverse Type(1) = UniversePolymorphic
+
+// A function type returning proofs stays in Prop, even when its parameters
+// quantify over large universes. This is Prop's impredicative product rule.
+// It does not make ordinary data universes impredicative.
+
+type UniverseProof func(P Prop, proof P) P
+type UniverseLargeProof func(U Type(2), P Prop, proof P) P
+
+var proofFunctionUniverse Prop = UniverseProof
+var largeProofFunctionUniverse Prop = UniverseLargeProof
+
+// Identity's T : Type(0) cannot stand for Type(0), whose type is Type(1).
+// To pass such a type, write an identity at the next concrete level.
+
+func IdentityLarge(T Type(1), value T) T {
+    return value
+}
+
+var largeIdentityExample Type = IdentityLarge(Type, int)
+var largeFunctionExample UniversePolymorphic = IdentityLarge(UniversePolymorphic, Identity)
+
+// Try these deliberately invalid declarations, then undo them:
+//   var impossibleUniverse Type(0) = Type(0)
+//   var wrongLevel = Identity(Type, int)
+// No Type(n) has itself as its type. A symbolic Type(u) identity belongs
+// to planned universe polymorphism; concrete levels above already work.
+
+// 16. PROOF IRRELEVANCE AND THE BOUNDARY OF COMPUTATION
 // ------------------------------------------------------
 // Any two proofs of the SAME proposition are definitionally equal.
 // This does not identify different propositions or different data values.
@@ -400,7 +515,7 @@ func AndTruePractice(b bool) Equal(bool, BoolAnd(b, true), b) {
 // Functions and type-level computation must be pure and terminating.
 // Symbolic universe parameters and structural recursion are future layers.
 
-// 15. THE REST OF THE LANGUAGE DESIGN (NOT IMPLEMENTED BY THIS CHECKER YET)
+// 17. THE REST OF THE LANGUAGE DESIGN (NOT IMPLEMENTED BY THIS CHECKER YET)
 // -------------------------------------------------------------------------
 // The core above already proves laws. Products, sums and inductive types
 // extend it toward the Calculus of Inductive Constructions. The following

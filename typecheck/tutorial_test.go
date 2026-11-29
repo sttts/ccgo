@@ -15,9 +15,14 @@ func TestTutorial(t *testing.T) {
 	if result.Status != Incomplete || len(result.Diagnostics) != 0 || len(result.Goals) != 7 {
 		t.Fatalf("tutorial must contain exactly seven exercises and no errors: %s, %+v, goals=%+v", result.Status, result.Diagnostics, result.Goals)
 	}
-	for _, name := range []string{"Identity", "Swap", "DependentIdentity", "ComposeProofs", "AndComm", "OrComm", "Refl", "Sym", "Trans", "Cong", "ExistsIntro", "TrueWitness", "NotInvolution", "DeMorgan"} {
+	for _, name := range []string{"Identity", "Swap", "DependentIdentity", "ComposeProofs", "AndComm", "OrComm", "Refl", "Sym", "Trans", "Cong", "ExistsIntro", "TrueWitness", "NotInvolution", "DeMorgan", "CubeFamily", "IdentityLarge"} {
 		if binding(t, result, name).Status != Checked {
 			t.Errorf("tutorial definition %s did not check", name)
+		}
+	}
+	for name, want := range map[string]string{"cubeNumber": "int", "cubeText": "string", "UniverseOrdinary": "Type(0)", "UniversePolymorphic": "Type(1)", "UniverseProof": "Prop", "UniverseLargeProof": "Prop"} {
+		if got := binding(t, result, name).Type; got != want {
+			t.Errorf("tutorial universe or dependency example %s: got %s, want %s", name, got, want)
 		}
 	}
 	for i, want := range []string{"A", "B", "A", "R"} {

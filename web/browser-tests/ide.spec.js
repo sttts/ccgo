@@ -37,6 +37,9 @@ test("new documents open the complete tutorial at the beginning", async ({
     "func Swap(",
     "type Equal(",
     "func DeMorgan(",
+    "G-------------H",
+    "var universeTwo Type(3) = Type(2)",
+    "type UniverseLargeProof",
     "type Vec(",
     "EXERCISE SOLUTIONS",
   ]) {
