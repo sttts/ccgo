@@ -271,6 +271,7 @@ kbd {
   flex: 1;
   min-height: 0;
   position: relative;
+  overflow: hidden;
 }
 .editor-loading {
   padding: 26px 30px;
@@ -628,6 +629,38 @@ dialog code {
 .ccgo-hole {
   background: #d5a03313;
   border-bottom: 2px dotted #bd8634;
+}
+.monaco-editor .ccgo-glyph {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.monaco-editor .ccgo-glyph::after {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  color: var(--surface);
+  font: 700 12px/1 var(--code-font);
+}
+.monaco-editor .ccgo-glyph-error::after {
+  content: "!";
+  background: var(--error);
+}
+.monaco-editor .ccgo-glyph-goal::after {
+  content: "?";
+  background: var(--goal);
+}
+.monaco-editor .ccgo-line-error,
+.monaco-editor .ccgo-line-goal {
+  border-left: 4px solid var(--error);
+  margin-left: 3px;
+  cursor: pointer;
+}
+.monaco-editor .ccgo-line-goal {
+  border-left-color: var(--goal);
 }
 .ccgo-selected-goal {
   background: #d5a03322;

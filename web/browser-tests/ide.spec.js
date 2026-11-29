@@ -36,6 +36,8 @@ test("loads the real editor and Go WASM without external services", async ({
   await expect(page.locator("#context-list")).toContainText("value");
   await expect(page.locator("#goal-count")).toHaveText("1");
   await expect(page.locator("#check-status")).toHaveText("1 open goal");
+  await expect(page.locator(".ccgo-glyph-goal")).toBeVisible();
+  await expect(page.locator(".ccgo-line-goal")).toBeVisible();
   await expect(page.locator("#cursor-position")).toHaveText("Ln 5, Col 12");
   expect(errors).toEqual([]);
   expect(requests.some((url) => url.endsWith(".wasm"))).toBeTruthy();
@@ -63,6 +65,7 @@ test("context completion replaces ? and completes the program", async ({
   await expect(page.locator("#goal-count")).toHaveText("0");
   await expect(page.locator("#check-status")).toHaveText("Checked");
   await expect(page.locator("#problem-count")).toHaveText("0");
+  await expect(page.locator(".ccgo-glyph-goal")).toHaveCount(0);
 });
 
 test("shows actual error underlines and later definitions still check", async ({
@@ -78,9 +81,13 @@ test("shows actual error underlines and later definitions still check", async ({
   ).toBeVisible();
   await expect(page.locator("#check-status")).toHaveText("1 error");
   await expect(page.locator("#problem-count")).toHaveText("1");
+  await expect(page.locator(".ccgo-line-error")).toBeVisible();
+  await page.locator(".ccgo-glyph-error").click();
+  await expect(page.locator("#selection-location")).toHaveText("Ln 4");
   await page.getByLabel("Load an example").selectOption("complete");
   await expect(page.locator("#check-status")).toHaveText("Checked");
   await expect(page.locator("#problem-count")).toHaveText("0");
+  await expect(page.locator(".ccgo-glyph-error")).toHaveCount(0);
 });
 
 test("dependent branches show different types and contexts", async ({

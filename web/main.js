@@ -20,6 +20,7 @@ let generation = 0;
 let cursorRequest = 0;
 let checkTimer, inspectTimer, saveTimer;
 let diagnostics = [];
+let gutterLines = new Map();
 
 const model = monaco.editor.createModel(
   stored?.source ?? examples.identity.source,
@@ -41,6 +42,8 @@ const editor = monaco.editor.create($("editor"), {
   insertSpaces: true,
   scrollBeyondLastLine: false,
   renderLineHighlight: "line",
+  glyphMargin: true,
+  lineDecorationsWidth: 12,
   folding: true,
   showFoldingControls: "mouseover",
   bracketPairColorization: { enabled: true },
@@ -52,6 +55,7 @@ const editor = monaco.editor.create($("editor"), {
   overviewRulerBorder: false,
 });
 const goalDecorations = editor.createDecorationsCollection();
+const gutterDecorations = editor.createDecorationsCollection();
 
 for (const [key, example] of Object.entries(examples)) {
   const option = document.createElement("option");
@@ -133,6 +137,8 @@ function pending() {
   $("complete-button").hidden = true;
   $("next-goal-button").disabled = true;
   goalDecorations.clear();
+  gutterDecorations.clear();
+  gutterLines.clear();
   monaco.editor.setModelMarkers(model, "ccgo", []);
   if (document.body.dataset.service !== "error")
     status("checking", ready ? "Checking…" : "Starting language service…");
@@ -256,7 +262,14 @@ function empty(text) {
 
 function focusRange(range) {
   const target = editorRange(range);
-  editor.setSelection(target);
+  editor.setSelection(
+    new monaco.Selection(
+      target.endLineNumber,
+      target.endColumn,
+      target.startLineNumber,
+      target.startColumn,
+    ),
+  );
   editor.revealRangeInCenterIfOutsideViewport(target);
   editor.focus();
   inspect();
@@ -375,6 +388,7 @@ function renderInspection() {
 }
 
 function renderProblems() {
+  renderGutter();
   const severity = {
     1: monaco.MarkerSeverity.Error,
     2: monaco.MarkerSeverity.Warning,
@@ -410,6 +424,64 @@ function renderProblems() {
   if (!problems.length)
     $("problem-list").append(empty("No errors or warnings."));
 }
+
+function renderGutter() {
+  gutterLines = new Map();
+  for (const diagnostic of diagnostics) {
+    const error = diagnostic.severity === 1;
+    if (!error && diagnostic.code !== "hole") continue;
+    const { start, end } = diagnostic.range;
+    const lastLine =
+      end.line > start.line && end.character === 0 ? end.line - 1 : end.line;
+    for (let line = start.line; line <= lastLine; line++) {
+      let entry = gutterLines.get(line + 1);
+      if (!entry) {
+        entry = {
+          kind: error ? "error" : "goal",
+          target: diagnostic.range,
+          messages: [],
+        };
+        gutterLines.set(line + 1, entry);
+      }
+
+      // One marker per line; an error takes precedence over an open goal.
+      if (error) {
+        entry.kind = "error";
+        entry.target = diagnostic.range;
+      }
+      entry.messages.push(diagnostic.message);
+    }
+  }
+  gutterDecorations.set(
+    [...gutterLines].map(([line, entry]) => ({
+      range: new monaco.Range(line, 1, line, 1),
+      options: {
+        glyphMarginClassName: `ccgo-glyph ccgo-glyph-${entry.kind}`,
+        glyphMarginHoverMessage: {
+          value: entry.messages.join("\n\n"),
+          isTrusted: false,
+          supportHtml: false,
+        },
+        linesDecorationsClassName: `ccgo-line-${entry.kind}`,
+        linesDecorationsTooltip: entry.messages.join("\n"),
+        stickiness:
+          monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+      },
+    })),
+  );
+}
+
+editor.onMouseDown(({ target }) => {
+  const { GUTTER_GLYPH_MARGIN, GUTTER_LINE_DECORATIONS } =
+    monaco.editor.MouseTargetType;
+  if (
+    target.type !== GUTTER_GLYPH_MARGIN &&
+    target.type !== GUTTER_LINE_DECORATIONS
+  )
+    return;
+  const entry = gutterLines.get(target.position?.lineNumber);
+  if (entry) focusRange(entry.target);
+});
 
 monaco.languages.registerHoverProvider("ccgo", {
   provideHover: async (model, position, token) => {
