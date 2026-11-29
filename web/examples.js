@@ -1,4 +1,14 @@
+import tutorial from "./tutorial.ccgo?raw";
+
+export const defaultExample = "tutorial";
+
 export const examples = {
+  tutorial: {
+    title: "Tutorial · from functions to proofs",
+    filename: "tutorial.ccgo",
+    startAtTop: true,
+    source: tutorial,
+  },
   identity: {
     title: "Identity · one open goal",
     source: `package playground

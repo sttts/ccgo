@@ -1,6 +1,6 @@
 import { monaco } from "./monaco.js";
 import { LanguageClient } from "./client.js";
-import { examples } from "./examples.js";
+import { defaultExample, examples } from "./examples.js";
 import { editorRange, protocolPosition, RevisionQueue } from "./protocol.mjs";
 import "./styles.css";
 
@@ -8,8 +8,8 @@ const $ = (id) => document.getElementById(id);
 const uri = monaco.Uri.parse("file:///program.ccgo");
 const storageKey = "ccgo.playground.v1";
 const stored = readStorage(storageKey, null);
-let filename = stored?.filename || "program.ccgo";
-let currentExample = stored?.example || "identity";
+let currentExample = stored?.example ?? defaultExample;
+let filename = stored?.filename || examples[defaultExample].filename;
 let dark = readStorage(
   "ccgo.theme",
   matchMedia("(prefers-color-scheme: dark)").matches,
@@ -23,7 +23,7 @@ let diagnostics = [];
 let gutterLines = new Map();
 
 const model = monaco.editor.createModel(
-  stored?.source ?? examples.identity.source,
+  stored?.source ?? examples[defaultExample].source,
   "ccgo",
   uri,
 );
@@ -66,13 +66,18 @@ for (const [key, example] of Object.entries(examples)) {
 $("example-select").value = currentExample;
 $("filename").textContent = filename;
 applyTheme();
-const firstHole = model.getValue().indexOf("?");
 editor.setPosition(
   model.validatePosition(
-    stored?.position || model.getPositionAt(Math.max(0, firstHole)),
+    stored?.position || model.getPositionAt(startOffset(model.getValue())),
   ),
 );
 updateCursor(editor.getPosition());
+
+function startOffset(source) {
+  return examples[currentExample]?.startAtTop
+    ? 0
+    : Math.max(0, source.indexOf("?"));
+}
 
 function readStorage(key, fallback) {
   try {
@@ -614,7 +619,7 @@ function replaceSource(source, name = "program.ccgo") {
     { range: model.getFullModelRange(), text: source },
   ]);
   editor.pushUndoStop();
-  editor.setPosition(model.getPositionAt(Math.max(0, source.indexOf("?"))));
+  editor.setPosition(model.getPositionAt(startOffset(source)));
   editor.revealLineInCenter(editor.getPosition().lineNumber);
   editor.focus();
   persist();
@@ -622,7 +627,8 @@ function replaceSource(source, name = "program.ccgo") {
 
 $("example-select").onchange = () => {
   currentExample = $("example-select").value;
-  replaceSource(examples[currentExample].source);
+  const example = examples[currentExample];
+  replaceSource(example.source, example.filename);
 };
 $("open-button").onclick = () => $("file-input").click();
 $("file-input").onchange = async () => {

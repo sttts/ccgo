@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -12,9 +13,42 @@ test.beforeEach(async ({ page }) => {
 
 async function load(page) {
   await page.goto("./");
+  await page.getByLabel("Load an example").selectOption("identity");
   await expect(page.locator("#expected-type")).toHaveText("T");
   await expect(page.locator("#selection-status")).toHaveText("Open goal");
 }
+
+test("new documents open the complete tutorial at the beginning", async ({
+  page,
+}) => {
+  await page.goto("./");
+  await expect(page.getByLabel("Load an example")).toHaveValue("tutorial");
+  await expect(page.locator("#filename")).toHaveText("tutorial.ccgo");
+  await expect(page.locator("#check-status")).toHaveText("7 open goals");
+  await expect(page.locator("#problem-count")).toHaveText("0");
+  await expect(page.locator("#cursor-position")).toHaveText("Ln 1, Col 1");
+  await expect(page.locator(".view-lines")).toContainText("WELCOME TO CCGO");
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("tutorial.ccgo");
+  const source = await readFile(await download.path(), "utf8");
+  for (const chapter of [
+    "func Swap(",
+    "type Equal(",
+    "func DeMorgan(",
+    "type Vec(",
+    "EXERCISE SOLUTIONS",
+  ]) {
+    expect(source).toContain(chapter);
+  }
+  await page.getByRole("button", { name: "Next goal" }).click();
+  await expect(page.locator("#expected-type")).toHaveText("A");
+  await expect(page.locator("#selection-status")).toHaveText("Open goal");
+  await expect(page.locator(".view-lines")).toContainText(
+    "func ConstantPractice",
+  );
+});
 
 async function openSource(page, source) {
   await page.locator("#file-input").setInputFiles({
@@ -194,8 +228,8 @@ test("a failed WASM load can restart without losing source", async ({
   );
   await page.unroute("**/*.wasm");
   await page.getByRole("button", { name: "Restart service" }).click();
-  await expect(page.locator("#expected-type")).toHaveText("T");
-  await expect(page.locator("#goal-count")).toHaveText("1");
+  await expect(page.locator("#filename")).toHaveText("tutorial.ccgo");
+  await expect(page.locator("#goal-count")).toHaveText("7");
   await expect(page.locator("#error-banner")).toBeHidden();
 });
 

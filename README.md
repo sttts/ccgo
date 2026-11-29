@@ -14,6 +14,11 @@ the left; inspect types, contexts and open goals on the right. Completion,
 hover and error underlines use the Go checker running as WebAssembly in a
 worker.
 
+New sessions open a [complete tutorial](web/tutorial.ccgo) in the editor,
+from values and dependent functions to propositional logic, equality and
+proofs of boolean laws. Seven goals are exercises, with hints and solutions
+in the same file. Existing browser drafts are restored when you return.
+
 ## Types are expressions
 
 A function can take a type and then take a value of that type. A type
