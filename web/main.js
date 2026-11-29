@@ -50,6 +50,7 @@ const editor = monaco.editor.create($("editor"), {
   quickSuggestions: { other: true, comments: false, strings: false },
   suggest: { showWords: false },
   wordBasedSuggestions: "off",
+  wordWrap: examples[currentExample]?.wordWrap ?? "off",
   stickyScroll: { enabled: false },
   cursorSmoothCaretAnimation: "off",
   overviewRulerBorder: false,
@@ -614,6 +615,9 @@ function updateCursor(position) {
 function replaceSource(source, name = "program.ccgo") {
   filename = name;
   $("filename").textContent = filename;
+  editor.updateOptions({
+    wordWrap: examples[currentExample]?.wordWrap ?? "off",
+  });
   editor.pushUndoStop();
   editor.executeEdits("ccgo.load", [
     { range: model.getFullModelRange(), text: source },

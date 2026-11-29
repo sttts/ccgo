@@ -28,6 +28,13 @@ test("new documents open the complete tutorial at the beginning", async ({
   await expect(page.locator("#problem-count")).toHaveText("0");
   await expect(page.locator("#cursor-position")).toHaveText("Ln 1, Col 1");
   await expect(page.locator(".view-lines")).toContainText("WELCOME TO CCGO");
+  await page.setViewportSize({ width: 900, height: 900 });
+  await expect(
+    page
+      .locator(".view-line span span")
+      .filter({ hasText: /definition.is.checked\./ })
+      .first(),
+  ).toBeInViewport({ ratio: 1 });
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download", exact: true }).click();
   const download = await downloadPromise;

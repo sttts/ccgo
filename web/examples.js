@@ -7,6 +7,7 @@ export const examples = {
     title: "Tutorial · from functions to proofs",
     filename: "tutorial.ccgo",
     startAtTop: true,
+    wordWrap: "on",
     source: tutorial,
   },
   identity: {
