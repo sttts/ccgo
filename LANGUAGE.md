@@ -23,6 +23,17 @@ The language provides:
 - A hierarchy of universes
 - Definitional equality
 - Pure, terminating computation
+- Lean Go: proof declarations and goal-directed tactics
+
+## Lean Go keywords
+
+The tactic extension is called **Lean Go**. `theorem`, `lemma` and `corollary`
+declare proofs of propositions; `by { ... }` constructs a term against an
+expected type. `tactic` defines a scoped elaboration-time program, while
+`extern tactic` binds one to a statically linked GoCCGo handler. These programs
+construct ordinary checked terms and introduce no axioms. Function argument
+lists retain their fixed Go-style arity. See [TACTICS.md](TACTICS.md) for the
+initial vocabulary, scoped syntax categories, imports, host API and IDE states.
 
 
 ## 1. Universes

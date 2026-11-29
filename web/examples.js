@@ -31,6 +31,7 @@ export const examples = {
 
     // Exact hashes identify untouched tutorials published before inductive checking.
     previousVersions: [
+      "8957c4ab2d6d5aa88a68e7ab30c95d1e42f1b23853483c0ab685e72ddc59efc4",
       "edb417eb2abfc3c5ef221aa7b78bf3154a621d473018b9000399b64fcdfa3a73",
       "b73f485bf2939a90797e289120d8ed57e5c6610a39f7214f85416f310e82c759",
       "c60a3ae4004c34019a4b698320f1a6796025f22e209135554af5660df7c18a2f",

@@ -1,14 +1,36 @@
-# Tactics, proof declarations and GoCCGo
+# Lean Go: tactics, proof declarations and GoCCGo
 
-**Status: design specification, not an implementation report.** The syntax,
-tactic evaluator, package exports and GoCCGo API below are proposed additions
-to ccgo. The existing language and implemented checker are described in
-[LANGUAGE.md](LANGUAGE.md). This document specifies their intended extension;
-its examples must not be taken as already accepted by the current parser.
+**Lean Go** names ccgo's tactic and proof-declaration extension. The initial
+profile is implemented: proof declarations, typed `by` expressions, contextual
+goals, the vocabulary in sections 6.1–6.9, scoped source tactics and imports,
+and statically linked GoCCGo handlers for native and WASM execution.
+[LANGUAGE.md](LANGUAGE.md) describes the underlying language.
 
-The words **must**, **must not** and **may** describe requirements on an
-implementation of this design. Code illustrating the Go host API describes
-a proposed API, not an existing Go package.
+`typecheck.CheckWithOptions` accepts a frozen `tactic.Registry`, a cancellation
+context and limits for steps, nesting, goals, syntax, trace and elapsed time.
+Zero limits select defaults. `Module.Options` applies these options throughout
+a package graph. Completed constructions erase their elaboration-time goal
+references and pass through the shared core's independent verifier. The same
+ordinary core terms are used by the interpreter and browser evaluator.
+Deferred conversion constraints must all be discharged without assigning new
+metavariables before a construction is accepted.
+
+The IDE exposes input/output checkpoints through `ccgo/inspect.proofState`
+and version-required `ccgo/proofState`. `ccgo/hostTactics` reports the linked
+inventory and its fingerprint. The default inventory includes
+`github.com/sttts/ccgo/goccgo:Identity`, with the same implementation in both
+targets. Source imports use the virtual intrinsic package `ccgo/goccgo`;
+no Go code is fetched or loaded dynamically.
+
+Equality, rewriting, cases and induction tactics in section 6.10, general
+metalevel functions, and the other extensions listed in section 14 are deferred.
+The native term forms remain usable as tactic arguments. Host handlers execute
+synchronously and must cooperate with cancellation by using checked operations;
+an in-process Go callback cannot be forcibly preempted. The browser can terminate
+its language worker and retain the editable draft.
+
+The words **must**, **must not** and **may** describe the contract of Lean Go.
+The Go host API lives in [`tactic`](tactic/tactic.go).
 
 Contents:
 
@@ -893,7 +915,7 @@ In this first design, `extern` is restricted to metalevel tactics and,
 when specified, elaboration helpers. It does not declare unchecked ordinary
 functions, axioms or foreign proofs in the logical kernel.
 
-### 9.2. Proposed Go handler API
+### 9.2. Go handler API
 
 The Go-facing handler shape is:
 
@@ -906,7 +928,7 @@ already passed the registered syntax-category and arity checks. It retains
 source locations for diagnostics and cannot be treated as an untyped list
 of evaluated logical values.
 
-A proposed implementation of the identity tactic is:
+An implementation of the identity tactic is:
 
 ```go
 package logicgo
@@ -1227,8 +1249,8 @@ the construction succeeded.
 
 ## 13. Conformance requirements
 
-The following are required implementation checks, not tests that the current
-repository is claimed to contain already.
+These requirements are exercised by the parser, checker, registry, LSP and
+browser conformance tests. Native and WASM runs use the same Lean Go cases.
 
 ### Syntax and declarations
 

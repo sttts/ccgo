@@ -734,3 +734,56 @@ var countedTwo Equal(int, NaturalCount(two), 2) = Refl(int, 2)
 //    func(deny Not(P)) False { return deny(p) }
 // 5. AndTruePractice: Refl(bool, true) and Refl(bool, false)
 // Fill all seven goals to turn this entire tutorial into a checked program.
+// LEAN GO: GOAL-DIRECTED PROOFS
+//
+// Ordinary terms above and tactics below construct the same checked evidence.
+// theorem, lemma and corollary require one proposition result in Prop.
+// A by block needs an expected type. Put the cursor inside a command to see its
+// input in the Lean Go pane, or in the gap after it to see its output.
+theorem LeanGoCompose(P, Q, R Prop, pq func(P) Q, qr func(Q) R) func(P) R by {
+    intro(p)
+    have(q, Q, by { exact(pq(p)) })
+    exact(qr(q))
+}
+
+// intro takes ALL parameters of one argument list; it never curries a function.
+// by also constructs data when an annotation supplies the expected type.
+var leanGoIdentity func(A Type, a A) A = by {
+    intro(A, a)
+    exact(a)
+}
+var leanGoAnswer int = by { exact(leanGoIdentity(42)) }
+
+// refine allows subgoals, while exact must leave no newly unresolved goals.
+// Here the explicit lambda's binder p is available to the following command.
+theorem LeanGoRefine(P Prop) func(P) P by {
+    refine(func(p P) P { return ? })
+    exact(p)
+}
+
+// apply creates argument goals and solves arguments determined by conversion.
+// show changes presentation only to a definitionally equal type.
+theorem LeanGoApply(P, Q Prop, pq func(P) Q, p P) Q by {
+    apply(pq)
+    show(P)
+    assumption()
+}
+
+// Source tactics are scoped programs, not proof axioms. Binder parameters
+// intentionally introduce caller-visible names. Term arguments retain caller scope.
+tactic LeanGoIntroduce(name Binder) { intro(name) }
+tactic LeanGoClose(e Term) { exact(e) }
+theorem LeanGoReusable(P Prop) func(P) P by {
+    LeanGoIntroduce(p)
+    LeanGoClose(p)
+}
+
+// Failed alternatives restore assignments and names. Their computation budget
+// is not refunded. try, allGoals and focus also use transactions.
+theorem LeanGoAlternative(P Prop, p P) P by {
+    first(by { fail("try the next branch") }, by { assumption() })
+}
+
+// There is no sorry/admit. Leaving a fresh goal open leaves an incomplete proof,
+// including a have proof whose result is unused. Rewrite/cases/induction tactics
+// are later libraries; native switch and checked eliminators remain available.
