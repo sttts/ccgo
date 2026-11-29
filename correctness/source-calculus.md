@@ -51,6 +51,26 @@ example (S : SetHierarchy V) (w : @World X Γ σ) (t : Term X) :
    The alias example first names a type, then checks a lambda against that
    name. [Worlds](CCGo/Source/World.lean) · [Source examples](CCGo/Source/Examples.lean)
 
+### Mixing definitions and inductive declarations
+
+`Declarations.consistent` covers finite lists in which transparent definitions
+and admissible indexed inductive families can occur in any order. A definition
+may use earlier generated constants. An inductive signature may use earlier
+definitions, even in the types and indices of recursive fields. Substitution
+expands the definitions under those binders. Each family extends the context
+with its family name, constructor dispatcher and recursor at the selected
+elimination level. The theorem assumes a `TreeHierarchy`. Conversion in these
+derivations uses the rules of `Source.Equal`. Adding the recursor's semantic
+iota equation to source conversion would require an extended judgment and
+a soundness proof for its new rule.
+
+For each such list, `Declarations.sound` constructs a single valuation
+validating every term checked in that list. A term at `func(P Prop) P` would
+then supply an element of the empty proposition. A checked example first
+names the Church falsehood, uses that alias as the constructor shape for an
+empty family, and finally gives the generated recursor a transparent alias.
+[Mixed declarations](CCGo/Source/Declarations.lean) · [Worked example](CCGo/Source/DeclarationExample.lean)
+
 ### Why an assumption about sets appears
 
 `SetHierarchy V` specifies extensional sets with ordered pairs, separation,

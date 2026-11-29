@@ -5,6 +5,7 @@ import CCGo.Source.UniversesFragment
 import CCGo.Source.UniversesTrees
 import CCGo.Source.InductiveDeclExamples
 import CCGo.Source.InductiveDeclVec
+import CCGo.Source.DeclarationExample
 
 -- The model and hierarchy arguments remain explicit hypotheses. The axioms
 -- audited here are Lean's standard axioms, not new consistency assumptions.
@@ -31,6 +32,14 @@ import CCGo.Source.InductiveDeclVec
 /-- info: 'CCGo.Source.World.consistent' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms CCGo.Source.World.consistent
+
+/-- info: 'CCGo.Source.Declarations.sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms CCGo.Source.Declarations.sound
+
+/-- info: 'CCGo.Source.Declarations.consistent' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms CCGo.Source.Declarations.consistent
 
 /-- info: 'CCGo.Source.instantiate' does not depend on any axioms -/
 #guard_msgs in
