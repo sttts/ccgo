@@ -5,6 +5,25 @@ async function position(page, filename, line, column) {
   await expect(page.locator("#cursor-position")).toHaveText(`Ln ${line}, Col ${column}`);
 }
 
+test("the first visit opens the tutorial and later visits restore an explicitly selected Riemann proof", async ({ page, context }) => {
+  await page.goto("./");
+  await position(page, "tutorial.ccgo", 1, 1);
+  await expect(page.locator("#check-status")).toHaveText("7 open goals");
+  await page.getByRole("tab", { name: "riemann.ccgo", exact: true }).click();
+  await expect(page.locator("#check-status")).toHaveText("1 open goal");
+
+  // A later plain visit preserves the user's explicit file choice.
+  const home = await context.newPage();
+  await home.goto("./");
+  await expect(home.locator("#filename")).toHaveText("riemann.ccgo");
+  await expect(home.locator("#check-status")).toHaveText("1 open goal");
+  await expect(home.getByRole("tab", { name: "riemann.ccgo", exact: true }))
+    .toHaveAttribute("aria-selected", "true");
+
+  await home.goto("./#file=tutorial.ccgo&line=1&column=1");
+  await position(home, "tutorial.ccgo", 1, 1);
+});
+
 test("a fresh URL opens a proof at its exact line and column and survives reload", async ({ page }) => {
   await page.goto("./#file=riemann.ccgo&line=40&column=12");
   await position(page, "riemann.ccgo", 40, 12);
