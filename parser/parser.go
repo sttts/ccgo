@@ -6,7 +6,7 @@ import (
 )
 
 // ParseFile parses a source unit containing declarations and expressions.
-// It accepts _ holes, but does not infer their types or check logical soundness.
+// It accepts ? holes, but does not infer their types or check logical soundness.
 func ParseFile(filename string, src []byte) (*File, error) {
 	return parse(filename, src, func(p *parser) *File {
 		return p.file(filename)
@@ -197,11 +197,9 @@ func (p *parser) operand(context expressionContext) Expr {
 	var value Expr
 	switch t.kind {
 	case token.IDENT:
-		if t.text == "_" {
-			value = &Hole{Span: t.span}
-		} else {
-			value = &Ident{Span: t.span, Name: t.text}
-		}
+		value = &Ident{Span: t.span, Name: t.text}
+	case holeToken:
+		value = &Hole{Span: t.span}
 	case token.INT, token.FLOAT, token.IMAG, token.CHAR, token.STRING:
 		value = &Literal{Span: t.span, Kind: t.kind, Text: t.text}
 	case token.LPAREN:
@@ -371,15 +369,13 @@ func parameterName(expr Expr) *Ident {
 	switch expr := expr.(type) {
 	case *Ident:
 		return expr
-	case *Hole:
-		return &Ident{Span: expr.Span, Name: "_"}
 	}
 	return nil
 }
 
 func startsType(kind token.Token) bool {
 	switch kind {
-	case token.IDENT, token.FUNC, token.STRUCT, sumToken, token.LBRACK, token.LPAREN:
+	case token.IDENT, holeToken, token.FUNC, token.STRUCT, sumToken, token.LBRACK, token.LPAREN:
 		return true
 	}
 	return false
@@ -524,9 +520,10 @@ func (p *parser) importSpec() ImportSpec {
 
 func (p *parser) pattern(expr Expr) Pattern {
 	switch expr := expr.(type) {
-	case *Hole:
-		return &Wildcard{Span: expr.Span}
 	case *Ident:
+		if expr.Name == "_" {
+			return &Wildcard{Span: expr.Span}
+		}
 		return &NamePattern{Span: expr.Span, Name: expr.Name}
 	case *Literal:
 		return &LiteralPattern{Span: expr.Span, Value: expr}

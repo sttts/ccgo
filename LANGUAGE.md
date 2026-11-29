@@ -330,12 +330,12 @@ of the same construct.
 
 ### Open Terms
 
-`_` is an ellipsis representing an unfinished term.
+`?` is an ellipsis representing an unfinished term.
 
 ```go
 // Identity leaves its implementation open.
 func Identity(T Type, value T) T {
-    return _
+    return ?
 }
 ```
 
@@ -344,7 +344,7 @@ local context. Here the expected type is `T`, and the context contains
 `T Type` and `value T`. The IDE displays this information for the
 selected hole next to the source code.
 
-Holes may also occur in type expressions. Each `_` is a separate hole;
+Holes may also occur in type expressions. Each `?` is a separate hole;
 completed programs and proofs must have no unsolved holes.
 
 In constructor patterns, `_` ignores the matched component. Such a
@@ -1585,7 +1585,7 @@ invalid or unfinished. That body is unavailable for reduction. Results
 depending on an incomplete definition remain incomplete; error recovery
 cannot turn an invalid program or an open proof into a checked one.
 
-For each `_`, the checker records the expected type, the local context
+For each `?`, the checker records the expected type, the local context
 and the hole's source range. The right pane follows the cursor or
 selected hole and displays its type and context. Unresolved dependencies
 are distinguished from independent errors to avoid cascades of

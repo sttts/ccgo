@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"go/scanner"
 	"go/token"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -34,6 +35,7 @@ func sourceError(file *token.File, src []byte, offset int, message string) *Erro
 const (
 	sumToken   token.Token = -1
 	arrowToken token.Token = -2
+	holeToken  token.Token = -3
 )
 
 type lexeme struct {
@@ -47,6 +49,9 @@ func lex(filename string, src []byte) ([]lexeme, []Comment, []*Error) {
 	var errors []*Error
 	var s scanner.Scanner
 	s.Init(file, src, func(pos token.Position, message string) {
+		if pos.Offset < len(src) && src[pos.Offset] == '?' && strings.HasPrefix(message, "illegal character ") {
+			return
+		}
 		errors = append(errors, sourceError(file, src, pos.Offset, message))
 	}, scanner.ScanComments)
 	var tokens []lexeme
@@ -81,6 +86,23 @@ func lex(filename string, src []byte) ([]lexeme, []Comment, []*Error) {
 		if kind == token.COMMENT {
 			comments = append(comments, Comment{Span: span, Text: text})
 			continue
+		}
+		if kind == token.ILLEGAL && text == "?" {
+			kind = holeToken
+		}
+
+		// A hole ends a statement just like an identifier in Go's scanner.
+		if len(tokens) > 0 && tokens[len(tokens)-1].kind == holeToken && kind != token.SEMICOLON {
+			gapStart := tokens[len(tokens)-1].span.End.Offset
+			newline := bytes.IndexByte(src[gapStart:start], '\n')
+			if newline >= 0 || kind == token.EOF {
+				offset := start
+				if newline >= 0 {
+					offset = gapStart + newline
+				}
+				semi := Span{Start: file.PositionFor(file.Pos(offset), false), End: file.PositionFor(file.Pos(min(offset+1, len(src))), false)}
+				tokens = append(tokens, lexeme{kind: token.SEMICOLON, text: "\n", span: semi})
+			}
 		}
 		if kind == token.IDENT && text == "sum" {
 			kind = sumToken

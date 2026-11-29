@@ -11,7 +11,7 @@ func TestRecoveryPreservesValidInput(t *testing.T) {
 	source := []byte(`package demo
 import "example.com/project/nat"
 type Identity func(T Type, x T) T
-func F(T Type, x T) T { return _ }
+func F(T Type, x T) T { return ? }
 var value int = F(int, 42)
 value
 `)
@@ -124,7 +124,7 @@ func TestRecoveryUnclosedRegion(t *testing.T) {
 func TestRecoveryAfterNestingLimit(t *testing.T) {
 	good := "var good = " + strings.Repeat("(", 255) + "42" + strings.Repeat(")", 255) + "\n"
 	mustParse(t, good)
-	source := "var broken = " + strings.Repeat("(", 300) + "_" + strings.Repeat(")", 300) + "\n" + good
+	source := "var broken = " + strings.Repeat("(", 300) + "?" + strings.Repeat(")", 300) + "\n" + good
 	file, diagnostics := ParseFileWithErrors("demo.ccgo", []byte(source))
 	if len(diagnostics) != 1 || len(file.Items) != 2 || file.Items[1].(*VarDecl).Name.Name != "good" {
 		t.Fatalf("nesting recovery lost a following declaration: items = %d, diagnostics = %v", len(file.Items), diagnostics)

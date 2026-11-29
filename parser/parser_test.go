@@ -152,7 +152,7 @@ func TestPrecedence(t *testing.T) {
 }
 
 func TestHolesAndWildcards(t *testing.T) {
-	source := "// λ\nfunc F(T Type, value T) T {\n switch value {\n case V{Field: _}: return _\n }\n}\nvar h = _\n"
+	source := "// λ\nfunc F(T Type, value T) T {\n switch value {\n case V{Field: _}: return ?\n }\n}\nvar h = ?\n"
 	file := mustParse(t, source)
 	function := file.Items[0].(*FuncDecl)
 	match := function.Body.Statements[0].(*SwitchStmt)
@@ -167,19 +167,49 @@ func TestHolesAndWildcards(t *testing.T) {
 	}
 	for _, hole := range []*Hole{first, second} {
 		span := hole.Range()
-		if source[span.Start.Offset:span.End.Offset] != "_" || span.Start.Filename != "test.ccgo" {
+		if source[span.Start.Offset:span.End.Offset] != "?" || span.Start.Filename != "test.ccgo" {
 			t.Fatalf("invalid hole source range: %#v", span)
 		}
 	}
 	if first.Range().Start.Line != 4 || first.Range().Start.Column != 27 {
 		t.Fatalf("unexpected hole location: %s", first.Range().Start)
 	}
-	signature := mustExpr(t, "func(value _) _").(*FuncType)
+	signature := mustExpr(t, "func(value ?) ?").(*FuncType)
 	if _, ok := signature.Params[0].Type.(*Hole); !ok {
 		t.Fatal("lost a hole in a parameter type")
 	}
 	if _, ok := signature.Result.(*Hole); !ok {
 		t.Fatal("lost a hole in a result type")
+	}
+}
+
+func TestQuestionMarkHoles(t *testing.T) {
+	for _, source := range []string{
+		"?\n?", "?\r\n?", "? /* break\n */ ?", "? // break\n?",
+		"var x = ?\nvar y = ?", "var x = ? /* break\n */ var y = ?",
+	} {
+		t.Run(source, func(t *testing.T) {
+			if file := mustParse(t, source); len(file.Items) != 2 {
+				t.Fatalf("a hole must end its statement: %#v", file.Items)
+			}
+		})
+	}
+	if _, ok := mustExpr(t, "?").(*Hole); !ok {
+		t.Fatal("? must be a hole")
+	}
+	if ident, ok := mustExpr(t, "_").(*Ident); !ok || ident.Name != "_" {
+		t.Fatal("_ must not be an open term")
+	}
+	for _, source := range []string{`"?"`, "`?`", "'?'"} {
+		literal := mustExpr(t, source).(*Literal)
+		if literal.Text != source {
+			t.Fatalf("a question mark changed a literal: %q", literal.Text)
+		}
+	}
+	for _, source := range []string{"a?b", "??", `"\?"`, "func F(x T) T { switch x { case ?: return x } }"} {
+		if _, err := ParseFile("test.ccgo", []byte(source)); err == nil {
+			t.Fatalf("accepted an invalid question mark use: %s", source)
+		}
 	}
 }
 
@@ -196,7 +226,7 @@ func TestSemicolons(t *testing.T) {
 }
 
 func TestSourceUnitRange(t *testing.T) {
-	for _, source := range []string{"", "// comment\n", "// comment\npackage p\nvar x = _\n"} {
+	for _, source := range []string{"", "// comment\n", "// comment\npackage p\nvar x = ?\n"} {
 		file := mustParse(t, source)
 		if file.Range().Start.Offset != 0 || file.Range().End.Offset != len(source) {
 			t.Fatalf("file range does not include the whole source: %#v", file.Range())
@@ -231,7 +261,7 @@ import (
     . "example.com/lib/logic"
     _ "example.com/lib/instances"
 )
-var value nat.Nat = _
+var value nat.Nat = ?
 `)
 	if file.Package.Name != "demo" || len(file.Items) != 3 {
 		t.Fatalf("lost package or declarations: %#v", file)
@@ -252,7 +282,7 @@ var value nat.Nat = _
 }
 
 func TestSourceLocations(t *testing.T) {
-	source := "//line fake.ccgo:90\r\n/* α\r\nβ */\r\nvar text = `a\r\nb`\r\nvar value = _\r\n"
+	source := "//line fake.ccgo:90\r\n/* α\r\nβ */\r\nvar text = `a\r\nb`\r\nvar value = ?\r\n"
 	file := mustParse(t, source)
 	if len(file.Comments) != 2 {
 		t.Fatalf("got %d comments, want 2", len(file.Comments))
@@ -331,7 +361,7 @@ func TestSyntaxErrors(t *testing.T) {
 }
 
 func TestNestingLimit(t *testing.T) {
-	_, err := ParseExpr("deep.ccgo", []byte(strings.Repeat("(", 300)+"_"+strings.Repeat(")", 300)))
+	_, err := ParseExpr("deep.ccgo", []byte(strings.Repeat("(", 300)+"?"+strings.Repeat(")", 300)))
 	if err == nil || !strings.Contains(err.Error(), "nesting") {
 		t.Fatalf("expected a bounded nesting diagnostic, got %v", err)
 	}
@@ -339,8 +369,8 @@ func TestNestingLimit(t *testing.T) {
 
 func FuzzParse(f *testing.F) {
 	for _, seed := range []string{
-		"", "_", "var x = _", "func F(T Type, x T) T { return x }",
-		"package p\nimport \"x/y\"\nvar v = _",
+		"", "?", "_", "var x = ?", "func F(T Type, x T) T { return x }",
+		"package p\nimport \"x/y\"\nvar v = ?",
 		"type Vec(T Type; n Nat) sum { Nil Unit -> Vec(T, zero) }",
 		"//line fake.ccgo:90\r\nvar x = `a\r\nb`", "/*", "func F() int {",
 	} {

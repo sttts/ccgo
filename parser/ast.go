@@ -58,7 +58,7 @@ type Ident struct {
 	Name string
 }
 
-// Hole is an occurrence of _. Each occurrence is a separate open term.
+// Hole is an occurrence of ?. Each occurrence is a separate open term.
 // Its expected type and local context are determined by the typechecker.
 type Hole struct{ Span }
 
