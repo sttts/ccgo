@@ -843,6 +843,51 @@ dialog code {
   justify-content: center;
   cursor: pointer;
 }
+.evaluate-button,
+.monaco-editor .ccgo-run-glyph {
+  color: var(--success);
+}
+.monaco-editor .ccgo-run-glyph {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.monaco-editor .ccgo-run-glyph::after {
+  content: "▶";
+  color: var(--success);
+  font-size: 15px;
+}
+.monaco-editor .evaluation-output {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--success);
+  background: var(--accent-soft);
+  color: var(--text);
+  font: 13px/25px var(--code-font);
+}
+.monaco-editor .evaluation-output.error {
+  border-left-color: var(--error);
+}
+.evaluation-content {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  white-space: pre;
+  user-select: text;
+}
+.evaluation-type {
+  color: var(--muted);
+}
+.evaluation-close {
+  align-self: flex-start;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+}
 .monaco-editor .ccgo-glyph::after {
   display: grid;
   place-items: center;

@@ -155,6 +155,15 @@
           </button>
           <span id="filename" class="filename">tutorial.ccgo</span>
           <button
+            id="evaluate-button"
+            class="icon-button navigation-button evaluate-button"
+            aria-label="Evaluate current term"
+            title="Evaluate selected expression or current term (Shift+Enter)"
+            disabled
+          >
+            ▶
+          </button>
+          <button
             id="commands-button"
             class="text-button compact"
             title="Editor commands (F1)"
@@ -293,9 +302,18 @@
         expected type and local context. Use completion to replace the goal with
         a binding.
       </p>
+      <p>
+        Press <strong>Shift+Enter</strong> to evaluate the current term or
+        declaration, or a selected expression. Its value and type appear below
+        the code without changing the source. A green run arrow also appears in
+        the gutter when hovering over a checked term. Editing invalidates
+        previous results.
+      </p>
       <dl class="shortcuts">
         <dt>Completion</dt>
         <dd><kbd>Ctrl Space</kbd></dd>
+        <dt>Evaluate expression / current term</dt>
+        <dd><kbd>Shift Enter</kbd></dd>
         <dt>Find / replace</dt>
         <dd><kbd>Ctrl / ⌘ F</kbd> / <kbd>Ctrl / ⌘ H</kbd></dd>
         <dt>Go to definition</dt>

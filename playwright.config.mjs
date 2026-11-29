@@ -1,5 +1,9 @@
 import { defineConfig } from "@playwright/test";
 
+const port = process.env.CCGO_PREVIEW_PORT ?? "4173";
+if (!/^\d+$/.test(port)) throw new Error("CCGO_PREVIEW_PORT must be numeric");
+const baseURL = `http://127.0.0.1:${port}/ccgo/`;
+
 export default defineConfig({
   testDir: "./web/browser-tests",
   timeout: 30000,
@@ -9,7 +13,7 @@ export default defineConfig({
   retries: 0,
   reporter: "list",
   use: {
-    baseURL: "http://127.0.0.1:4173/ccgo/",
+    baseURL,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     viewport: { width: 1280, height: 720 },
@@ -22,8 +26,8 @@ export default defineConfig({
         : {},
   },
   webServer: {
-    command: "npm run preview",
-    url: "http://127.0.0.1:4173/ccgo/",
+    command: `go run ./cmd/ccgo-preview -dir dist -base /ccgo/ -addr 127.0.0.1:${port}`,
+    url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 60000,
   },

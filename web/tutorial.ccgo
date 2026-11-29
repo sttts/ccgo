@@ -8,6 +8,8 @@
 // Click an expression to inspect it. Hover for its type. F12 finds a name.
 // Seven open goals are exercises. "Next goal" takes you to the next one.
 // Orange gutter markers locate goals; red markers locate errors.
+// Shift+Enter evaluates the current term, or a selected complete expression.
+// Its value and type appear below the code. Hover for a green run arrow.
 // Use Ctrl Space for completion, Ctrl / Cmd Enter to check, F1 for commands.
 // Hints accompany the exercises; solutions are at the bottom of this file.
 //
