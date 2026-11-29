@@ -1,5 +1,52 @@
 export const projectRoot = "file:///workspace/";
 
+export function suggestFilename(files) {
+  let name = "untitled.ccgo";
+  for (let i = 2; Object.hasOwn(files, name); i++) name = `untitled${i}.ccgo`;
+  return name;
+}
+
+export function newSourceFile(files, input) {
+  let name = input.trim();
+  if (
+    !name ||
+    /[\\\u0000-\u001f\u007f]/.test(name) ||
+    name.split("/").some((part) => !part || part === "." || part === "..")
+  )
+    throw new Error(
+      "Enter a relative filename, for example proofs.ccgo or logic/proofs.ccgo.",
+    );
+  if (!name.endsWith(".ccgo")) name += ".ccgo";
+  if (name.split("/").at(-1) === ".ccgo")
+    throw new Error("Enter a filename before .ccgo.");
+  if (Object.hasOwn(files, name))
+    throw new Error(`${name} already exists. Choose a different filename.`);
+
+  // Match a sibling's package clause when preparing the editable starter text.
+  const directory = (path) => path.slice(0, path.lastIndexOf("/") + 1);
+  let packageName = "main";
+  for (const sibling of Object.keys(files).sort()) {
+    if (!sibling.endsWith(".ccgo") || directory(sibling) !== directory(name))
+      continue;
+    const match = files[sibling].match(
+      /^\s*package\s+([\p{L}_][\p{L}\p{Nd}_]*)/mu,
+    );
+    if (match) {
+      packageName = match[1];
+      break;
+    }
+  }
+  const source = `package ${packageName}\n\n`;
+  const encoder = new TextEncoder();
+  const size = Object.values(files).reduce(
+    (sum, text) => sum + encoder.encode(text).byteLength,
+    encoder.encode(source).byteLength,
+  );
+  if (size > 32 * 1024 * 1024)
+    throw new Error("Project exceeds the 32 MiB limit.");
+  return { name, source };
+}
+
 // Folder uploads include the selected directory's name as their first component.
 export async function readProject(files) {
   const sources = {};

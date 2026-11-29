@@ -1701,6 +1701,13 @@ invalid dependencies receive red error markers. Editing a dependency
 and returning to its importer checks the updated project snapshot.
 Project edits persist in browser storage; Download saves the current file.
 
+New sessions open `tutorial.ccgo` at the beginning; returning sessions
+restore their saved draft or project. **New file** creates a named source
+file in the open project, using an existing sibling's package name when
+available. Without a project it starts a local `playground` module.
+The file selector retains the previous draft and all project files.
+Existing filenames are rejected rather than overwritten.
+
 The language service also accepts `ccgo/setWorkspace` with
 `{files: {"ccgo.mod": "module ...", "main.ccgo": "..."}, rootUri:
 "file:///workspace/"}`. Open-document edits update the snapshot and

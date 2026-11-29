@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readProject } from "./projects.mjs";
+import { newSourceFile, readProject, suggestFilename } from "./projects.mjs";
 
 function file(path, source = "", size = source.length) {
   return { webkitRelativePath: path, size, text: async () => source };
@@ -43,4 +43,36 @@ test("folder selection requires a root manifest and bounded source files", async
     ),
     /32 MiB/,
   );
+});
+
+test("new files inherit their directory's package without replacing existing files", () => {
+  const files = {
+    "ccgo.mod": "module example.com/demo\n",
+    "main.ccgo": "package demo\nvar existing = 42\n",
+    "logic/proof.ccgo": "// Proofs\npackage proofs\n",
+    "untitled.ccgo": "package demo\n",
+  };
+  assert.deepEqual(newSourceFile(files, "logic/extra"), {
+    name: "logic/extra.ccgo",
+    source: "package proofs\n\n",
+  });
+  assert.equal(newSourceFile(files, "another.ccgo").source, "package demo\n\n");
+  assert.equal(
+    newSourceFile(files, "other/first.ccgo").source,
+    "package main\n\n",
+  );
+  assert.equal(suggestFilename(files), "untitled2.ccgo");
+  assert.throws(() => newSourceFile(files, "main"), /already exists/);
+  for (const name of [
+    "",
+    "../escape",
+    "/absolute",
+    "logic/../escape",
+    "a//b",
+    "a\\b",
+    ".ccgo",
+  ]) {
+    assert.throws(() => newSourceFile(files, name));
+  }
+  assert.equal(files["main.ccgo"], "package demo\nvar existing = 42\n");
 });

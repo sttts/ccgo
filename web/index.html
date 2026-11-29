@@ -60,6 +60,7 @@
         ><select id="example-select" aria-label="Load an example"></select>
       </div>
       <div class="toolbar-actions">
+        <button id="new-button" class="text-button">New file</button>
         <button id="project-button" class="text-button">Open project</button>
         <button id="open-button" class="text-button">Open file</button
         ><button id="download-button" class="text-button">Download</button
@@ -181,6 +182,35 @@
         ><span>UTF-8</span>
       </div>
     </footer>
+    <dialog id="new-file-dialog" aria-labelledby="new-file-heading">
+      <form id="new-file-form">
+        <div class="dialog-heading">
+          <h2 id="new-file-heading">New file</h2>
+        </div>
+        <p id="new-file-context"></p>
+        <label for="new-filename">Filename</label>
+        <input
+          id="new-filename"
+          type="text"
+          required
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="untitled.ccgo"
+          aria-describedby="new-file-error"
+        />
+        <p id="new-file-error" role="alert"></p>
+        <p class="muted">
+          Files are saved in this browser. Use Download to save the current file
+          to your computer.
+        </p>
+        <div class="dialog-actions">
+          <button type="button" id="cancel-new-file" class="text-button">
+            Cancel
+          </button>
+          <button type="submit" class="primary-button">Create file</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="help-dialog">
       <div class="dialog-heading">
         <h2>Working with ccgo</h2>
@@ -221,6 +251,13 @@
         dependency still has open goals, including transitive dependencies.
         Select the reported origin to edit its proof. Missing or invalid
         dependencies appear in red.
+      </p>
+      <p>
+        New sessions open <code>tutorial.ccgo</code>. Use
+        <strong>New file</strong> to name and create your own source file. New
+        files join the current project, or start a local
+        <code>playground</code> module. The file selector keeps the tutorial and
+        examples available.
       </p>
       <p>
         Drafts and project edits are stored in this browser. Use

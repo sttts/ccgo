@@ -20,6 +20,11 @@ proofs of boolean laws, with an ASCII lambda cube and worked universe
 examples. Seven goals are exercises, with hints and solutions
 in the same file. Existing browser drafts are restored when you return.
 
+Use **New file** to create a named `.ccgo` file, then switch between your
+files, the tutorial and examples in the file selector. Files are saved in
+this browser; **Download** exports the current file. New files join an open
+project, or start a local `playground` module when no project is open.
+
 ## Types are expressions
 
 A function can take a type and then take a value of that type. A type

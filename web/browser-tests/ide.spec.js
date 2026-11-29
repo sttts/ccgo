@@ -70,6 +70,79 @@ async function openSource(page, source) {
   });
 }
 
+test("New file creates persistent source files and preserves the tutorial", async ({
+  page,
+}) => {
+  await page.goto("./");
+  await expect(page.locator("#filename")).toHaveText("tutorial.ccgo");
+  await page.getByRole("button", { name: "New file", exact: true }).click();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.locator("#filename")).toHaveText("tutorial.ccgo");
+  await page.getByRole("button", { name: "New file", exact: true }).click();
+  await page.getByLabel("Filename", { exact: true }).fill("my-proof");
+  await page.getByRole("button", { name: "Create file", exact: true }).click();
+  await expect(page.locator("#filename")).toHaveText("my-proof.ccgo");
+  await expect(page.locator("#cursor-position")).toHaveText("Ln 3, Col 1");
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await page.keyboard.insertText("var answer int = 42\n");
+  await expect(page.locator("#save-status")).toHaveText(
+    "Saved in this browser",
+  );
+  await page.getByLabel("Load an example").selectOption("draft");
+  await expect(page.locator("#filename")).toHaveText("tutorial.ccgo");
+  await expect(page.locator("#check-status")).toHaveText("7 open goals");
+  await expect(page.locator(".view-lines")).toContainText("WELCOME TO CCGO");
+  await page
+    .getByLabel("Load an example")
+    .selectOption("project:my-proof.ccgo");
+  await expect(page.locator(".view-lines")).toContainText(
+    "var answer int = 42",
+  );
+  await page.getByRole("button", { name: "New file", exact: true }).click();
+  await page.getByLabel("Filename", { exact: true }).fill("my-proof.ccgo");
+  await page.getByRole("button", { name: "Create file", exact: true }).click();
+  await expect(page.locator("#new-file-error")).toContainText("already exists");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.reload();
+  await expect(page.locator("#filename")).toHaveText("my-proof.ccgo");
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await expect(page.locator(".view-lines")).toContainText(
+    "var answer int = 42",
+  );
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("my-proof.ccgo");
+  expect(await readFile(await download.path(), "utf8")).toBe(
+    "package main\n\nvar answer int = 42\n",
+  );
+});
+
+test("New file adds a sibling to an existing package", async ({ page }) => {
+  await load(page);
+  await page.getByLabel("Load an example").selectOption("imports");
+  await expect(page.locator("#check-status")).toHaveText(
+    "1 incomplete dependency",
+  );
+  await page.getByRole("button", { name: "New file", exact: true }).click();
+  await page.getByLabel("Filename", { exact: true }).fill("logic/extra.ccgo");
+  await page.getByRole("button", { name: "Create file", exact: true }).click();
+  await expect(page.locator("#filename")).toHaveText("logic/extra.ccgo");
+  await expect(page.locator(".view-lines")).toContainText("package logic");
+  await expect(page.locator("#check-status")).toHaveText(
+    "1 incomplete dependency",
+  );
+  await expect(page.locator("#problem-list")).not.toContainText("package-name");
+  await page.getByLabel("Load an example").selectOption("project:main.ccgo");
+  await expect(page.locator(".ccgo-glyph-goal")).toBeVisible();
+  await page.reload();
+  await expect(
+    page
+      .getByLabel("Load an example")
+      .locator('option[value="project:logic/extra.ccgo"]'),
+  ).toHaveCount(1);
+});
+
 test("loads the real editor and Go WASM without external services", async ({
   page,
 }) => {

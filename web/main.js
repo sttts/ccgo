@@ -2,7 +2,12 @@ import { monaco } from "./monaco.js";
 import { LanguageClient } from "./client.js";
 import { defaultExample, examples } from "./examples.js";
 import { editorRange, protocolPosition, RevisionQueue } from "./protocol.mjs";
-import { projectRoot, readProject } from "./projects.mjs";
+import {
+  newSourceFile,
+  projectRoot,
+  readProject,
+  suggestFilename,
+} from "./projects.mjs";
 import "./styles.css";
 
 const $ = (id) => document.getElementById(id);
@@ -876,6 +881,34 @@ $("example-select").onchange = async () => {
   } else replaceSource(example.source, example.filename, key);
 };
 $("open-button").onclick = () => $("file-input").click();
+$("new-button").onclick = () => {
+  loadRequest++;
+  $("new-filename").value = suggestFilename(project?.files ?? {});
+  $("new-file-error").textContent = "";
+  $("new-file-context").textContent = project
+    ? "Add a file to your current project. Use / for a subdirectory."
+    : "Start your own project in this browser.";
+  $("new-file-dialog").showModal();
+  $("new-filename").select();
+};
+$("cancel-new-file").onclick = () => $("new-file-dialog").close();
+$("new-file-form").onsubmit = (event) => {
+  event.preventDefault();
+  try {
+    syncSource();
+    const files = project?.files ?? { "ccgo.mod": "module playground\n" };
+    const { name, source } = newSourceFile(files, $("new-filename").value);
+    project ??= { files };
+    project.files[name] = source;
+    selectProjectFile(name);
+    editor.setPosition({ lineNumber: 3, column: 1 });
+    $("new-file-dialog").close();
+    editor.focus();
+    persist();
+  } catch (error) {
+    $("new-file-error").textContent = error.message;
+  }
+};
 $("project-button").onclick = () => $("project-input").click();
 $("project-input").onchange = async () => {
   const ticket = ++loadRequest;
