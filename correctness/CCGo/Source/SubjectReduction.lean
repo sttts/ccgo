@@ -1,3 +1,4 @@
+import CCGo.Source.Confluence
 import CCGo.Source.SubjectReductionContext
 
 namespace CCGo.Source
@@ -17,7 +18,33 @@ inductive Compatible (root : {X : Type} → Term X → Term X → Prop) :
   | letArg : Compatible root x x' → Compatible root (.letE a x t) (.letE a x' t)
   | letBody : Compatible root t t' → Compatible root (.letE a x t) (.letE a x t')
 
-abbrev RawStep {X : Type} (t u : Term X) : Prop := Compatible Contract t u
+abbrev RawStep {X : Type} (t u : Term X) : Prop := Red t u
+
+theorem Red.toCompatible (step : RawStep t u) : Compatible Contract t u := by
+  induction step with
+  | head r => exact .head r
+  | piDomain _ ih => exact .piDomain ih
+  | piBody _ ih => exact .piBody ih
+  | lamDomain _ ih => exact .lamDomain ih
+  | lamBody _ ih => exact .lamBody ih
+  | fn _ ih => exact .appFn ih
+  | arg _ ih => exact .appArg ih
+  | letType _ ih => exact .letDomain ih
+  | letVal _ ih => exact .letArg ih
+  | letBody _ ih => exact .letBody ih
+
+theorem Compatible.toRed (step : Compatible Contract t u) : RawStep t u := by
+  induction step with
+  | head r => exact .head r
+  | piDomain _ ih => exact .piDomain ih
+  | piBody _ ih => exact .piBody ih
+  | lamDomain _ ih => exact .lamDomain ih
+  | lamBody _ ih => exact .lamBody ih
+  | appFn _ ih => exact .fn ih
+  | appArg _ ih => exact .arg ih
+  | letDomain _ ih => exact .letType ih
+  | letArg _ ih => exact .letVal ih
+  | letBody _ ih => exact .letBody ih
 
 def RootSound (root : {X : Type} → Term X → Term X → Prop) : Prop :=
   ∀ {X : Type} {Γ : Ctx X} {t u a}, ValidContext Γ → Typing Γ t a → root t u → Equal Γ t u a
@@ -165,7 +192,7 @@ theorem contractSound (injective : PiConversionInjective) : RootSound Contract :
 
 theorem rawStepPreserves (injective : PiConversionInjective) (hΓ : ValidContext Γ)
     (ht : Typing Γ t a) (step : RawStep t u) : Typing Γ u a :=
-  compatiblePreserves (contractSound injective) hΓ ht step
+  compatiblePreserves (contractSound injective) hΓ ht step.toCompatible
 
 -- Convert both sides of the type of (fun A => fun x : A => x) before
 -- feeding it Prop. The codomain expands a let that depends on A.
@@ -195,5 +222,51 @@ example :
   have eq := betaWithPiComponents (.sort 1) body arg (.next .refl domain) (.next .refl codomain)
   have emptyValid : ValidContext nil := fun x => nomatch x
   exact ⟨.app fn arg, .head (.beta _ _ _), (equalityRegular emptyValid eq).2.1⟩
+
+private inductive ProofVariable where
+  | proposition | family | left | right
+
+private def proofContext : Ctx ProofVariable
+  | .proposition => .sort 0
+  | .family => .pi (.var .proposition) (.sort 1)
+  | .left | .right => .var .proposition
+
+private theorem variableCannotStep (step : Red (.var x) t) : False := by
+  cases step with
+  | head r => cases r
+
+private theorem neutralOnlyReducesToSelf (steps : Many Red (.app (.var f) (.var x)) t) :
+    t = .app (.var f) (.var x) := by
+  cases steps with
+  | refl => rfl
+  | head s _ =>
+    cases s with
+    | head r => cases r
+    | fn r | arg r => exact (variableCannotStep r).elim
+
+-- A family applied to two different proofs gives typed equal domains, but
+-- the neutral applications have different beta/zeta normal forms.
+theorem productEqualityNotComputational :
+    ∃ (X : Type) (Γ : Ctx X) (a c : Term X) (b d : Term (Option X)),
+      ValidContext Γ ∧ Equal Γ (.pi a b) (.pi c d) (.sort 1) ∧
+        ¬ ComputationalEq (.pi a b) (.pi c d) := by
+  have valid : ValidContext proofContext := by
+    intro x
+    cases x with
+    | proposition => exact ⟨1, .sort 0⟩
+    | family => exact ⟨2, .pi (i := 0) (j := 2) (Typing.var (Γ := proofContext) .proposition) (.sort 1)⟩
+    | left | right => exact ⟨0, Typing.var (Γ := proofContext) .proposition⟩
+  have proofs : Equal proofContext (.var .left) (.var .right) (.var .proposition) :=
+    .proof (Typing.var (Γ := proofContext) .proposition)
+      (Typing.var (Γ := proofContext) .left) (Typing.var (Γ := proofContext) .right)
+  let a : Term ProofVariable := .app (.var .family) (.var .left)
+  let c : Term ProofVariable := .app (.var .family) (.var .right)
+  have domains : Equal proofContext a c (.sort 1) :=
+    Equal.app (b := .sort 1) (.refl (Typing.var (Γ := proofContext) .family)) proofs
+  refine ⟨ProofVariable, proofContext, a, c, .sort 0, .sort 0, valid, .pi domains (.refl (.sort 0)), ?_⟩
+  intro h
+  obtain ⟨w, left, right⟩ := (ComputationalEq.piInjective h).1.common
+  have equal := (neutralOnlyReducesToSelf left).symm.trans (neutralOnlyReducesToSelf right)
+  cases equal
 
 end CCGo.Source
