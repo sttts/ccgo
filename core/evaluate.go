@@ -244,24 +244,41 @@ func (m *machine) run(control expression) (*runtimeValue, error) {
 				fields = value.parts
 			case *ConstructorValue:
 				index = base.Constructor
-				payload := value.parts[0]
-				fields = []*runtimeValue{payload}
-				if record, ok := payload.term.(*RecordValue); ok && m.k.CanEliminate(record.Type, Universe(1)) {
-					fields = payload.parts
-				}
+				fields = value.parts
 			}
 			if index < 0 {
 				value = &runtimeValue{expression: frame.expression}
 				break
 			}
-			if index >= len(node.Arms) || node.Arms[index].Body == nil || len(node.Arms[index].Params) != len(fields) {
+			if index >= len(node.Arms) || node.Arms[index].Body == nil {
+				return nil, fmt.Errorf("invalid evaluated case")
+			}
+			arm := node.Arms[index]
+			if arm.SplitPayload {
+				payload := fields[0]
+				if _, ok := payload.term.(*RecordValue); ok {
+					fields = payload.parts
+				} else {
+					quoted := m.quote(payload)
+					record, ok := m.k.Reduce(m.k.TypeOf(quoted)).(*RecordType)
+					if !ok {
+						return nil, fmt.Errorf("invalid evaluated case payload")
+					}
+					projections, _ := m.k.projectRecord(record, quoted, nil)
+					fields = make([]*runtimeValue, len(projections))
+					for i, projection := range projections {
+						fields[i] = &runtimeValue{expression: expression{term: projection}}
+					}
+				}
+			}
+			if len(arm.Params) != len(fields) {
 				return nil, fmt.Errorf("invalid evaluated case")
 			}
 			env := extendRuntime(frame.env)
-			for i, param := range node.Arms[index].Params {
+			for i, param := range arm.Params {
 				env[param.ID] = fields[i]
 			}
-			control = expression{term: node.Arms[index].Body, env: env}
+			control = expression{term: arm.Body, env: env}
 			value = nil
 		}
 	}

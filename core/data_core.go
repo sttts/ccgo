@@ -53,6 +53,10 @@ type ConstructorValue struct {
 type CaseArm struct {
 	Params []Parameter
 	Body   Term
+
+	// SplitPayload binds the immediate record fields of a sum constructor.
+	// Otherwise a sum arm binds its entire payload, even after specialization.
+	SplitPayload bool
 }
 type Motive struct {
 	Parameter Parameter
@@ -154,7 +158,7 @@ func (k *Kernel) DataSubstitute(t Term, replacements map[uint64]Term) Term {
 		arms := make([]CaseArm, len(t.Arms))
 		for i, arm := range t.Arms {
 			signature, active := k.SubstituteSignature(&FunctionType{Params: arm.Params, Result: k.CaseType(t)}, replacements)
-			arms[i] = CaseArm{Params: signature.Params, Body: k.Substitute(arm.Body, active)}
+			arms[i] = CaseArm{Params: signature.Params, Body: k.Substitute(arm.Body, active), SplitPayload: arm.SplitPayload}
 		}
 		parameter := Parameter{ID: FreshIdentity(), Name: t.Motive.Parameter.Name, Type: k.Substitute(t.Motive.Parameter.Type, replacements)}
 		active := map[uint64]Term{}
@@ -215,6 +219,9 @@ func (k *Kernel) DataEqual(left, right Term) bool {
 			return false
 		}
 		for i, arm := range left.Arms {
+			if arm.SplitPayload != right.Arms[i].SplitPayload {
+				return false
+			}
 			if arm.Body == nil || right.Arms[i].Body == nil {
 				if arm.Body != nil || right.Arms[i].Body != nil {
 					return false

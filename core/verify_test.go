@@ -48,7 +48,7 @@ func TestVerifierRechecksStructuralRecursion(t *testing.T) {
 	predecessor := Parameter{ID: FreshIdentity(), Name: "k", Type: nat}
 	zero := &ConstructorValue{Type: nat, Payload: &RecordValue{Type: unit}}
 	body := k.NewCase(n, nat, []CaseArm{
-		{Body: zero},
+		{Body: zero, SplitPayload: true},
 		{Params: []Parameter{predecessor}, Body: &Application{Function: self, Args: []Term{predecessor}}},
 	})
 	value := &FunctionValue{Type: signature, Body: body, Self: self.ID}
@@ -101,7 +101,7 @@ func TestVerifierRejectsRecursionThroughUnrelatedFunctionField(t *testing.T) {
 	self := Parameter{ID: FreshIdentity(), Name: "loop", Type: signature}
 	argument := &Application{Function: &FieldProjection{Value: box, Index: 1, Type: idType}, Args: []Term{data, root}}
 	call := &Application{Function: self, Args: []Term{argument}}
-	body := k.NewCase(root, result, []CaseArm{{Params: []Parameter{box}, Body: call}})
+	body := k.NewCase(root, result, []CaseArm{{Params: []Parameter{box}, Body: call, SplitPayload: true}})
 	value := &FunctionValue{Type: signature, Body: body, Self: self.ID}
 	if CheckRecursion(value) == nil {
 		t.Error("calling a function field cannot establish structural descent")

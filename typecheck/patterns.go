@@ -268,6 +268,7 @@ func (c *checker) patternMatrix(values []judgment, rows []patternRow, expected t
 		for index, constructor := range shape.Definition.Constructors {
 			payload, resultIndices := c.k.ConstructorType(shape, index)
 			params, payloadValue := c.k.PayloadParameters(payload)
+			recordPayload, splitPayload := payloadValue.(*recordValue)
 			inner := env
 			ancestry := c.ancestors(value.value, env)
 			for _, param := range params {
@@ -352,9 +353,9 @@ func (c *checker) patternMatrix(values []judgment, rows []patternRow, expected t
 					row.bindings = append(append([]patternBinding{}, row.bindings...), *binding)
 				}
 				var patterns []parser.Pattern
-				if record, ok := payload.(*recordType); ok && c.k.CanEliminate(record, universe(1)) {
+				if splitPayload {
 					var valid bool
-					patterns, valid = c.recordPatterns(pattern, record, inner)
+					patterns, valid = c.recordPatterns(pattern, recordPayload.Type.(*recordType), inner)
 					if !valid {
 						state = Invalid
 						continue
@@ -366,7 +367,7 @@ func (c *checker) patternMatrix(values []judgment, rows []patternRow, expected t
 				selected = append(selected, row)
 			}
 			body := c.patternMatrix(replaceValues(values, column, children), selected, branchType, inner, active, span)
-			arms[index] = matchArm{Params: params, Body: body.value}
+			arms[index] = matchArm{Params: params, Body: body.value, SplitPayload: splitPayload}
 			state = combine(state, body.status)
 		}
 		return judgment{value: c.k.NewCase(value.value, expected, arms), typ: expected, status: state}

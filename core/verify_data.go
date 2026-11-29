@@ -85,7 +85,7 @@ func (v *verifier) caseTerm(t *Case, env verificationScope) Term {
 			v.fail("invalid boolean case")
 		}
 		for i, arm := range t.Arms {
-			if len(arm.Params) != 0 || arm.Body == nil {
+			if len(arm.Params) != 0 || arm.Body == nil || arm.SplitPayload {
 				v.fail("missing boolean branch")
 			}
 			text := "false"
@@ -104,6 +104,9 @@ func (v *verifier) caseTerm(t *Case, env verificationScope) Term {
 			v.fail("invalid record case")
 		}
 		arm := t.Arms[0]
+		if arm.SplitPayload {
+			v.fail("invalid record case payload mode")
+		}
 		inner, replacements := v.armParameters(shape.Fields, arm.Params, env)
 		fields := make([]Term, len(arm.Params))
 		for i, p := range arm.Params {
@@ -132,13 +135,26 @@ func (v *verifier) caseTerm(t *Case, env verificationScope) Term {
 				}
 			}
 			if !possible {
-				if arm.Body != nil {
+				if arm.Body != nil || len(arm.Params) != 0 || arm.SplitPayload {
 					v.fail("nonempty impossible constructor branch")
 				}
 				continue
 			}
 			if arm.Body == nil {
 				v.fail("missing constructor branch")
+			}
+			if record, split := value.(*RecordValue); arm.SplitPayload {
+				if !split {
+					v.fail("constructor payload does not expose record fields")
+				}
+			} else if split {
+				p := Parameter{ID: FreshIdentity(), Name: "value", Type: payload}
+				canonical, value = []Parameter{p}, p
+
+				// A whole-payload arm can survive specialization to a record.
+				// For a record with dependent indices, instantiate them by projection.
+				_, projections := v.k.projectRecord(record.Type.(*RecordType), p, nil)
+				indices = v.k.SubstituteList(indices, projections)
 			}
 			inner, renames := v.armParameters(canonical, arm.Params, env)
 			value = v.k.Substitute(value, renames)

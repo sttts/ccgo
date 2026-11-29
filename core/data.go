@@ -13,17 +13,19 @@ func (k *Kernel) ConstructorType(t *DataType, index int) (Term, []Term) {
 	return k.Substitute(constructor.Payload, replacements), k.SubstituteList(constructor.Indices, replacements)
 }
 
-func (k *Kernel) PayloadValues(payload Term) []Term {
-	if record, ok := k.Reduce(k.TypeOf(payload)).(*RecordType); ok && k.CanEliminate(record, Universe(1)) {
-		result := make([]Term, len(record.Fields))
-		replacements := map[uint64]Term{}
-		for i, field := range record.Fields {
-			result[i] = &FieldProjection{Value: payload, Index: i, Type: k.Substitute(field.Type, replacements)}
-			replacements[field.ID] = result[i]
-		}
-		return result
+// projectRecord instantiates the field telescope in order, so a field's
+// projection type may depend on projections of earlier fields.
+func (k *Kernel) projectRecord(record *RecordType, value Term, replacements map[uint64]Term) ([]Term, map[uint64]Term) {
+	fields := make([]Term, len(record.Fields))
+	active := make(map[uint64]Term, len(replacements)+len(fields))
+	for id, t := range replacements {
+		active[id] = t
 	}
-	return []Term{payload}
+	for i, field := range record.Fields {
+		fields[i] = &FieldProjection{Value: value, Index: i, Type: k.Substitute(field.Type, active)}
+		active[field.ID] = fields[i]
+	}
+	return fields, active
 }
 
 func (k *Kernel) Positive(t Term, definition *DataDefinition) bool {

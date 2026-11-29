@@ -878,7 +878,13 @@ The checker compiles patterns into dependent case terms and represents
 accepted structural recursion with guarded recursive function terms.
 A recursive call must decrease the same inductive argument at every call
 site. Reduction unfolds a recursive function only when that argument is
-a constructor value. Generated `.Rec` eliminators provide the explicit
+a constructor value. Constructor arms retain whether they bind the whole
+payload or its immediate record fields; specializing a generic payload to a
+record preserves that choice. Generated `.Rec` signatures and computation
+rules use the declaration's payload structure and recursive occurrences, so
+specialization cannot add fields or induction hypotheses.
+
+Generated `.Rec` eliminators provide the explicit
 iteration and induction interface.
 
 More general terminating recursion may be expressed using

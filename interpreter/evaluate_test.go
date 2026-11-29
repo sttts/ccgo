@@ -220,3 +220,62 @@ F(true)+AsInt(one)`
 		t.Fatalf("local versions lost their definitions: %+v", value)
 	}
 }
+
+func TestGenericConstructorPayloadsEvaluateWithTheirDeclaredBindings(t *testing.T) {
+	session := New()
+	_, err := session.Eval(`type Unit struct{}
+type Inner struct { Count int; Flag bool }
+type Outer struct { X Inner }
+type Box(A Type) sum { Mk A }
+func Open(A Type, box Box(A)) A {
+    switch box { case Box(A){Mk: value}: return value }
+}
+func OpenRec(A Type, box Box(A)) A {
+    return Box.Rec(A, func(Box(A)) Type { return A }, func(x A) A { return x }, box)
+}
+func ReadUnit(unit Unit) int {
+    switch unit { case Unit{}: return 42 }
+}
+func MatchConcrete(box Box(Outer)) bool {
+    switch box { case Box(Outer){Mk: {X: {Flag: flag}}}: return flag }
+}
+var empty Box(Unit) = Box(Unit){Mk: Unit{}}
+var value Outer = Outer{X: {Count: 42, Flag: false}}
+var single Box(Outer) = Box(Outer){Mk: value}
+var multiple Box(Inner) = Box(Inner){Mk: value.X}
+var nested Box(Box(Inner)) = Box(Box(Inner)){Mk: multiple}
+type Concrete sum { Empty Unit; One Outer; Many Inner }
+func ConcreteRec(value Concrete) int {
+    return Concrete.Rec(func(Concrete) Type { return int }, 7,
+        func(x Inner) int { return x.Count },
+        func(count int, flag bool) int { return count }, value)
+}
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct{ source, value, typ string }{
+		{"ReadUnit(Open(Unit, empty))", "42", "int"},
+		{"ReadUnit(OpenRec(Unit, empty))", "42", "int"},
+		{"Open(Outer, single).X.Flag", "false", "bool"},
+		{"OpenRec(Outer, single).X.Flag", "false", "bool"},
+		{"Open(Inner, multiple).Count", "42", "int"},
+		{"OpenRec(Inner, multiple).Count", "42", "int"},
+		{"Open(Inner, OpenRec(Box(Inner), nested)).Count", "42", "int"},
+		{"MatchConcrete(single)", "false", "bool"},
+		{"ConcreteRec(Concrete{Empty: Unit{}})", "7", "int"},
+		{"ConcreteRec(Concrete{One: value})", "42", "int"},
+		{"ConcreteRec(Concrete{Many: value.X})", "42", "int"},
+	} {
+		t.Run(test.source, func(t *testing.T) {
+			values, err := session.Eval(test.source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			last := values[len(values)-1]
+			if last.Value != test.value || last.Type != test.typ {
+				t.Fatalf("got %+v, want %s : %s", last, test.value, test.typ)
+			}
+		})
+	}
+}

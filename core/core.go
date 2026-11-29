@@ -203,12 +203,19 @@ func (k *Kernel) Reduce(t Term) Term {
 				t = k.Substitute(arm.Body, replacements)
 				continue
 			}
-			if constructor, ok := base.(*ConstructorValue); ok && constructor.Constructor < len(value.Arms) {
+			if constructor, ok := base.(*ConstructorValue); ok && constructor.Constructor >= 0 && constructor.Constructor < len(value.Arms) {
 				arm := value.Arms[constructor.Constructor]
 				if arm.Body == nil {
 					return Unknown{}
 				}
-				args := k.PayloadValues(constructor.Payload)
+				args := []Term{constructor.Payload}
+				if arm.SplitPayload {
+					record, ok := k.Reduce(k.TypeOf(constructor.Payload)).(*RecordType)
+					if !ok {
+						return Unknown{}
+					}
+					args, _ = k.projectRecord(record, constructor.Payload, nil)
+				}
 				if len(args) != len(arm.Params) {
 					return Unknown{}
 				}

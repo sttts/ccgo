@@ -40,6 +40,49 @@ var proof Equal(Nat, Add(one, one), two) = Refl(Nat, two)
 `)
 }
 
+func TestGenericConstructorCasesPreservePayloadInDependentTypes(t *testing.T) {
+	source := `package proof
+type Box(A Type) sum { Mk A }
+func Open(A Type, box Box(A)) A {
+    switch box { case Box(A){Mk: value}: return value }
+}
+func OpenRec(A Type, box Box(A)) A {
+    return Box.Rec(A, func(Box(A)) Type { return A }, func(x A) A { return x }, box)
+}
+func Law(A Type, x A, P func(A) Prop, p P(x)) P(Open(A, Box(A){Mk: x})) { return p }
+func LawRec(A Type, x A, P func(A) Prop, p P(x)) P(OpenRec(A, Box(A){Mk: x})) { return p }
+type Inner struct { Pad int; Flag bool }
+type Middle struct { First Inner; Flag bool }
+type Outer struct { X Middle }
+type True = Prop struct {}
+type False = Prop sum {}
+func Claim(x Outer) Prop {
+    switch x.X.Flag { case true: return False; case false: return True }
+}
+var x Outer = Outer{X: {First: {Pad: 0, Flag: true}, Flag: false}}
+var viaMatch True = Law(Outer, x, Claim, True{})
+var viaRec True = LawRec(Outer, x, Claim, True{})
+`
+	checked(t, source)
+	result := Check("proof.ccgo", []byte(source+`
+var impossible False = Law(Outer, x, Claim, True{})
+var impossibleRec False = LawRec(Outer, x, Claim, True{})
+`))
+	if result.Status != Invalid || len(result.Diagnostics) != 2 || len(result.Goals) != 0 {
+		t.Fatalf("expected only the two purported proofs to fail: %+v", result.Diagnostics)
+	}
+	for _, diagnostic := range result.Diagnostics {
+		if diagnostic.Code != "type-mismatch" {
+			t.Fatalf("expected a rejected proof type: %+v", result.Diagnostics)
+		}
+	}
+	for _, name := range []string{"Open", "OpenRec", "Law", "LawRec", "viaMatch", "viaRec"} {
+		if binding(t, result, name).Status != Checked {
+			t.Fatalf("%s was rejected: %+v", name, result.Diagnostics)
+		}
+	}
+}
+
 const vectors = `type Vec(T Type; n Nat) sum {
  Nil Unit -> Vec(T, zero)
  Cons struct { N Nat; Head T; Tail Vec(T, N) } -> Vec(T, Nat{Succ: N})

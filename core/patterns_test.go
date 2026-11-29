@@ -74,7 +74,7 @@ func TestVerifierChecksImpossibleCasesAtDependentSorts(t *testing.T) {
 			}
 			constructorType, _ := k.ConstructorType(target(level), 0)
 			params, _ := k.PayloadParameters(constructorType)
-			match.Arms[0] = CaseArm{Params: params, Body: &RecordValue{Type: conclusion}}
+			match.Arms[0] = CaseArm{Params: params, Body: &RecordValue{Type: conclusion}, SplitPayload: true}
 			if err := VerifyIn(match, conclusion, context); err != nil {
 				t.Fatalf("complete case rejected: %v", err)
 			}

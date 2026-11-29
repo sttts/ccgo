@@ -19,12 +19,18 @@ func (k *Kernel) MakeRecursor(definition *DataDefinition) *recursor {
 	motiveParams := append(append([]Parameter{}, definition.Indices...), scrutinee)
 	motive := Parameter{ID: FreshIdentity(), Name: "P", Type: k.FunctionType(motiveParams, target)}
 	params = append(params, motive)
+	hypothesisType := func(indices []Term, child Term) Term {
+		return &Application{Function: motive, Args: append(indices, child)}
+	}
+	functionType := func(params []Parameter, result Term) Term {
+		return k.FunctionType(params, result)
+	}
 	for i, constructor := range definition.Constructors {
 		payload, indices := k.ConstructorType(source, i)
 		fields, value := k.PayloadParameters(payload)
 		caseParams := append([]Parameter{}, fields...)
 		for _, field := range fields {
-			for _, typ := range k.InductionTypes(field.Type, field, definition, motive) {
+			for _, typ := range k.inductionTerms(field.Type, field, nil, definition, hypothesisType, functionType) {
 				caseParams = append(caseParams, Parameter{ID: FreshIdentity(), Name: "ih" + field.Name, Type: typ})
 			}
 		}
@@ -48,7 +54,7 @@ func (k *Kernel) MakeRecursor(definition *DataDefinition) *recursor {
 }
 
 func (k *Kernel) PayloadParameters(payload Term) ([]Parameter, Term) {
-	if record, ok := k.Reduce(payload).(*RecordType); ok && k.CanEliminate(record, Universe(1)) {
+	if record := k.payloadRecord(payload); record != nil {
 		values := make([]Term, len(record.Fields))
 		for i, field := range record.Fields {
 			values[i] = field
@@ -59,36 +65,9 @@ func (k *Kernel) PayloadParameters(payload Term) ([]Parameter, Term) {
 	return []Parameter{param}, param
 }
 
-func (k *Kernel) InductionTypes(typ, value Term, definition *DataDefinition, motive Term) []Term {
-	if !k.Step() {
-		return nil
-	}
-	switch typ := k.Reduce(typ).(type) {
-	case *DataType:
-		if typ.Definition == definition {
-			return []Term{&Application{Function: motive, Args: append(append([]Term{}, typ.Args[len(definition.Params):]...), value)}}
-		}
-	case *RecordType:
-		if !k.CanEliminate(typ, Universe(1)) {
-			return nil
-		}
-		var result []Term
-		for _, field := range k.PayloadValues(value) {
-			result = append(result, k.InductionTypes(k.TypeOf(field), field, definition, motive)...)
-		}
-		return result
-	case *FunctionType:
-		signature, _ := k.SubstituteSignature(typ, nil)
-		args := []Term{}
-		for _, p := range signature.Params {
-			args = append(args, p)
-		}
-		applied := &Application{Function: value, Args: args}
-		var result []Term
-		for _, child := range k.InductionTypes(signature.Result, applied, definition, motive) {
-			result = append(result, k.FunctionType(signature.Params, child))
-		}
-		return result
+func (k *Kernel) payloadRecord(payload Term) *RecordType {
+	if record, ok := k.Reduce(payload).(*RecordType); ok && k.CanEliminate(record, Universe(1)) {
+		return record
 	}
 	return nil
 }
@@ -96,15 +75,37 @@ func (k *Kernel) InductionTypes(typ, value Term, definition *DataDefinition, mot
 func (k *Kernel) ReduceRecursor(rec *recursor, args []Term) Term {
 	definition := rec.Definition
 	value, ok := k.Reduce(args[len(args)-1]).(*ConstructorValue)
-	if !ok || value.Type.Definition != definition {
+	if !ok || value.Type.Definition != definition || value.Constructor < 0 || value.Constructor >= len(definition.Constructors) {
 		return nil
 	}
 	caseStart := rec.UniverseParams + len(definition.Params) + 1
 	selected := args[caseStart+value.Constructor]
-	fields := k.PayloadValues(value.Payload)
-	caseArgs := append([]Term{}, fields...)
-	for _, field := range fields {
-		caseArgs = append(caseArgs, k.InductionValues(k.TypeOf(field), field, rec, args)...)
+	replacements := make(map[uint64]Term, len(definition.Params))
+	for i, parameter := range definition.Params {
+		replacements[parameter.ID] = args[rec.UniverseParams+i]
+	}
+	hypothesisValue := func(indices []Term, child Term) Term {
+		prefix := caseStart + len(definition.Constructors)
+		call := append(append([]Term{}, args[:prefix]...), indices...)
+		return &Application{Function: rec, Args: append(call, child)}
+	}
+	functionValue := func(params []Parameter, body Term) Term {
+		return &FunctionValue{Type: k.FunctionType(params, k.TypeOf(body)), Body: body}
+	}
+
+	// The case signature is built before the uniform parameters are supplied.
+	// Use that same payload form and recursive occurrences after instantiation.
+	payload := definition.Constructors[value.Constructor].Payload
+	var caseArgs []Term
+	if record := k.payloadRecord(payload); record != nil {
+		fields, active := k.projectRecord(record, value.Payload, replacements)
+		caseArgs = append(caseArgs, fields...)
+		for i, field := range record.Fields {
+			caseArgs = append(caseArgs, k.inductionTerms(field.Type, fields[i], active, definition, hypothesisValue, functionValue)...)
+		}
+	} else {
+		caseArgs = []Term{value.Payload}
+		caseArgs = append(caseArgs, k.inductionTerms(payload, value.Payload, replacements, definition, hypothesisValue, functionValue)...)
 	}
 	if len(caseArgs) == 0 {
 		return selected
@@ -112,37 +113,36 @@ func (k *Kernel) ReduceRecursor(rec *recursor, args []Term) Term {
 	return &Application{Function: selected, Args: caseArgs}
 }
 
-func (k *Kernel) InductionValues(typ, value Term, rec *recursor, args []Term) []Term {
-	if !k.Step() {
-		return nil
-	}
-	definition := rec.Definition
+// inductionTerms walks the declared shape. Substitution only instantiates
+// indices and binder types, and cannot add fields or recursive occurrences.
+func (k *Kernel) inductionTerms(typ, value Term, replacements map[uint64]Term, definition *DataDefinition,
+	recursive func([]Term, Term) Term, function func([]Parameter, Term) Term,
+) []Term {
 	switch typ := k.Reduce(typ).(type) {
 	case *DataType:
 		if typ.Definition == definition {
-			prefix := rec.UniverseParams + len(definition.Params) + 1 + len(definition.Constructors)
-			call := append(append([]Term{}, args[:prefix]...), typ.Args[len(definition.Params):]...)
-			return []Term{&Application{Function: rec, Args: append(call, value)}}
+			return []Term{recursive(k.SubstituteList(typ.Args[len(definition.Params):], replacements), value)}
 		}
 	case *RecordType:
 		if !k.CanEliminate(typ, Universe(1)) {
 			return nil
 		}
+		fields, active := k.projectRecord(typ, value, replacements)
 		var result []Term
-		for _, field := range k.PayloadValues(value) {
-			result = append(result, k.InductionValues(k.TypeOf(field), field, rec, args)...)
+		for i, field := range typ.Fields {
+			result = append(result, k.inductionTerms(field.Type, fields[i], active, definition, recursive, function)...)
 		}
 		return result
 	case *FunctionType:
-		signature, _ := k.SubstituteSignature(typ, nil)
+		signature, active := k.SubstituteSignature(typ, replacements)
 		values := []Term{}
 		for _, p := range signature.Params {
 			values = append(values, p)
 		}
 		applied := &Application{Function: value, Args: values}
 		var result []Term
-		for _, body := range k.InductionValues(signature.Result, applied, rec, args) {
-			result = append(result, &FunctionValue{Type: k.FunctionType(signature.Params, k.TypeOf(body)), Body: body})
+		for _, child := range k.inductionTerms(typ.Result, applied, active, definition, recursive, function) {
+			result = append(result, function(signature.Params, child))
 		}
 		return result
 	}

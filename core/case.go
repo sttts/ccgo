@@ -1,6 +1,7 @@
 package core
 
-// NewCase records an explicit result family; its arms bind fields, never folds.
+// NewCase records an explicit result family. Constructor arms retain the
+// payload binding mode selected during elaboration, rather than binding folds.
 func (k *Kernel) NewCase(test, result Term, arms []CaseArm) *Case {
 	parameter := Parameter{ID: FreshIdentity(), Name: "$case", Type: k.TypeOf(test)}
 	if value, ok := test.(Variable); ok {

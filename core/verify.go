@@ -352,10 +352,7 @@ func (v *verifier) infer(t Term, env verificationScope) Term {
 		payload, indices := v.k.ConstructorType(t.Type, t.Constructor)
 		v.check(t.Payload, payload, env)
 		if record, ok := payload.(*RecordType); ok {
-			replacements := map[uint64]Term{}
-			for i, p := range record.Fields {
-				replacements[p.ID] = &FieldProjection{Value: t.Payload, Index: i, Type: v.k.Substitute(p.Type, replacements)}
-			}
+			_, replacements := v.k.projectRecord(record, t.Payload, nil)
 			indices = v.k.SubstituteList(indices, replacements)
 		}
 		v.equalList(indices, t.Type.Args[len(t.Type.Definition.Params):])
