@@ -1,6 +1,10 @@
 # A Lean model of the ccgo logic
 
-The main theorem is `CCGo.Logic.sound`. For every derivation `Γ ⊢ A` in
+The [dependent source calculus](source-calculus.md) has its own terms, typing
+and conversion rules, and a relative consistency theorem for transparent
+definitions over a set hierarchy.
+
+The formula-level theorem is `CCGo.Logic.sound`. For every derivation `Γ ⊢ A` in
 the rules of `Derives` and every interpretation that satisfies the assumptions
 in `Γ`, the interpretation of `A` holds in Lean. The proof is by induction
 on the derivation. In particular the empty context cannot derive any of these
@@ -60,8 +64,10 @@ need a richer description. Source-level nested patterns, primitive operations,
 and the general lowering of nested inductive declarations are also outside
 the derivation theorem.
 
-The model uses Lean computation to interpret ccgo terms. Four questions about
-a reduction relation defined on ccgo syntax remain open here.
+The formula model uses Lean computation. The dependent source calculus also
+proves type preservation for a typed computational relation and for outer let
+contractions. The following properties for the full ccgo reduction relation
+remain separate goals. [Reduction theorem and scope](source-calculus.md#reduction)
 
 | Property | What a proof would establish for well-typed ccgo terms |
 | --- | --- |
