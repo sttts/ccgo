@@ -7,7 +7,7 @@
 **A learning tool for the Calculus of Constructions in Go-like syntax: types,
 dependent functions and proofs, using the same language constructs.**
 
-**Don't bet your next Millennium Prize Problem proof on it. 😉**[^verification]
+**Don't bet your next Millennium Prize Problem proof on it. 😉**<sup>[1](#correctness)</sup>
 
 Foundations: [Calculus of Constructions](https://courses.grainger.illinois.edu/cs522/sp2016/TheCalculusOfConstructions.pdf)
 by [Thierry Coquand](https://www.chalmers.se/en/persons/coquand/) and Gérard Huet;
@@ -178,6 +178,15 @@ laws are explicit parameters; constructing them is separate work.
 The `?` remains the conjecture's open proof. See the
 [official problem statement](https://www.claymath.org/wp-content/uploads/2022/05/riemann.pdf).
 
+## Correctness
+
+The Go checker elaborates programs into a core that independently checks the
+result. The [Lean model](correctness/README.md) proves relative consistency for
+its formalized logical fragment; `lake build` checks that the audited theorems
+use no axioms. A proof connecting the full language and its implementation to
+that model remains open. See the [scope of the
+result](correctness/README.md#scope-of-the-result).
+
 ## Run it locally
 
 The implementation is written in Go. The native REPL uses the same evaluator
@@ -233,10 +242,3 @@ The native language server runs with `go run ./cmd/ccgo-lsp` over stdio.
 The logo adapts [Renée French's Go Gopher](https://go.dev/blog/gopher),
 licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
 with a hand-drawn lambda-cube emblem.
-
-[^verification]: The Go checker elaborates programs into a core that independently
-    checks the result. The [Lean model](correctness/README.md) proves relative
-    consistency for its formalized logical fragment; the build checks that the
-    audited theorems use no axioms. A proof connecting the full language and its
-    implementation to that model remains open. See the [scope of the
-    result](correctness/README.md#scope-of-the-result).
