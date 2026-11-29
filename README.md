@@ -57,6 +57,9 @@ perform the same action. Results use the Go reduction kernel running as WASM.
 They are separate from the source and are omitted from downloads. Tabs retain
 their results; editing clears results, including outputs that may depend on
 another edited file. Terms with open goals or unchecked dependencies cannot run.
+The Play button is enabled only for an evaluable term or complete selection.
+Use the small **⤢** button beside a result to open its value and type in a larger,
+indented view with syntax highlighting. Escape closes this read-only view.
 
 The native interpreter uses the same evaluator:
 

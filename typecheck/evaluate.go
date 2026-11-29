@@ -8,9 +8,11 @@ import (
 
 // Value is the normal form of a checked expression or declaration binding.
 type Value struct {
-	Name  string `json:"name,omitempty"`
-	Value string `json:"value"`
-	Type  string `json:"type"`
+	Name           string `json:"name,omitempty"`
+	Value          string `json:"value"`
+	Type           string `json:"type"`
+	FormattedValue string `json:"formattedValue,omitempty"`
+	FormattedType  string `json:"formattedType,omitempty"`
 }
 
 // Evaluate reduces a complete source expression or declaration in its checked

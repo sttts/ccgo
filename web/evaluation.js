@@ -7,7 +7,27 @@ export class EvaluationView {
     this.zones = [];
     this.widgets = [];
     this.nextWidget = 0;
+    this.dialog = document.getElementById("evaluation-dialog");
+    document.getElementById("close-evaluation-dialog").onclick = () =>
+      this.dialog.close();
+    this.dialog.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          this.dialog.close();
+        }
+      },
+      true,
+    );
+    this.dialog.addEventListener("close", () => {
+      this.expandedEditor?.setModel(null);
+      this.expandedModel?.dispose();
+      this.expandedModel = null;
+      this.editor.focus();
+    });
     editor.onDidChangeModel(() => {
+      if (this.dialog.open) this.dialog.close();
       for (const entries of this.documents.values())
         for (const [key, entry] of entries)
           if (entry.pending) entries.delete(key);
@@ -49,6 +69,7 @@ export class EvaluationView {
   }
 
   clear() {
+    if (this.dialog.open) this.dialog.close();
     this.documents.clear();
     this.render();
   }
@@ -56,6 +77,50 @@ export class EvaluationView {
   remove(key) {
     this.entries().delete(key);
     this.render();
+  }
+
+  expand(entry) {
+    const source = entry.values
+      .map((value, index) =>
+        [
+          `// ${value.name || `Value ${index + 1}`}`,
+          value.formattedValue ?? value.value,
+          "",
+          "// Type",
+          value.formattedType ?? value.type,
+        ].join("\n"),
+      )
+      .join("\n\n");
+    this.dialog.showModal();
+    this.expandedEditor ??= monaco.editor.create(
+      document.getElementById("evaluation-expanded-editor"),
+      {
+        ariaLabel: "Expanded evaluation result",
+        theme: document.body.classList.contains("dark")
+          ? "ccgo-dark"
+          : "ccgo-light",
+        readOnly: true,
+        domReadOnly: true,
+        editContext: false,
+        automaticLayout: true,
+        fontFamily: this.editor.getOption(
+          monaco.editor.EditorOption.fontFamily,
+        ),
+        fontSize: 15,
+        lineHeight: 25,
+        minimap: { enabled: false },
+        wordWrap: "on",
+        wrappingIndent: "indent",
+        lineNumbers: "off",
+        scrollBeyondLastLine: false,
+        renderLineHighlight: "none",
+        stickyScroll: { enabled: false },
+        padding: { top: 12, bottom: 12 },
+      },
+    );
+    this.expandedModel = monaco.editor.createModel(source, "ccgo");
+    this.expandedEditor.setModel(this.expandedModel);
+    this.expandedEditor.focus();
   }
 
   render() {
@@ -90,6 +155,17 @@ export class EvaluationView {
           if (!entry.values.length)
             content.textContent = "Value discarded by _.";
         }
+        const actions = document.createElement("div");
+        actions.className = "evaluation-actions";
+        if (!entry.pending && !entry.error && entry.values.length) {
+          const zoom = document.createElement("button");
+          zoom.className = "evaluation-expand";
+          zoom.setAttribute("aria-label", "Expand evaluation result");
+          zoom.title = "Expand result";
+          zoom.textContent = "⤢";
+          zoom.onclick = () => this.expand(entry);
+          actions.append(zoom);
+        }
         const close = document.createElement("button");
         close.className = "evaluation-close";
         close.setAttribute("aria-label", "Dismiss evaluation result");
@@ -99,7 +175,8 @@ export class EvaluationView {
           this.render();
           this.editor.focus();
         };
-        node.append(content, close);
+        actions.append(close);
+        node.append(content, actions);
         node.onmousedown = (event) => event.stopPropagation();
         let top = -10000;
         let height = Math.min(
@@ -146,3 +223,4 @@ export class EvaluationView {
     });
   }
 }
+import { monaco } from "./monaco.js";

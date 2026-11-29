@@ -45,6 +45,10 @@ func (d *document) evaluate(start, end int) Evaluation {
 		return Evaluation{URI: d.uri, Version: d.version, Range: Range{Start: d.position(start), End: d.position(end)}, Values: []typecheck.Value{}, Error: "Select a complete expression."}
 	}
 	value := interpreter.Evaluate(d.result, start, end)
+	for i := range value.Values {
+		value.Values[i].FormattedValue = interpreter.Format(value.Values[i].Value)
+		value.Values[i].FormattedType = interpreter.Format(value.Values[i].Type)
+	}
 	result := Evaluation{URI: d.uri, Version: d.version, Values: value.Values, Error: value.Error, Range: Range{Start: d.position(start), End: d.position(end)}}
 	if value.Span.Start.IsValid() {
 		result.Range = d.sourceRange(value.Span)

@@ -261,6 +261,23 @@
         ><span>UTF-8</span>
       </div>
     </footer>
+    <dialog
+      id="evaluation-dialog"
+      class="evaluation-dialog"
+      aria-labelledby="evaluation-heading"
+    >
+      <div class="dialog-heading">
+        <h2 id="evaluation-heading">Evaluation result</h2>
+        <button
+          id="close-evaluation-dialog"
+          class="icon-button"
+          aria-label="Close expanded result"
+        >
+          ×
+        </button>
+      </div>
+      <div id="evaluation-expanded-editor"></div>
+    </dialog>
     <dialog id="new-file-dialog" aria-labelledby="new-file-heading">
       <form id="new-file-form">
         <div class="dialog-heading">
@@ -307,7 +324,9 @@
         declaration, or a selected expression. Its value and type appear below
         the code without changing the source. A green run arrow also appears in
         the gutter when hovering over a checked term. Editing invalidates
-        previous results.
+        previous results. Play is enabled only for an evaluable term or complete
+        selection. Use a result's <strong>⤢</strong> button for an indented,
+        syntax-highlighted view of its value and type; press Escape to close it.
       </p>
       <dl class="shortcuts">
         <dt>Completion</dt>

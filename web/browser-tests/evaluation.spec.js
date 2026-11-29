@@ -220,6 +220,56 @@ test("inline results follow scrolling and stay inside the resized editor", async
   }).toPass();
 });
 
+test("long results expand into an indented highlighted read-only editor", async ({
+  page,
+}, testInfo) => {
+  await page.goto("./");
+  await open(
+    page,
+    'package demo\ntype Item struct { Name string; Count int }\ntype Pair struct { First Item; Second Item }\nvar answer Pair = Pair{First: Item{Name: "first item with a longer description", Count: 42}, Second: Item{Name: "second item with a longer description", Count: 7}}\n',
+  );
+  await goToLine(page, "4:5");
+  await input(page).press("Shift+Enter");
+  await expect(results(page)).toContainText(
+    "first item with a longer description",
+  );
+  await page
+    .getByRole("button", { name: "Expand evaluation result", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Evaluation result",
+    exact: true,
+  });
+  await expect(dialog).toBeVisible();
+  const expanded = page.getByRole("textbox", {
+    name: "Expanded evaluation result",
+    exact: true,
+  });
+  await expect(expanded).not.toBeEditable();
+  const before = await dialog.locator(".view-lines").textContent();
+  await expanded.press("x");
+  await expect(dialog.locator(".view-lines")).toHaveText(before);
+  await expect(dialog.locator(".view-line")).not.toHaveCount(1);
+  const lines = await dialog.locator(".view-line").allTextContents();
+  expect(
+    lines.some((line) => /^ {8}Name/.test(line.replace(/\u00a0/g, " "))),
+  ).toBeTruthy();
+  const colors = await dialog
+    .locator(".view-line span span")
+    .evaluateAll((nodes) => [
+      ...new Set(
+        nodes
+          .filter((node) => node.textContent.trim())
+          .map((node) => getComputedStyle(node).color),
+      ),
+    ]);
+  expect(colors.length).toBeGreaterThanOrEqual(3);
+  await page.screenshot({ path: testInfo.outputPath("expanded-result.png") });
+  await expanded.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(results(page)).toHaveCount(1);
+});
+
 test("Play is enabled only for a checked term or complete evaluable selection", async ({
   page,
 }) => {

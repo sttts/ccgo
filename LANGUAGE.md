@@ -1630,6 +1630,12 @@ term using public Monaco view-zone and overlay-widget APIs. They do not alter
 source or downloads. Results remain separate per editor tab and are cleared on
 edits, including cached dependent outputs. Pending requests are tied to a source
 revision, wait for its check, and cannot display a result from an older revision.
+The Play button follows the exact checked cursor or selection target and is
+disabled while its inspection is pending. A result's expand action opens a
+read-only Monaco editor containing indented, syntax-highlighted value and type
+text. The Go formatter preserves literal contents and handles dependent type
+applications without requiring Go-compatible type syntax. Edits also close an
+expanded result so it cannot retain a stale value.
 
 `go run ./cmd/iccgo` starts a Scheme-style REPL with Go-like source syntax.
 Declarations and expressions share a session; multiline input continues until
@@ -1850,6 +1856,9 @@ selection `range`. Coordinates use the negotiated UTF-16 encoding. It returns
 are ordinary inline results, while obsolete source versions are rejected with
 the same version error as other editor requests. `ccgo/inspect` additionally
 reports `evaluationTargets` with top-level source ranges and checking status.
+The inspection's `evaluable` flag applies to its cursor or optional selection;
+each target additionally reports its own availability. Evaluated values include
+`formattedValue` and `formattedType` strings for the expanded display.
 
 `go run ./cmd/ccgo-lsp` starts the native language server on standard input
 and output using LSP `Content-Length` framing. It supports initialization,
