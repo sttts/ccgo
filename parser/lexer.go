@@ -50,13 +50,27 @@ type lexeme struct {
 	span Span
 }
 
+func extensionToken(text string) token.Token {
+	switch text {
+	case "?":
+		return holeToken
+	case "∀", "∃":
+		return token.IDENT
+	default:
+		return token.ILLEGAL
+	}
+}
+
 func lex(filename string, src []byte) ([]lexeme, []Comment, []*Error) {
 	file := token.NewFileSet().AddFile(filename, -1, len(src))
 	var errors []*Error
 	var s scanner.Scanner
 	s.Init(file, src, func(pos token.Position, message string) {
-		if pos.Offset < len(src) && src[pos.Offset] == '?' && strings.HasPrefix(message, "illegal character ") {
-			return
+		if pos.Offset < len(src) && strings.HasPrefix(message, "illegal character ") {
+			r, _ := utf8.DecodeRune(src[pos.Offset:])
+			if extensionToken(string(r)) != token.ILLEGAL {
+				return
+			}
 		}
 		errors = append(errors, sourceError(file, src, pos.Offset, message))
 	}, scanner.ScanComments)
@@ -93,12 +107,12 @@ func lex(filename string, src []byte) ([]lexeme, []Comment, []*Error) {
 			comments = append(comments, Comment{Span: span, Text: text})
 			continue
 		}
-		if kind == token.ILLEGAL && text == "?" {
-			kind = holeToken
+		if kind == token.ILLEGAL {
+			kind = extensionToken(text)
 		}
 
-		// A hole ends a statement just like an identifier in Go's scanner.
-		if len(tokens) > 0 && tokens[len(tokens)-1].kind == holeToken && kind != token.SEMICOLON {
+		// Extension tokens end statements like Go identifiers, including at EOF.
+		if len(tokens) > 0 && extensionToken(tokens[len(tokens)-1].text) != token.ILLEGAL && kind != token.SEMICOLON {
 			gapStart := tokens[len(tokens)-1].span.End.Offset
 			newline := bytes.IndexByte(src[gapStart:start], '\n')
 			if newline >= 0 || kind == token.EOF {

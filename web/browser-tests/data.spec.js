@@ -53,6 +53,32 @@ test("WASM rejects non-decreasing recursion and computational proof extraction",
   await expect(page.locator("#check-status")).toHaveText("2 errors");
 });
 
+test("Unicode quantifier aliases check and F12 opens their definitions", async ({ page }) => {
+  const source = `package quantifiers
+type True = Prop struct {}
+type ForAll(T Type, P func(T) Prop) func(x T) P(x)
+type Exists(T Type, P func(T) Prop) func(R Prop, use func(x T, proof P(x)) R) R
+type ∀(T Type, P func(T) Prop) = ForAll(T, P)
+type ∃(T Type, P func(T) Prop) = Exists(T, P)
+var all ∀(bool, func(bool) Prop { return True }) = func(b bool) True { return True{} }
+var some ∃(bool, func(bool) Prop { return True }) =
+    func(R Prop, use func(b bool, proof True) R) R { return use(true, True{}) }
+`;
+  await openSource(page, source);
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await expect(page.locator("#problem-count")).toHaveText("0");
+  const editor = page.getByRole("textbox", { name: "ccgo source editor", exact: true });
+  for (const [symbol, line, definition] of [["∀", 7, 5], ["∃", 8, 6]]) {
+    const column = source.split("\n")[line - 1].indexOf(symbol) + 1;
+    await page.evaluate(({ line, column }) => {
+      location.hash = `file=data.ccgo&line=${line}&column=${column}`;
+    }, { line, column });
+    await expect(page.locator("#cursor-position")).toHaveText(`Ln ${line}, Col ${column}`);
+    await editor.press("F12");
+    await expect(page.locator("#cursor-position")).toHaveText(`Ln ${definition}, Col 6`);
+  }
+});
+
 for (const edited of [false, true]) {
   test(`tutorial updates ${edited ? "preserve edited proofs" : "refresh unchanged saved examples"}`, async ({ page }) => {
     const source = await readFile(new URL("../tutorial.ccgo", import.meta.url), "utf8");

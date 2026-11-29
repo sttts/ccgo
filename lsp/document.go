@@ -175,7 +175,9 @@ func (d *document) context(offset int) []typecheck.Binding {
 	return result
 }
 
-func identifierRune(r rune) bool { return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) }
+func identifierRune(r rune) bool {
+	return r == '_' || r == '∀' || r == '∃' || unicode.IsLetter(r) || unicode.IsDigit(r)
+}
 
 func (d *document) word(offset int) (string, int, int) {
 	start, end := offset, offset

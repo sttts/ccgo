@@ -1022,18 +1022,26 @@ type Or(P Prop, Q Prop) = Prop sum {
 Universal quantification is a dependent function type into `Prop`.
 
 ```go
-// ForAll constructs a universally quantified proposition.
+// ∀ x : T, P(x): ForAll constructs a universally quantified proposition.
 type ForAll(T Type, P func(T) Prop) func(x T) P(x)
 ```
 
 Existential quantification is a propositional dependent product.
 
 ```go
-// Exists constructs an existential proposition.
+// ∃ x : T, P(x): Exists constructs an existential proposition.
 type Exists(T Type, P func(T) Prop) = Prop struct {
     Witness T
     Proof   P(Witness)
 }
+```
+
+The standalone symbols `∀` and `∃` may also be declared as ordinary names.
+They have no built-in meaning; these optional aliases retain ordinary calls:
+
+```go
+type ∀(T Type, P func(T) Prop) = ForAll(T, P)
+type ∃(T Type, P func(T) Prop) = Exists(T, P)
 ```
 
 `Exists` establishes that a suitable witness exists. To return the
