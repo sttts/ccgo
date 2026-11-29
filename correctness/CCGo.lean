@@ -1,5 +1,6 @@
 import CCGo.Examples
 import CCGo.Source.Examples
+import CCGo.Source.Confluence
 
 -- Keep the axiom audit in the default build. These checks also reject sorryAx.
 /-- info: 'CCGo.Logic.sound' does not depend on any axioms -/
@@ -71,3 +72,11 @@ import CCGo.Source.Examples
 /-- info: 'CCGo.Source.TreeHierarchy.elimEvidence' does not depend on any axioms -/
 #guard_msgs in
 #print axioms CCGo.Source.TreeHierarchy.elimEvidence
+
+/-- info: 'CCGo.Source.confluence' does not depend on any axioms -/
+#guard_msgs in
+#print axioms CCGo.Source.confluence
+
+/-- info: 'CCGo.Source.ComputationalEq.piInjective' does not depend on any axioms -/
+#guard_msgs in
+#print axioms CCGo.Source.ComputationalEq.piInjective

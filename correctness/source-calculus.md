@@ -88,6 +88,24 @@ the typing premises for the body and the argument. General subject reduction
 for arbitrary raw steps requires a separate inversion argument for a lambda
 whose function type was converted. [Reduction statements](CCGo/Source/Reduction.lean)
 
+### Confluence of computation
+
+The relation `Red` contracts one beta or zeta redex anywhere in a raw term,
+including in a type or under a binder. `confluence` proves that any two finite
+reduction sequences from the same term can be joined, even for open terms.
+The proof develops all the redexes present in the original term. Every
+parallel one-step reduct can reach this development in one more parallel
+step. Each parallel step can in turn be performed by a finite sequence
+of ordinary contractions. [Confluence proof](CCGo/Source/Confluence.lean)
+
+A product can only reduce by reducing its domain and body. Together with
+confluence this proves `ComputationalEq.piInjective`. Computationally
+convertible products have computationally convertible domains and bodies.
+The relation in this theorem consists of beta/zeta conversion. Definitional
+proof irrelevance is a separate rule of `Equal`, and data recursors have
+additional iota equations. A confluence theorem for all those operations
+together and termination for typed terms are further questions.
+
 ## Indexed inductives in the set model
 
 A signature fixes an index set, constructor shapes, the child positions of
