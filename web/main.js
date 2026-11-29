@@ -387,8 +387,8 @@ function focusRange(range) {
 }
 
 function setGoalNavigation(enabled) {
-  for (const button of $("goal-navigation").querySelectorAll("button"))
-    button.disabled = !enabled;
+  $("previous-goal-button").disabled = !enabled || !goalDestination(-1);
+  $("next-goal-button").disabled = !enabled || !goalDestination(1);
 }
 
 function goalTargets() {
@@ -419,20 +419,23 @@ function goalTargets() {
   );
 }
 
-function jumpGoal(direction) {
+function goalDestination(direction) {
+  if (!model || !ready || queue?.checked !== model.getVersionId()) return;
   const targets = goalTargets();
-  if (!model || !targets.length) return;
   const offset = model.getOffsetAt(editor.getPosition());
   const position = ({ range }) =>
     model.getOffsetAt({
       lineNumber: range.start.line + 1,
       column: range.start.character + 1,
     });
-  const destination =
-    direction < 0
-      ? (targets.findLast((goal) => position(goal) < offset) ?? targets.at(-1))
-      : (targets.find((goal) => position(goal) > offset) ?? targets[0]);
-  openLocation(destination.target);
+  return direction < 0
+    ? targets.findLast((goal) => position(goal) < offset)
+    : targets.find((goal) => position(goal) > offset);
+}
+
+function jumpGoal(direction) {
+  const destination = goalDestination(direction);
+  if (destination) openLocation(destination.target);
 }
 
 function listButton(kind, symbol, text, detail, range) {
@@ -486,7 +489,7 @@ function renderInspection() {
   );
   contextView.render(uri.toString(), value.contextGroups);
   $("goal-count").textContent = value.goals.length;
-  setGoalNavigation(goalTargets().length > 0);
+  setGoalNavigation(true);
   $("goal-list").replaceChildren(
     ...value.goals.map((goal) => {
       const button = listButton(
@@ -910,6 +913,7 @@ editor.onDidChangeModelContent(({ changes }) => {
 });
 editor.onDidChangeCursorPosition(({ position }) => {
   updateCursor(position);
+  setGoalNavigation(true);
   clearTimeout(inspectTimer);
   inspectTimer = setTimeout(inspect, 70);
 });

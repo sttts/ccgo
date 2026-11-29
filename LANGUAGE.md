@@ -1728,10 +1728,12 @@ actual goals and red for errors. Clicking one opens its source or dependency
 goal; the left margin retains line numbers and folding controls.
 
 The toolbar's question-mark arrows navigate to the previous or next open goal,
-wrapping at the ends of the current file. They also open the first unfinished
+stopping at the ends of the current file. They also open the first unfinished
 proof of an incomplete dependency. Each icon contains both a question mark and
 a direction arrow, separate from the plain history arrows. The controls are
-disabled while checking or when no goals remain.
+disabled while checking or when no goals remain. Each arrow is grayed out if
+there is no goal in its direction from the cursor, including immediately after
+cursor movement; navigation never wraps around.
 
 The left pane provides Monaco's command palette, find and replace,
 folding, completion, hover, go to definition and document symbols. The

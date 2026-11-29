@@ -523,7 +523,7 @@ test("dependent branches show different types and contexts", async ({
   ).toContainText("string");
 });
 
-test("question-mark arrows above the editor navigate goals in both directions and wrap", async ({
+test("question-mark arrows stop at the first and last goal and follow the cursor", async ({
   page,
 }, testInfo) => {
   await page.goto("./");
@@ -537,22 +537,22 @@ test("question-mark arrows above the editor navigate goals in both directions an
     exact: true,
   });
   const next = controls.getByRole("button", { name: "Next goal", exact: true });
-  await expect(previous).toBeEnabled();
+  await expect(previous).toBeDisabled();
   await expect(next).toBeEnabled();
   await expect(controls.locator("svg text")).toHaveText(["?", "?"]);
   expect((await controls.boundingBox()).y).toBeLessThan(
     (await page.locator("#editor").boundingBox()).y,
   );
-  for (const [button, line] of [
-    [next, 4],
-    [next, 5],
-    [previous, 4],
-    [previous, 5],
-    [next, 4],
+  for (const [button, line, hasPrevious, hasNext] of [
+    [next, 4, false, true],
+    [next, 5, true, false],
+    [previous, 4, false, true],
   ]) {
     await button.click();
     await expect(page.locator("#selection-status")).toHaveText("Open goal");
     await expect(page.locator("#selection-location")).toHaveText(`Ln ${line}`);
+    await expect(previous).toBeEnabled({ enabled: hasPrevious });
+    await expect(next).toBeEnabled({ enabled: hasNext });
   }
   await page
     .locator(".source-tools")
@@ -562,10 +562,27 @@ test("question-mark arrows above the editor navigate goals in both directions an
     exact: true,
   });
   await input.press("ControlOrMeta+A");
+  await input.press("ArrowRight");
+  await expect(previous).toBeEnabled();
+  await expect(next).toBeDisabled();
+  await previous.click();
+  await expect(page.locator("#selection-location")).toHaveText("Ln 5");
+  await input.press("ControlOrMeta+A");
+  await input.press("ArrowLeft");
+  await expect(previous).toBeDisabled();
+  await expect(next).toBeEnabled();
+  await next.click();
+  await input.press("ArrowRight");
+  await expect(previous).toBeEnabled();
+  await expect(next).toBeEnabled();
+  await input.press("ControlOrMeta+A");
   await page.keyboard.insertText(source.replaceAll("int = ?", "int = 42"));
   await expect(page.locator("#check-status")).toHaveText("Checked");
   await expect(previous).toBeDisabled();
   await expect(next).toBeDisabled();
+  await page
+    .locator(".source-tools")
+    .screenshot({ path: testInfo.outputPath("no-open-goals.png") });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator(".source-tools").scrollIntoViewIfNeeded();
   await expect(controls).toBeInViewport();
@@ -593,15 +610,21 @@ test("question-mark arrows open an unfinished import proof and disable when it i
   await next.click();
   await expect(page.locator("#filename")).toHaveText("logic/identity.ccgo");
   await expect(page.locator("#selection-status")).toHaveText("Open goal");
+  await expect(previous).toBeDisabled();
+  await expect(next).toBeDisabled();
   await page.goBack();
   await expect(page.locator("#filename")).toHaveText("main.ccgo");
-  await previous.click();
-  await expect(page.locator("#filename")).toHaveText("logic/identity.ccgo");
-  await expect(page.locator("#selection-status")).toHaveText("Open goal");
+  await expect(previous).toBeDisabled();
   const input = page.getByRole("textbox", {
     name: "ccgo source editor",
     exact: true,
   });
+  await input.press("ControlOrMeta+A");
+  await input.press("ArrowRight");
+  await expect(next).toBeDisabled();
+  await previous.click();
+  await expect(page.locator("#filename")).toHaveText("logic/identity.ccgo");
+  await expect(page.locator("#selection-status")).toHaveText("Open goal");
   await input.press("ControlOrMeta+A");
   await page.keyboard.insertText(
     "package logic\nfunc Identity(T Type, x T) T { return x }\n",

@@ -312,6 +312,9 @@ body[data-explorer="false"] .workspace {
   flex-shrink: 0;
   gap: 2px;
   border-radius: 4px;
+  background: var(--raised);
+}
+.goal-navigation:has(button:enabled) {
   background: var(--goal-soft);
 }
 .goal-navigation-button {
@@ -319,6 +322,9 @@ body[data-explorer="false"] .workspace {
   height: 25px;
   padding: 2px;
   color: var(--goal);
+}
+.goal-navigation-button:disabled {
+  color: var(--muted);
 }
 .goal-navigation-button svg {
   width: 32px;

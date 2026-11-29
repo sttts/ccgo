@@ -74,8 +74,9 @@ Links to personal files and projects require those files in that browser's
 workspace; their contents are not embedded in the URL.
 
 The orange question-mark arrows above the editor jump to the previous or next
-open goal, wrapping at either end. Unfinished imports lead directly to their
-open proof. Both buttons are disabled when there are no goals to visit.
+open goal. Unfinished imports lead directly to their open proof. Each arrow
+is grayed out when no goal lies in its direction from the cursor. Without
+open goals, both are disabled; navigation stops at the first and last goal.
 
 The context pane groups visible bindings under **Local**, **Axioms**,
 **Current File**, **Package** and one collapsible row per import. Local stays
