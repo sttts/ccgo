@@ -116,6 +116,8 @@
           aria-label="Files"
         ></div>
         <p class="explorer-note">
+          <span class="checked-key">Green = checked</span> · ? = open · ! =
+          error<br />
           Edits saved in this browser · checked as you type
         </p>
       </aside>
@@ -292,6 +294,14 @@
         The source is checked as you type. Select <code>?</code> to see its
         expected type and local context. Use completion to replace the goal with
         a binding.
+      </p>
+      <p>
+        Green backgrounds mark fully checked terms. Whole checked source lines
+        are green across the editor width, with a green gutter line. Closed
+        parts can be green even when other parts still have goals or errors.
+        Orange <code>?</code> marks open goals; red marks errors. Editing
+        removes green from the changed region and later code until checking
+        completes again.
       </p>
       <dl class="shortcuts">
         <dt>Completion</dt>

@@ -7,8 +7,9 @@
 // The right pane follows the cursor: type, visible context, open goals.
 // Click an expression to inspect it. Hover for its type. F12 finds a name.
 // Seven open goals are exercises. "Next goal" takes you to the next one.
+// Green backgrounds mark checked terms, spanning the width of checked lines.
 // Orange gutter markers locate goals; red markers locate errors.
-// Use Ctrl Space for completion, Ctrl / Cmd Enter to check, F1 for commands.
+// Use Ctrl Space for completion and F1 for commands. Checking is automatic.
 // Hints accompany the exercises; solutions are at the bottom of this file.
 //
 // All seventeen chapters below run in the checker. The seven exercises

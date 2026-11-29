@@ -57,6 +57,8 @@ let loadRequest = 0;
 let checkTimer, inspectTimer, saveTimer;
 let diagnostics = [];
 let gutterLines = new Map();
+let checkedRanges = [];
+let checkedLines = [];
 
 let model = workspace.document ? documentModel(workspace.document) : null;
 let uri = model?.uri;
@@ -90,6 +92,7 @@ const editor = monaco.editor.create($("editor"), {
 });
 const goalDecorations = editor.createDecorationsCollection();
 const gutterDecorations = editor.createDecorationsCollection();
+const checkedDecorations = editor.createDecorationsCollection();
 const contextView = new ContextView(
   $("context-list"),
   openLocation,
@@ -213,6 +216,9 @@ function pending() {
     goalDecorations.clear();
     gutterDecorations.clear();
     gutterLines.clear();
+    checkedRanges = [];
+    checkedLines = [];
+    checkedDecorations.clear();
     if (model) monaco.editor.setModelMarkers(model, "ccgo", []);
   }
   $("complete-button").disabled = true;
@@ -223,6 +229,9 @@ function pending() {
 
 function fatal(error) {
   ready = false;
+  checkedRanges = [];
+  checkedLines = [];
+  checkedDecorations.clear();
   client?.dispose();
   document.body.dataset.service = "error";
   $("error-banner").hidden = false;
@@ -384,6 +393,9 @@ function listButton(kind, symbol, text, detail, range) {
 function renderInspection() {
   const value = inspection;
   displayedInspectionURI = value.uri;
+  checkedRanges = value.checkedRanges;
+  checkedLines = value.checkedLines;
+  renderChecked();
   const selected = value.selection;
   document
     .querySelector(".type-section")
@@ -616,6 +628,54 @@ function renderGutter() {
       },
     })),
   );
+  renderChecked();
+}
+
+function renderChecked() {
+  if (!model) return checkedDecorations.clear();
+  const wholeLines = new Set(
+    checkedLines.filter((line) => !gutterLines.has(line + 1)),
+  );
+  const options = {
+    hoverMessage: {
+      value:
+        "Fully checked in the current context: no open goals or unchecked dependencies in this region.",
+    },
+    stickiness:
+      monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+  };
+  const marks = [];
+
+  // Partially checked lines highlight only their completed terms.
+  for (const { start, end } of checkedRanges) {
+    for (let line = start.line; line <= end.line; line++) {
+      if (wholeLines.has(line)) continue;
+      const first = line === start.line ? start.character + 1 : 1;
+      const last =
+        line === end.line
+          ? end.character + 1
+          : model.getLineMaxColumn(line + 1);
+      if (last <= first) continue;
+      marks.push({
+        range: new monaco.Range(line + 1, first, line + 1, last),
+        options: { ...options, inlineClassName: "ccgo-checked" },
+      });
+    }
+  }
+  for (const line of wholeLines) {
+    marks.push({
+      range: new monaco.Range(line + 1, 1, line + 1, 1),
+      options: {
+        ...options,
+        isWholeLine: true,
+        className: "ccgo-checked-line",
+        linesDecorationsClassName: "ccgo-line-checked",
+        linesDecorationsTooltip:
+          "Fully checked line: no open goals or unchecked dependencies.",
+      },
+    });
+  }
+  checkedDecorations.set(marks);
 }
 
 editor.onMouseDown(({ target }) => {
@@ -724,8 +784,21 @@ editor.addAction({
   label: "ccgo: Next open goal",
   run: () => $("next-goal-button").click(),
 });
-editor.onDidChangeModelContent(() => {
+editor.onDidChangeModelContent(({ changes }) => {
   if (!model) return;
+
+  // Revoke the enclosing verified region and its suffix, keeping earlier proofs.
+  const editLine = changes.reduce(
+    (first, change) => Math.min(first, change.range.startLineNumber - 1),
+    Infinity,
+  );
+  const enclosing = checkedRanges.find(
+    (range) => range.start.line <= editLine && range.end.line >= editLine,
+  );
+  const firstLine = enclosing ? enclosing.start.line : editLine;
+  checkedRanges = checkedRanges.filter((range) => range.end.line < firstLine);
+  checkedLines = checkedLines.filter((line) => line < firstLine);
+  renderChecked();
   queue?.update(model.getVersionId(), model.getValue());
   pending();
   clearTimeout(checkTimer);

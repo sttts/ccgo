@@ -21,6 +21,9 @@ func TestWorkspaceImportDiagnosticsAndEdits(t *testing.T) {
 	openURI(proofURI, proof)
 	doc := s.documents[mainURI]
 	inspection := doc.inspect(0)
+	if checkedAt(doc, strings.Index(main, "import")) || checkedAt(doc, strings.Index(main, "logic.Identity")) {
+		t.Fatal("an unfinished import or its use was marked verified")
+	}
 	if inspection.PendingImports != 1 || inspection.Status != "incomplete" || len(inspection.Goals) != 0 || inspection.Errors != 0 {
 		t.Fatalf("dependency goals must be distinct from local holes: %+v", inspection)
 	}
@@ -43,10 +46,16 @@ func TestWorkspaceImportDiagnosticsAndEdits(t *testing.T) {
 	if len(updated) != 2 || s.documents[mainURI].result.Status != "checked" || s.documents[mainURI].version != 1 || len(s.documents[mainURI].diagnostics()) != 0 {
 		t.Fatal("dependency change did not republish the unchanged importer as checked")
 	}
+	if doc := s.documents[mainURI]; !checkedAt(doc, strings.Index(main, "import")) || !checkedAt(doc, strings.Index(main, "var answer")) {
+		t.Fatal("completing the dependency did not verify its import and use")
+	}
 	if len(change(1, proof)) != 0 || s.documents[mainURI].result.Status != "checked" {
 		t.Fatal("stale dependency revision overwrote a checked proof")
 	}
 	change(3, proof)
+	if checkedAt(s.documents[mainURI], strings.Index(main, "var answer")) {
+		t.Fatal("reopening a dependency goal retained obsolete verified regions")
+	}
 	if s.documents[mainURI].inspect(0).PendingImports != 1 {
 		t.Fatal("reopening a dependency goal did not invalidate its importer")
 	}

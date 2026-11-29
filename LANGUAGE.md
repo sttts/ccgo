@@ -1709,6 +1709,16 @@ view until the current revision's result arrives. Unchanged context sections
 remain mounted, preserving expansion, focus and scroll position while typing.
 Loading another file clears the previous file's inspection instead.
 
+Green backgrounds mark verified source regions, including closed subterms
+inside incomplete definitions. A line whose code is entirely verified gets a
+green background across the editor width and a green gutter stripe; comments
+and whitespace do not prevent this. Holes, errors, unresolved dependencies and
+uses of unfinished definitions are not verified. Independent definitions below
+them can still be green. Editing revokes the enclosing verified region and
+later regions until the next result; earlier completed regions retain green.
+The language service supplies revision-specific `checkedRanges` in UTF-16
+coordinates and zero-based `checkedLines` with each `ccgo/inspect` result.
+
 The left pane provides Monaco's command palette, find and replace,
 folding, completion, hover, go to definition and document symbols. The
 right pane shows the current type, visible bindings, navigable goals
