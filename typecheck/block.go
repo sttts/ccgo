@@ -1,12 +1,14 @@
 package typecheck
 
 import (
+	"github.com/sttts/ccgo/core"
 	"github.com/sttts/ccgo/parser"
 )
 
 func (c *checker) block(node *parser.Block, expected term, env environment) judgment {
 	state := Checked
 	var returned term
+	var bindings []*core.Let
 	startEnv := env
 	previous := node.Range().Start
 	for _, stmt := range node.Statements {
@@ -17,6 +19,11 @@ func (c *checker) block(node *parser.Block, expected term, env environment) judg
 			var declared Status
 			env, declared = c.declaration(stmt.Decl, env)
 			state = combine(state, declared)
+			for entry := env.head; entry != before.head && entry != nil; entry = entry.parent {
+				if value := c.k.Definitions[entry.symbol.ID]; value != nil {
+					bindings = append(bindings, &core.Let{Binding: entry.symbol.variable, Value: value})
+				}
+			}
 		case *parser.ExprStmt:
 			state = combine(state, c.infer(stmt.Value, env).status)
 		case *parser.ReturnStmt:
@@ -43,6 +50,10 @@ func (c *checker) block(node *parser.Block, expected term, env environment) judg
 		span.Start.Column--
 		c.error(span, "missing-return", "function body does not return a value")
 		returned, state = unknown{}, Invalid
+	}
+	for i := len(bindings) - 1; i >= 0; i-- {
+		bindings[i].Body = returned
+		returned = bindings[i]
 	}
 	c.info(node, expected, state, startEnv)
 	return judgment{value: returned, typ: expected, status: state}

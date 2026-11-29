@@ -1,0 +1,70 @@
+package core
+
+import (
+	"go/token"
+	"testing"
+)
+
+func TestIndependentVerification(t *testing.T) {
+	k := &Kernel{Remaining: 100000}
+	x := Parameter{ID: FreshIdentity(), Name: "x", Type: Primitive("int")}
+	signature := k.FunctionType([]Parameter{x}, Primitive("int"))
+	identity := &FunctionValue{Type: signature, Body: x}
+	if err := Verify(identity, signature); err != nil {
+		t.Fatal(err)
+	}
+	tests := map[string]Term{
+		"forged variable type":  &FunctionValue{Type: signature, Body: Variable{ID: x.ID, Type: Primitive("bool")}},
+		"unbound variable":      &FunctionValue{Type: signature, Body: Variable{ID: FreshIdentity(), Type: Primitive("int")}},
+		"wrong body":            &FunctionValue{Type: signature, Body: Literal{Type: "bool", Text: "true"}},
+		"forged operation type": &Operation{Op: token.EQL, Args: []Term{Literal{Type: "int", Text: "1"}, Literal{Type: "int", Text: "2"}}, Type: Primitive("int")},
+		"partial primitive":     &Operation{Op: token.QUO, Args: []Term{Literal{Type: "int", Text: "1"}, Literal{Type: "int", Text: "0"}}, Type: Primitive("int")},
+		"hole":                  &Hole{ID: FreshIdentity(), Type: Primitive("int")},
+		"missing case":          k.NewCase(Literal{Type: "bool", Text: "true"}, Primitive("int"), []CaseArm{{Body: Literal{Type: "int", Text: "1"}}}),
+	}
+	for name, value := range tests {
+		t.Run(name, func(t *testing.T) {
+			if Verify(value, k.TypeOf(value)) == nil {
+				t.Fatal("forged term passed independent verification")
+			}
+		})
+	}
+	cyclic := &Operation{Op: token.ADD, Type: Primitive("int")}
+	cyclic.Args = []Term{cyclic}
+	if Verify(cyclic, Primitive("int")) == nil {
+		t.Fatal("cyclic term accepted")
+	}
+}
+
+func TestVerifierRechecksStructuralRecursion(t *testing.T) {
+	d := &DataDefinition{ID: FreshIdentity(), Name: "Nat", Kind: Universe(1), Complete: true}
+	nat := &DataType{Definition: d}
+	unit := &RecordType{Kind: Universe(1)}
+	d.Constructors = []Constructor{{Name: "Zero", Payload: unit}, {Name: "Succ", Payload: nat}}
+	k := &Kernel{Remaining: 100000}
+	n := Parameter{ID: FreshIdentity(), Name: "n", Type: nat}
+	signature := k.FunctionType([]Parameter{n}, nat)
+	self := Variable{ID: FreshIdentity(), Name: "loop", Type: signature}
+	predecessor := Parameter{ID: FreshIdentity(), Name: "k", Type: nat}
+	zero := &ConstructorValue{Type: nat, Payload: &RecordValue{Type: unit}}
+	body := k.NewCase(n, nat, []CaseArm{
+		{Body: zero},
+		{Params: []Parameter{predecessor}, Body: &Application{Function: self, Args: []Term{predecessor}}},
+	})
+	value := &FunctionValue{Type: signature, Body: body, Self: self.ID}
+	if err := Verify(value, signature); err != nil {
+		t.Fatal(err)
+	}
+	body.Arms[1].Body = &Application{Function: self, Args: []Term{n}}
+	if Verify(value, signature) == nil {
+		t.Fatal("unchanged recursive argument accepted")
+	}
+	body.Arms[1].Body = &Application{Function: self, Args: []Term{&ConstructorValue{Type: nat, Constructor: 1, Payload: n}}}
+	if Verify(value, signature) == nil {
+		t.Fatal("growing recursive argument accepted")
+	}
+	d.Constructors[1].Payload = k.FunctionType([]Parameter{{ID: FreshIdentity(), Type: nat}}, Primitive("int"))
+	if Verify(zero, nat) == nil {
+		t.Fatal("forged negative definition accepted")
+	}
+}

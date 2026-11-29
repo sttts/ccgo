@@ -103,9 +103,10 @@ func (*Meta) coreTerm()             {}
 
 // A bounded kernel keeps expensive conversion from blocking all later items.
 type Kernel struct {
-	Remaining int
-	Exhausted bool
-	Rigid     bool
+	Remaining   int
+	Exhausted   bool
+	Rigid       bool
+	Definitions map[uint64]Term
 }
 
 func (k *Kernel) Step() bool {
@@ -120,6 +121,16 @@ func (k *Kernel) Step() bool {
 func (k *Kernel) Reduce(t Term) Term {
 	for k.Step() {
 		switch value := t.(type) {
+		case *Reference:
+			t = value.Value
+		case Variable:
+			if definition, ok := k.Definitions[value.ID]; ok {
+				t = definition
+			} else {
+				return value
+			}
+		case *Let:
+			t = k.Substitute(value.Body, map[uint64]Term{value.Binding.ID: value.Value})
 		case *symbolicSort, *LevelPlus, *levelMaximum, *levelProduct:
 			return k.ReduceLevel(value)
 		case *Meta:
@@ -303,6 +314,11 @@ func (k *Kernel) Substitute(t Term, replacements map[uint64]Term) Term {
 		return Unknown{}
 	}
 	switch t := t.(type) {
+	case *Reference:
+		return t
+	case *Let:
+		signature, active := k.SubstituteSignature(&FunctionType{Params: []Parameter{t.Binding}, Result: Unknown{}}, replacements)
+		return &Let{Binding: signature.Params[0], Value: k.Substitute(t.Value, replacements), Body: k.Substitute(t.Body, active)}
 	case Variable:
 		if value, ok := replacements[t.ID]; ok {
 			return value
@@ -506,6 +522,18 @@ func (k *Kernel) Allowed(t Term, metaID uint64, allowed map[uint64]bool, bound m
 		return false
 	}
 	switch t := t.(type) {
+	case *Reference:
+		return k.Allowed(t.Value, metaID, allowed, nil) && k.Allowed(t.Type, metaID, allowed, nil)
+	case *Let:
+		if !k.Allowed(t.Binding.Type, metaID, allowed, bound) || !k.Allowed(t.Value, metaID, allowed, bound) {
+			return false
+		}
+		inner := map[uint64]bool{}
+		for id, b := range bound {
+			inner[id] = b
+		}
+		inner[t.Binding.ID] = true
+		return k.Allowed(t.Body, metaID, allowed, inner)
 	case Variable:
 		return !t.Open && (allowed[t.ID] || bound[t.ID])
 	case *Meta:
@@ -573,6 +601,10 @@ func Uncertain(t Term) bool { return Uncertainty(t, true) }
 
 func Uncertainty(t Term, includeFlexible bool) bool {
 	switch t := t.(type) {
+	case *Reference:
+		return Uncertainty(t.Type, includeFlexible) || Uncertainty(t.Value, includeFlexible)
+	case *Let:
+		return Uncertainty(t.Binding.Type, includeFlexible) || Uncertainty(t.Value, includeFlexible) || Uncertainty(t.Body, includeFlexible)
 	case nil, Unknown, *Hole:
 		return true
 	case Variable:

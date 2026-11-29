@@ -6,7 +6,7 @@ func (k *Kernel) ConstructorType(t *DataType, index int) (Term, []Term) {
 	for i, param := range t.Definition.Params {
 		replacements[param.ID] = t.Args[i]
 	}
-	if record, ok := constructor.Payload.(*RecordType); ok {
+	if record, ok := k.Reduce(constructor.Payload).(*RecordType); ok {
 		payload, active := k.SubstituteRecord(record, replacements)
 		return payload, k.SubstituteList(constructor.Indices, active)
 	}

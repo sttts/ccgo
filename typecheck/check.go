@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/sttts/ccgo/core"
 	"github.com/sttts/ccgo/parser"
 )
 
@@ -55,7 +56,11 @@ func checkSource(filename string, src []byte, env environment, load func(string)
 		if decl, ok := item.(parser.Decl); ok {
 			env, state = c.declaration(decl, env)
 		} else if expr, ok := item.(parser.Expr); ok {
-			state = c.infer(expr, env).status
+			value := c.infer(expr, env)
+			state = value.status
+			if state == Checked {
+				state = c.verify(expr.Range(), value.value, value.typ)
+			}
 		} else {
 			state = Invalid
 			c.info(item, unknown{}, state, env)
@@ -430,6 +435,9 @@ func (c *checker) declaration(decl parser.Decl, env environment) (environment, S
 }
 
 func (c *checker) bind(name *parser.Ident, typ, value term, state, typeState Status, env environment) (environment, Status) {
+	if env.frame == 0 && state == Checked && typeState == Checked {
+		state = c.verify(name.Range(), value, typ)
+	}
 	if c.k.Exhausted {
 		state = Invalid
 	}
@@ -439,10 +447,27 @@ func (c *checker) bind(name *parser.Ident, typ, value term, state, typeState Sta
 	} else if name.Name != "_" {
 		binding := &symbol{variable: variable{ID: c.fresh(), Name: name.Name, Type: typ}, status: state, typeState: typeState, span: name.Range(), frame: env.frame}
 		if state == Checked && typeState == Checked {
-			binding.value = value
+			if env.frame == 0 {
+				binding.value = &core.Reference{Name: name.Name, Type: typ, Value: value}
+			} else {
+				binding.value = binding.variable
+				if c.k.Definitions == nil {
+					c.k.Definitions = map[uint64]term{}
+				}
+				c.k.Definitions[binding.ID] = value
+			}
 		}
 		env = env.add(binding)
 	}
 	c.info(name, typ, state, env)
 	return env, state
+}
+
+// Closed definitions cross the independent kernel boundary before publication.
+func (c *checker) verify(span parser.Span, value, typ term) Status {
+	if err := core.Verify(value, typ); err != nil {
+		c.error(span, "kernel-check", "independent core check failed: "+err.Error())
+		return Invalid
+	}
+	return Checked
 }

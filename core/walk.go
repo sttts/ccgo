@@ -3,6 +3,10 @@ package core
 // Inductive definitions are shared heads, not children; their applications carry all captures.
 func termChildren(t Term) []Term {
 	switch t := t.(type) {
+	case *Reference:
+		return []Term{t.Type, t.Value}
+	case *Let:
+		return []Term{t.Binding.Type, t.Value, t.Body}
 	case Variable:
 		return []Term{t.Type}
 	case *FunctionType:

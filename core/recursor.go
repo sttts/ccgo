@@ -48,7 +48,7 @@ func (k *Kernel) MakeRecursor(definition *DataDefinition) *recursor {
 }
 
 func (k *Kernel) PayloadParameters(payload Term) ([]Parameter, Term) {
-	if record, ok := payload.(*RecordType); ok && k.CanEliminate(record, Universe(1)) {
+	if record, ok := k.Reduce(payload).(*RecordType); ok && k.CanEliminate(record, Universe(1)) {
 		values := make([]Term, len(record.Fields))
 		for i, field := range record.Fields {
 			values[i] = field
