@@ -1550,7 +1550,73 @@ package's relative directory path. The initial `ccgo.mod` format has
 no dependency declarations or additional directives.
 
 
-## 32. Design Philosophy
+## 32. Development Tools
+
+The implementation is written in Go and built in successive layers:
+
+| Component | Location | Responsibility |
+|-----------|----------|----------------|
+| Parser | `./parser` | Source syntax, AST, source ranges and recoverable syntax diagnostics |
+| Typechecker | `./typecheck` | Elaboration, type checking, conversion, hole goals and contexts |
+| Interpreter | `./interpreter` | Evaluation and a Scheme-style interactive REPL |
+| Web IDE | A single `index.html` | Source editing, diagnostics, types, context and interactive evaluation |
+
+The native REPL and the browser use the same Go language implementation.
+Browser execution uses WebAssembly, with the Go runtime support embedded
+in the HTML artifact.
+
+### Checking Incomplete Programs
+
+The typechecker processes source from top to bottom and checks as much
+as possible. A local error does not stop checking independent expressions
+or later declarations. The parser likewise preserves later declarations
+when it can recover their boundaries after a syntax error.
+
+Each diagnostic includes its exact source range and a message. The IDE
+underlines the affected source, as in VS Code, and shows the message on
+hover and in a diagnostics list. Existing valid results remain available
+for the portions of the current source that still check.
+
+Browser adapters translate UTF-8 byte offsets into editor positions so
+that Unicode text is underlined correctly.
+
+An independently checked signature may remain visible when its body is
+invalid or unfinished. That body is unavailable for reduction. Results
+depending on an incomplete definition remain incomplete; error recovery
+cannot turn an invalid program or an open proof into a checked one.
+
+For each `_`, the checker records the expected type, the local context
+and the hole's source range. The right pane follows the cursor or
+selected hole and displays its type and context. Unresolved dependencies
+are distinguished from independent errors to avoid cascades of
+misleading diagnostics.
+
+### A Single-File Web IDE
+
+The deployed IDE is one self-contained HTML file. It includes the
+editor library, styles, scripts, Go runtime support and WebAssembly
+bytes. It loads no editor assets, fonts or language implementation from
+a CDN or a backend. Its source may be organized into separate build
+inputs; the output artifact is a single `index.html`.
+
+The layout follows Coq IDE: program source on the left, type and context
+on the right. A full code editor provides ccgo syntax highlighting,
+line numbers, indentation, bracket matching and closing, folding,
+undo/redo, search and replace, keyboard shortcuts, completion and hover
+information. Diagnostics appear directly in the editor. Language-aware
+features use the Go checker results.
+
+Checking runs automatically as the program is edited, without blocking
+typing. Results belong to a particular source revision; results from an
+older revision cannot overwrite the current diagnostics or context.
+
+The HTML file can be served by a static host such as GitHub Pages.
+For this repository, the standard project Pages address is
+`https://sttts.github.io/ccgo/`, using GitHub's
+[project site URL format](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages).
+
+
+## 33. Design Philosophy
 
 Go provides familiar syntax for functions, type declarations, products
 and bindings. ccgo uses these forms to express its own calculus.
