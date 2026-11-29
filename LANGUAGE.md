@@ -1,10 +1,15 @@
-# ccgo — Calculus of Constructions in Go syntax
+# ccgo — Calculus of Constructions in Go-like syntax
 
-ccgo uses Go syntax to express the Calculus of Constructions. Inductive types
-and their automatically generated dependent eliminators extend that core to
-the Calculus of Inductive Constructions (CIC).
+ccgo expresses the Calculus of Constructions in syntax inspired by Go.
+Inductive types and their automatically generated dependent eliminators
+extend that core to the Calculus of Inductive Constructions (CIC).
 
-The language extends Go with:
+ccgo is an independent language with pure, terminating computations and
+immutable values. Go provides familiar surface syntax. Compatibility with
+existing Go programs, generics and interfaces is outside the language's
+scope.
+
+The language provides:
 
 - First-class types
 - Type constructors
@@ -17,7 +22,7 @@ The language extends Go with:
 - Propositions and proofs
 - A hierarchy of universes
 - Definitional equality
-- A pure, terminating fragment
+- Pure, terminating computation
 
 
 ## 1. Universes
@@ -67,7 +72,7 @@ Universe parameters can generally be inferred by the compiler.
 
 ## 2. Product Types
 
-Product types use the existing Go struct syntax.
+Product types use Go-style struct syntax.
 
 ```go
 // Point is a product of two integers.
@@ -118,7 +123,7 @@ Sum types have no implicit zero value.
 
 ## 4. Function Types
 
-Function types retain the existing Go syntax.
+Function types and calls use Go-style parameter lists.
 
 ```go
 // F is a non-dependent function type.
@@ -131,19 +136,35 @@ var f F = func(x int) int {
 var x int = f(42)
 ```
 
-Functions may return functions.
+Multiple parameters belong to one parameter list and are supplied in a
+single call, subject to argument inference. Parameter lists retain their
+arity; there is no implicit currying or partial application.
 
 ```go
-// Add is a curried function type.
-type Add func(int) func(int) int
+// Add takes two arguments in one call.
+type Add func(int, int) int
 
-var add Add = func(x int) func(int) int {
+var add Add = func(x int, y int) int {
+    return x + y
+}
+
+var result int = add(1, 2)
+```
+
+Functions may explicitly return functions, as in Go. This is a distinct
+function type with a separate call for each parameter list.
+
+```go
+// MakeAdder returns a function that adds a fixed integer.
+type MakeAdder func(int) func(int) int
+
+var makeAdder MakeAdder = func(x int) func(int) int {
     return func(y int) int {
         return x + y
     }
 }
 
-var result int = add(1)(2)
+var result int = makeAdder(1)(2)
 ```
 
 
@@ -205,23 +226,7 @@ It is not itself a type until its required arguments have been supplied.
 Functions may abstract over types just as they abstract over values.
 
 ```go
-// Identity is a polymorphic function type.
-type Identity func(T Type) func(T) T
-
-var identity Identity = func(T Type) func(T) T {
-    return func(t T) T {
-        return t
-    }
-}
-
-var i int = identity(int)(42)
-var s string = identity(string)("hello")
-```
-
-Multiple parameters may be combined.
-
-```go
-// Identity is a polymorphic function type with combined parameters.
+// Identity takes a type and a value in one parameter list.
 type Identity func(T Type, t T) T
 
 var identity Identity = func(T Type, t T) T {
@@ -229,6 +234,7 @@ var identity Identity = func(T Type, t T) T {
 }
 
 var i int = identity(int, 42)
+var s string = identity(string, "hello")
 ```
 
 Type arguments may be inferred.
@@ -369,8 +375,9 @@ var t Type = a.T
 var v a.T = a.V
 ```
 
-Dependent fields cannot be mutated independently when doing so would
-invalidate the types of other fields.
+`var` introduces an immutable binding. Struct fields are immutable as
+well. Constructing a different value requires supplying fields whose
+types satisfy the dependencies together.
 
 
 ## 10. Type-Level Functions
@@ -407,8 +414,8 @@ var Endomorphism = func(T Type) Type {
 }
 ```
 
-Functions used during type checking must belong to the pure,
-terminating fragment of the language.
+All functions are pure and terminating, including functions evaluated
+during type checking.
 
 
 ## 11. Inductive Types
@@ -748,7 +755,7 @@ They are different applications of the same dependent eliminator.
 
 ## 15. Pattern Matching
 
-The existing Go switch syntax is extended with constructor patterns.
+Pattern matching uses Go-style switch syntax with constructor patterns.
 
 ```go
 // IsZero determines whether a natural number is zero.
@@ -856,9 +863,8 @@ result type in each branch.
 
 ## 18. Propositions
 
-The types introduced so far describe how to construct values. In the
-pure, terminating fragment, the same constructions have a logical
-reading:
+The types introduced so far describe how to construct values. The same
+constructions also have a logical reading:
 
 - `Unit` has a value, so it can represent a claim that is always provable.
 - `Empty` has no values, so it can represent a claim that cannot be proved.
@@ -905,7 +911,7 @@ proofs and erase them from the generated program.
 This choice also restricts how proofs can be used to compute ordinary
 data. The restrictions and their exceptions are described in
 [section 25](#25-proof-irrelevance). The purity and termination checks
-in [section 26](#26-the-pure-fragment) ensure that a diverging function
+in [section 26](#26-purity-and-termination) ensure that a diverging function
 cannot serve as evidence for an arbitrary claim.
 
 Logical implication is a function type between propositions.
@@ -978,12 +984,10 @@ even if it quantifies over types or propositions.
 
 ```go
 // TrueChurch is the impredicative encoding of truth.
-type TrueChurch func(P Prop) func(P) P
+type TrueChurch func(P Prop, p P) P
 
-var truth TrueChurch = func(P Prop) func(P) P {
-    return func(p P) P {
-        return p
-    }
+var truth TrueChurch = func(P Prop, p P) P {
+    return p
 }
 ```
 
@@ -1240,8 +1244,6 @@ explicit inhabitant of `Equal` when definitional equality does not
 suffice.
 
 Transparent type-level definitions do not introduce new nominal types.
-Nominal Go types remain distinct unless explicitly defined as aliases
-or otherwise declared transparent.
 
 
 ## 24. Universe Checking
@@ -1310,19 +1312,13 @@ The compiler enforces these restrictions when generating and applying
 eliminators.
 
 
-## 26. The Pure Fragment
+## 26. Purity and Termination
 
-Ordinary Go permits unrestricted recursion, mutation, side effects,
-panics, goroutines and communication.
-
-These features cannot be admitted unrestricted into the logical
-fragment of the language.
-
-The compiler distinguishes ordinary computations from pure,
-terminating computations.
+Every computation in ccgo is pure and terminating. These requirements
+apply uniformly to data, type-level computation and proofs.
 
 ```go
-// Add is accepted as a pure, terminating definition.
+// Add terminates by structural recursion.
 func Add(n Nat, m Nat) Nat {
     switch n {
     case Nat{Zero: _}:
@@ -1334,17 +1330,16 @@ func Add(n Nat, m Nat) Nat {
 ```
 
 ```go
-// Loop is an ordinary, potentially non-terminating Go function.
+// Loop is rejected because it does not terminate.
 func Loop() int {
     for {
     }
 }
 ```
 
-`Loop` cannot participate in type-level computation or proof
-construction.
+`Loop` is rejected even when it would only be used at runtime.
 
-The pure fragment excludes:
+The language excludes:
 
 - Unrestricted recursion
 - Unrestricted loops
@@ -1355,11 +1350,8 @@ The pure fragment excludes:
 - Unsafe operations
 - Calls to potentially effectful or non-terminating functions
 
-Loops with statically established termination may be admitted.
-
-Ordinary Go functions may consume values and types from the pure
-fragment. Only checked pure computations may be used where logical
-soundness or definitional equality depends on them.
+Iteration and recursion use inductive eliminators, either directly or
+through the checked surface syntax for structural recursion.
 
 A diverging computation is not a proof of `False`.
 
@@ -1490,15 +1482,11 @@ language and implementation decisions remain open:
 - Separation of uniform parameters and indices (`;`).
 - Explicit universe annotations for inductive declarations (`= Prop`).
 - Implicit arguments and universe inference.
-- Nominal Go types versus transparent type definitions.
-- Interaction of dependent types with mutable Go data structures.
 - Representation and allocation of recursive sum types.
 - Representation of first-class polymorphic functions.
-- Purity and termination inference versus explicit annotations.
+- Termination checking and explicit termination proofs.
 - Support for mutual and nested inductive definitions.
 - Compilation of general well-founded recursion.
-- Compatibility with existing Go generics and interfaces.
-- Whether multiple function parameters are internally curried.
 - Runtime representation of dependently sized arrays.
 - Array literals with spread expressions (`...v`).
 
@@ -1509,12 +1497,11 @@ primitives into the logical core.
 
 ## 31. Design Philosophy
 
-Go already provides much of the surface syntax required for a
-dependently typed programming language.
+Go provides familiar syntax for functions, type declarations, products
+and bindings. ccgo uses these forms to express its own calculus.
 
-The extension should therefore not introduce a separate language
-for types, another language for proofs and yet another language
-for generic programming.
+The language uses the same constructs for data, types, polymorphism
+and proofs.
 
 Types are expressions.
 
@@ -1532,4 +1519,4 @@ Recursion and induction are applications of automatically generated
 dependent eliminators.
 
 The compiler checks the logic.
-The programmer writes Go.
+The programmer uses Go-like syntax.
