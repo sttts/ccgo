@@ -15,6 +15,40 @@ test("a fresh URL opens a proof at its exact line and column and survives reload
   await position(page, "riemann.ccgo", 40, 12);
 });
 
+test("the Riemann direct link focuses the editor at its target without a click", async ({
+  page,
+}, testInfo) => {
+  await page.goto("./#file=riemann/riemann.ccgo&line=32&column=6");
+  const input = page.getByRole("textbox", {
+    name: "ccgo source editor",
+    exact: true,
+  });
+  await position(page, "riemann.ccgo", 32, 6);
+  await expect(input).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await position(page, "riemann.ccgo", 32, 7);
+  await expect(page.locator("#check-status")).toHaveText("1 open goal");
+  await expect(input).toBeFocused();
+  await expect(page).toHaveURL(/file=riemann\/riemann.ccgo&line=32&column=7/);
+  await page.reload();
+  await position(page, "riemann.ccgo", 32, 7);
+  await expect(input).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await position(page, "riemann.ccgo", 32, 6);
+  await expect(
+    page.locator(".view-line").filter({ hasText: "func RiemannProof(" }),
+  ).toBeInViewport();
+  await page.keyboard.insertText("X");
+  await position(page, "riemann.ccgo", 32, 7);
+  await expect(page.locator(".view-lines")).toContainText("XRiemannProof");
+  await page.keyboard.press("ControlOrMeta+Z");
+  await position(page, "riemann.ccgo", 32, 6);
+  await expect(page.locator(".view-lines")).not.toContainText("XRiemannProof");
+  await expect(page.locator("#check-status")).toHaveText("1 open goal");
+  await expect(input).toBeFocused();
+  await page.screenshot({ path: testInfo.outputPath("focused-direct-link.png") });
+});
+
 test("nested dependency links load directly without opening the parent proof", async ({ page }) => {
   await page.goto("./#file=riemann/real/real.ccgo&line=53&column=5");
   await position(page, "real/real.ccgo", 53, 5);
