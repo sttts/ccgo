@@ -1493,4 +1493,7 @@ window.addEventListener("beforeunload", () => {
   navigation.capture();
   persist();
 });
+
+// A valid direct link opens an editor ready for immediate keyboard input.
+if (requestedLink.location && model) editor.focus();
 restartService();

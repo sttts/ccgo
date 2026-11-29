@@ -2,10 +2,10 @@
 
 # ccgo
 
-A learning tool for the Calculus of Constructions in Go-like syntax: types,
-dependent functions and proofs, using the same language constructs.
+**A learning tool for the Calculus of Constructions in Go-like syntax: types,
+dependent functions and proofs, using the same language constructs.**
 
-Don't bet your next Millennium Prize Problem proof on it. 😉
+**Don't bet your next Millennium Prize Problem proof on it. 😉**
 
 ccgo is an independent language with immutable values and pure, terminating
 computations. Its syntax borrows from Go; its type system comes from dependent
@@ -72,8 +72,9 @@ npm package; ccgo's Explorer, tabs and navigation use its public APIs.
 Files and positions can be opened directly, for example
 `#file=tutorial.ccgo&line=20&column=1` or
 `#file=riemann/riemann.ccgo&line=40&column=12` after the IDE URL.
-Lines and columns start at one. Switching tabs and moving the cursor update
-the address; cursor movement replaces the current history entry so Back
+Lines and columns start at one. A direct link focuses the editor at its target
+so typing works without another click. Switching tabs and moving the cursor
+update the address; cursor movement replaces the current history entry so Back
 returns to earlier jumps. Built-in example links work in a fresh browser.
 Links to personal files and projects require those files in that browser's
 workspace; their contents are not embedded in the URL.
