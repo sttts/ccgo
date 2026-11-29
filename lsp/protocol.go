@@ -70,6 +70,7 @@ type Inspection struct {
 	PendingImports    int                `json:"pendingImports"`
 	ContextGroups     []ContextGroup     `json:"contextGroups"`
 	EvaluationTargets []EvaluationTarget `json:"evaluationTargets"`
+	Evaluable         bool               `json:"evaluable"`
 }
 
 type ContextGroup struct {

@@ -56,6 +56,40 @@ func TestEvaluationUsesCheckedLexicalContextAndRejectsOpenTerms(t *testing.T) {
 	}
 }
 
+func TestCanEvaluateUsesTheSameTargetsAndPrerequisites(t *testing.T) {
+	source := "package demo\n// no term here\nvar answer = 42\n\nvar text = \"hello\"\nfunc F(x int) int { return x + ? }\n"
+	result := typecheck.Check("test.ccgo", []byte(source))
+	for _, test := range []struct {
+		fragment       string
+		selected, want bool
+	}{
+		{"package demo", false, false},
+		{"no term here", false, false},
+		{"\n\n", false, false},
+		{"var answer", false, true},
+		{"\"hello\"", false, true},
+		{"func F", false, false},
+		{"x + ?", true, false},
+		{"x", true, false},
+		{"42", true, true},
+	} {
+		start := strings.Index(source, test.fragment)
+		if test.fragment == "\n\n" {
+			start++
+		}
+		end := start
+		if test.selected {
+			end += len(test.fragment)
+		}
+		if got := CanEvaluate(result, start, end); got != test.want {
+			t.Fatalf("%q selection=%v: got evaluable=%v, want %v", test.fragment, test.selected, got, test.want)
+		}
+		if got := Evaluate(result, start, end); (got.Error == "") != test.want {
+			t.Fatalf("availability disagrees with evaluation for %q: %+v", test.fragment, got)
+		}
+	}
+}
+
 func TestRecursiveInductiveValuesEvaluate(t *testing.T) {
 	session := New()
 	values, err := session.Eval(`type Unit struct {}

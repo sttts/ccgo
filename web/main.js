@@ -122,7 +122,6 @@ renderFiles();
 $("filename").textContent = filename || "No file open";
 $("download-button").disabled = !model;
 $("commands-button").disabled = !model;
-$("evaluate-button").disabled = !model;
 applyTheme();
 if (workspace.document?.view) editor.restoreViewState(workspace.document.view);
 else if (model)
@@ -192,6 +191,7 @@ function status(state, text, millis) {
 }
 
 function pending() {
+  $("evaluate-button").disabled = true;
   runDecorations.clear();
   hoveredEvaluation = null;
   inspection = null;
@@ -310,7 +310,6 @@ async function startService() {
     }
     ready = true;
     document.body.dataset.service = "ready";
-    $("evaluate-button").disabled = !model;
     if (!model) {
       inspectorPane.setAttribute("aria-busy", "false");
       status("ready", "Open or create a file");
@@ -339,11 +338,15 @@ function queryParams(position = editor.getPosition()) {
   };
 }
 
-async function request(method, position, token, fallback = null) {
+async function request(method, position, token, fallback = null, extra = {}) {
   if (!model || !ready || queue.checked !== model.getVersionId())
     return fallback;
   try {
-    return await client.request(method, queryParams(position), token);
+    return await client.request(
+      method,
+      { ...queryParams(position), ...extra },
+      token,
+    );
   } catch (error) {
     if (error.code !== -32800 && error.code !== -32801) fatal(error);
     return fallback;
@@ -355,7 +358,13 @@ async function inspect() {
   // Cursor movement can make a result obsolete without changing the source.
   const ticket = ++cursorRequest;
   const version = model.getVersionId();
-  const value = await request("ccgo/inspect", editor.getPosition());
+  const value = await request(
+    "ccgo/inspect",
+    editor.getPosition(),
+    undefined,
+    null,
+    { range: selectionRange() },
+  );
   if (
     !value ||
     ticket !== cursorRequest ||
@@ -367,25 +376,28 @@ async function inspect() {
   renderInspection();
 }
 
+function selectionRange(selection = editor.getSelection()) {
+  return selection && !selection.isEmpty()
+    ? {
+        start: {
+          line: selection.startLineNumber - 1,
+          character: selection.startColumn - 1,
+        },
+        end: {
+          line: selection.endLineNumber - 1,
+          character: selection.endColumn - 1,
+        },
+      }
+    : null;
+}
+
 function evaluateTerm(
   position = editor.getPosition(),
   selection = editor.getSelection(),
 ) {
   if (!model || !position) return;
   if (evaluationJob) evaluationView.remove(evaluationJob.key);
-  const selected =
-    selection && !selection.isEmpty()
-      ? {
-          start: {
-            line: selection.startLineNumber - 1,
-            character: selection.startColumn - 1,
-          },
-          end: {
-            line: selection.endLineNumber - 1,
-            character: selection.endColumn - 1,
-          },
-        }
-      : null;
+  const selected = selectionRange(selection);
   const target = inspection?.evaluationTargets.find(
     ({ range }) =>
       range.start.line < position.lineNumber &&
@@ -473,10 +485,8 @@ editor.onMouseMove(({ target }) => {
     queue.checked === model.getVersionId() &&
     !gutterLines.has(line)
       ? inspection?.evaluationTargets.find(
-          ({ range, status }) =>
-            status === "checked" &&
-            range.start.line < line &&
-            range.end.line >= line - 1,
+          ({ range, evaluable }) =>
+            evaluable && range.start.line < line && range.end.line >= line - 1,
         )
       : null;
   if (!candidate) {
@@ -546,6 +556,7 @@ function listButton(kind, symbol, text, detail, range) {
 
 function renderInspection() {
   const value = inspection;
+  $("evaluate-button").disabled = !value.evaluable;
   displayedInspectionURI = value.uri;
   const selected = value.selection;
   document
@@ -901,6 +912,10 @@ editor.onDidChangeModelContent(() => {
 });
 editor.onDidChangeCursorPosition(({ position }) => {
   updateCursor(position);
+});
+editor.onDidChangeCursorSelection(() => {
+  $("evaluate-button").disabled = true;
+  cursorRequest++;
   clearTimeout(inspectTimer);
   inspectTimer = setTimeout(inspect, 70);
 });
@@ -980,7 +995,7 @@ function useModel(doc, selection) {
   if (selection && model) applySelection(selection);
   $("download-button").disabled = !model;
   $("commands-button").disabled = !model;
-  $("evaluate-button").disabled = !model;
+  $("evaluate-button").disabled = true;
   updateCursor(editor.getPosition());
   renderFiles();
 }

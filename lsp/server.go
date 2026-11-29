@@ -156,7 +156,8 @@ func (s *Server) dispatch(req request, output *[]json.RawMessage) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if req.Method == "ccgo/evaluate" {
+		if req.Method == "ccgo/evaluate" || req.Method == "ccgo/inspect" {
+			cursorOffset := offset
 			end := offset
 			if params.Range != nil {
 				offset, err = doc.offset(params.Range.Start)
@@ -168,7 +169,12 @@ func (s *Server) dispatch(req request, output *[]json.RawMessage) (any, error) {
 					return nil, invalid("invalid evaluation selection")
 				}
 			}
-			return doc.evaluate(offset, end), nil
+			if req.Method == "ccgo/evaluate" {
+				return doc.evaluate(offset, end), nil
+			}
+			inspection := doc.inspect(cursorOffset)
+			inspection.Evaluable = doc.canEvaluate(offset, end)
+			return inspection, nil
 		}
 		switch req.Method {
 		case "textDocument/hover":

@@ -17,16 +17,32 @@ type Evaluation struct {
 }
 
 type EvaluationTarget struct {
-	Range  Range  `json:"range"`
-	Status string `json:"status"`
+	Range     Range  `json:"range"`
+	Status    string `json:"status"`
+	Evaluable bool   `json:"evaluable"`
 }
 
-func (d *document) evaluate(start, end int) Evaluation {
+func (d *document) evaluationOffsets(start, end int) (int, int) {
 	if start != end {
 		selection := d.text[start:end]
 		left := strings.TrimLeftFunc(selection, unicode.IsSpace)
 		start += len(selection) - len(left)
 		end = start + len(strings.TrimRightFunc(left, unicode.IsSpace))
+	}
+	return start, end
+}
+
+func (d *document) canEvaluate(start, end int) bool {
+	selected := start != end
+	start, end = d.evaluationOffsets(start, end)
+	return (!selected || start != end) && interpreter.CanEvaluate(d.result, start, end)
+}
+
+func (d *document) evaluate(start, end int) Evaluation {
+	selected := start != end
+	start, end = d.evaluationOffsets(start, end)
+	if selected && start == end {
+		return Evaluation{URI: d.uri, Version: d.version, Range: Range{Start: d.position(start), End: d.position(end)}, Values: []typecheck.Value{}, Error: "Select a complete expression."}
 	}
 	value := interpreter.Evaluate(d.result, start, end)
 	result := Evaluation{URI: d.uri, Version: d.version, Values: value.Values, Error: value.Error, Range: Range{Start: d.position(start), End: d.position(end)}}
@@ -43,7 +59,7 @@ func (d *document) evaluationTargets() []EvaluationTarget {
 	if d.evalTargets == nil {
 		d.evalTargets = []EvaluationTarget{}
 		for _, target := range interpreter.Targets(d.result) {
-			d.evalTargets = append(d.evalTargets, EvaluationTarget{Range: d.sourceRange(target.Span), Status: string(target.Status)})
+			d.evalTargets = append(d.evalTargets, EvaluationTarget{Range: d.sourceRange(target.Span), Status: string(target.Status), Evaluable: target.Evaluable})
 		}
 	}
 	return d.evalTargets

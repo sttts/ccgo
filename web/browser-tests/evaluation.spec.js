@@ -36,6 +36,17 @@ async function goToLine(page, location) {
   await field.press("Enter");
 }
 
+async function delayChanges(page) {
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message, ...options) {
+      if (message?.method === "textDocument/didChange")
+        setTimeout(() => send.call(this, message, ...options), 400);
+      else send.call(this, message, ...options);
+    };
+  });
+}
+
 test("Shift+Enter keeps separate inline results without changing source", async ({
   page,
 }, testInfo) => {
@@ -88,9 +99,10 @@ test("open terms show inline errors while independent values still run", async (
     "package demo\nvar unfinished int = ?\nvar dependent = unfinished\nvar answer = 42\n",
   );
   await goToLine(page, "2:5");
-  await page
-    .getByRole("button", { name: "Evaluate current term", exact: true })
-    .click();
+  await expect(
+    page.getByRole("button", { name: "Evaluate current term", exact: true }),
+  ).toBeDisabled();
+  await input(page).press("Shift+Enter");
   await expect(results(page)).toContainText(
     "cannot evaluate an incomplete term",
   );
@@ -107,14 +119,7 @@ test("open terms show inline errors while independent values still run", async (
 test("Shift+Enter waits for real pending checks and edits invalidate results", async ({
   page,
 }) => {
-  await page.addInitScript(() => {
-    const send = Worker.prototype.postMessage;
-    Worker.prototype.postMessage = function (message, ...options) {
-      if (message?.method === "textDocument/didChange")
-        setTimeout(() => send.call(this, message, ...options), 400);
-      else send.call(this, message, ...options);
-    };
-  });
+  await delayChanges(page);
   await page.goto("./");
   await open(page, "var answer = 40 + 2\n");
   await input(page).press("ControlOrMeta+A");
@@ -213,4 +218,62 @@ test("inline results follow scrolling and stay inside the resized editor", async
       editor.x + editor.width + 1,
     );
   }).toPass();
+});
+
+test("Play is enabled only for a checked term or complete evaluable selection", async ({
+  page,
+}) => {
+  await page.goto("./");
+  const source =
+    'package demo\n// comment\nvar answer = 42\n\nfunc Incomplete(x int) int { return x + ? }\nvar text = "ok"\nvar wrong int = "no"\n';
+  await open(page, source);
+  const play = page.getByRole("button", {
+    name: "Evaluate current term",
+    exact: true,
+  });
+  for (const location of ["1:4", "2:5", "4:1", "5:5", "7:10"]) {
+    await goToLine(page, location);
+    await expect(play).toBeDisabled();
+  }
+  await goToLine(page, "3:5");
+  await expect(play).toBeEnabled();
+  for (let i = 0; i < 3; i++) await input(page).press("Shift+ArrowRight");
+  await expect(play).toBeDisabled();
+  await goToLine(page, "3:14");
+  await input(page).press("Shift+ArrowRight");
+  await input(page).press("Shift+ArrowRight");
+  await expect(play).toBeEnabled();
+  await play.click();
+  await expect(results(page)).toContainText("42 : int");
+  const column =
+    source.split("\n")[4].indexOf("return x") + "return ".length + 1;
+  await goToLine(page, `5:${column}`);
+  await input(page).press("Shift+ArrowRight");
+  await expect(play).toBeEnabled();
+  await play.click();
+  await expect(page.locator(".evaluation-value").last()).toHaveText("x : int");
+});
+
+test("typing inside an evaluated term immediately removes its output and disables Play until checked", async ({
+  page,
+}) => {
+  await delayChanges(page);
+  await page.goto("./");
+  await open(page, "var answer = 40 + 2");
+  await goToLine(page, "1:16");
+  await input(page).press("Shift+Enter");
+  await expect(results(page)).toContainText("answer = 42 : int");
+  await input(page).press("ArrowLeft");
+  await page.keyboard.insertText("1");
+  await expect(results(page)).toHaveCount(0);
+  const play = page.getByRole("button", {
+    name: "Evaluate current term",
+    exact: true,
+  });
+  await expect(play).toBeDisabled();
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await expect(play).toBeEnabled();
+  await expect(results(page)).toHaveCount(0);
+  await play.click();
+  await expect(results(page)).toContainText("answer = 412 : int");
 });

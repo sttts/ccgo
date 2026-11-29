@@ -16,6 +16,34 @@ type Value struct {
 // Evaluate reduces a complete source expression or declaration in its checked
 // lexical context. Errors elsewhere in the document do not prevent evaluation.
 func (r *Result) Evaluate(span parser.Span) ([]Value, error) {
+	terms, err := r.evaluationTerms(span)
+	if err != nil {
+		return nil, err
+	}
+	var values []Value
+	for _, value := range terms {
+		k := &kernel{remaining: conversionBudget}
+		result := Value{Name: value.name, Value: k.format(value.value, 0), Type: k.format(value.typ, 0)}
+		if k.exhausted {
+			return nil, fmt.Errorf("evaluation exceeded the reduction budget")
+		}
+		values = append(values, result)
+	}
+	return values, nil
+}
+
+// CanEvaluate checks the same prerequisites as Evaluate without reducing terms.
+func (r *Result) CanEvaluate(span parser.Span) bool {
+	_, err := r.evaluationTerms(span)
+	return err == nil
+}
+
+type evaluationTerm struct {
+	name       string
+	value, typ term
+}
+
+func (r *Result) evaluationTerms(span parser.Span) ([]evaluationTerm, error) {
 	var selected *Info
 	for i := range r.Infos {
 		info := &r.Infos[i]
@@ -50,25 +78,20 @@ func (r *Result) Evaluate(span parser.Span) ([]Value, error) {
 			}
 		}
 	}
-	format := func(name string, value, typ term) (Value, error) {
+	checked := func(name string, value, typ term) (evaluationTerm, error) {
 		if value == nil || uncertain(value) || uncertain(typ) {
-			return Value{}, fmt.Errorf("cannot evaluate a term with unresolved values or types")
+			return evaluationTerm{}, fmt.Errorf("cannot evaluate a term with unresolved values or types")
 		}
-		k := &kernel{remaining: conversionBudget}
-		result := Value{Name: name, Value: k.format(value, 0), Type: k.format(typ, 0)}
-		if k.exhausted {
-			return Value{}, fmt.Errorf("evaluation exceeded the reduction budget")
-		}
-		return result, nil
+		return evaluationTerm{name: name, value: value, typ: typ}, nil
 	}
 	if len(names) == 0 {
-		value, err := format("", selected.value, selected.typ)
+		value, err := checked("", selected.value, selected.typ)
 		if err != nil {
 			return nil, err
 		}
-		return []Value{value}, nil
+		return []evaluationTerm{value}, nil
 	}
-	var values []Value
+	var values []evaluationTerm
 	for _, name := range names {
 		if name.Name == "_" {
 			continue
@@ -77,7 +100,7 @@ func (r *Result) Evaluate(span parser.Span) ([]Value, error) {
 		if binding == nil || binding.status != Checked || binding.typeState != Checked {
 			return nil, fmt.Errorf("%s has no checked value", name.Name)
 		}
-		value, err := format(name.Name, binding.value, binding.typ)
+		value, err := checked(name.Name, binding.value, binding.typ)
 		if err != nil {
 			return nil, err
 		}
