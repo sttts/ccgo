@@ -21,9 +21,20 @@ examples. Seven goals are exercises, with hints and solutions
 in the same file. Existing browser drafts are restored when you return.
 
 Use **New file** to create a named `.ccgo` file, then switch between your
-files, the tutorial and examples in the file selector. Files are saved in
+files, the tutorial and examples in the Explorer or file selector. Files are saved in
 this browser; **Download** exports the current file. New files join an open
 project, or start a local `playground` module when no project is open.
+
+The Explorer shows source folders on the left. Files open in separate tabs,
+including files reached through imports, proof goals and F12. Each file
+retains its edits, undo history and cursor while switching tabs. Closing a
+tab keeps the file in the Explorer; open tabs and source text are restored
+after reloading. **Open file** also accepts several files at once.
+
+Use the browser's Back and Forward buttons, the editor's arrow buttons or
+Alt+Left/Right to return to earlier files and cursor positions. This also
+works for definition jumps within one file. Monaco remains the unmodified
+npm package; ccgo's Explorer, tabs and navigation use its public APIs.
 
 The context pane groups visible bindings under **Local**, **Axioms**,
 **Current File**, **Package** and one collapsible row per import. Local stays

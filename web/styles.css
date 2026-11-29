@@ -22,6 +22,7 @@
   --error: #c44840;
   --success: #367651;
   --right-width: 400px;
+  --explorer-width: 210px;
   --code-font: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
 }
 * {
@@ -224,10 +225,142 @@ kbd {
 }
 .workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 5px minmax(300px, var(--right-width));
+  grid-template-columns: var(--explorer-width) minmax(0, 1fr) 5px minmax(
+      300px,
+      var(--right-width)
+    );
   min-height: 0;
   flex: 1;
   background: var(--surface);
+}
+body[data-explorer="false"] .workspace {
+  grid-template-columns: minmax(0, 1fr) 5px minmax(300px, var(--right-width));
+}
+.explorer {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  border-right: 1px solid var(--border);
+  background: var(--raised);
+}
+.explorer-header {
+  padding: 0 10px 0 16px;
+  font-weight: 600;
+}
+.explorer-header .icon-button {
+  width: 27px;
+  height: 27px;
+  font-size: 1.2rem;
+}
+.file-tree {
+  flex: 1;
+  overflow: auto;
+  padding: 10px 6px;
+  font-size: 0.8125rem;
+}
+.file-tree summary {
+  padding: 6px 4px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-tree [role="group"] {
+  margin-left: 12px;
+  border-left: 1px solid var(--border);
+  padding-left: 4px;
+}
+.explorer-file {
+  display: block;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: inherit;
+}
+.explorer-file:hover,
+.explorer-file[aria-selected="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.explorer-note {
+  margin: 0;
+  padding: 12px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.6875rem;
+  line-height: 1.6;
+}
+.editor-tabs {
+  display: flex;
+  flex-shrink: 0;
+  min-height: 39px;
+  overflow-x: auto;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--border);
+  scrollbar-width: thin;
+}
+.editor-tab {
+  display: flex;
+  align-items: stretch;
+  flex-shrink: 0;
+  max-width: 240px;
+  border-right: 1px solid var(--border);
+  border-top: 2px solid transparent;
+}
+.editor-tab.active {
+  background: var(--surface);
+  border-top-color: var(--accent);
+}
+.editor-tab button {
+  border: 0;
+  background: transparent;
+  font-size: 0.8125rem;
+}
+.editor-tab [role="tab"] {
+  min-width: 0;
+  padding: 10px 6px 10px 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.editor-tab .close-tab {
+  width: 28px;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.editor-tab .close-tab:hover {
+  color: var(--text);
+  background: var(--accent-soft);
+}
+.source-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 33px;
+  flex-shrink: 0;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--border);
+}
+.navigation-button {
+  width: 25px;
+  height: 25px;
+  font-size: 1rem;
+}
+.filename {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  color: var(--muted);
 }
 .source-pane,
 .inspector {
@@ -246,26 +379,6 @@ kbd {
   background: var(--chrome);
   flex-shrink: 0;
   font-size: 0.875rem;
-}
-.source-header {
-  padding-right: 8px;
-}
-.file-tab {
-  height: 100%;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 0 18px;
-  background: var(--surface);
-  border-right: 1px solid var(--border);
-  border-top: 2px solid var(--accent);
-  font-size: 0.875rem;
-}
-.file-icon {
-  font-family: var(--code-font);
-  color: #4d7d9b;
-  font-size: 0.8125rem;
-  font-weight: 600;
 }
 .compact {
   font-size: 0.8125rem;
@@ -849,6 +962,7 @@ body.dark .error-banner {
   }
   :root {
     --right-width: 340px;
+    --explorer-width: 170px;
   }
   .toolbar {
     padding: 0 12px;
@@ -911,6 +1025,10 @@ body.dark .error-banner {
     display: flex;
     flex-direction: column;
     flex: none;
+  }
+  .explorer {
+    max-height: 220px;
+    border-bottom: 1px solid var(--border);
   }
   .source-pane {
     height: 55dvh;

@@ -30,6 +30,7 @@ test("new documents open the complete tutorial at the beginning", async ({
   await expect(page.locator("#problem-count")).toHaveText("0");
   await expect(page.locator("#cursor-position")).toHaveText("Ln 1, Col 1");
   await expect(page.locator(".view-lines")).toContainText("WELCOME TO CCGO");
+  await page.getByRole("button", { name: "Files", exact: true }).click();
   await page.setViewportSize({ width: 900, height: 900 });
   await expect(
     page
@@ -366,7 +367,11 @@ test("typing, undo and reload preserve an editable draft", async ({ page }) => {
   );
   await page.getByLabel("Load an example").selectOption("dependent");
   await expect(page.locator("#goal-count")).toHaveText("2");
+  await page.getByRole("tab", { name: "identity.ccgo", exact: true }).click();
+  await expect(page.locator("#check-status")).toHaveText("Checked");
   await input.press("ControlOrMeta+Z");
+  await expect(page.locator("#check-status")).toHaveText("1 error");
+  await input.press("ControlOrMeta+Shift+Z");
   await expect(page.locator("#check-status")).toHaveText("Checked");
   await expect(page.locator("#save-status")).toHaveText(
     "Saved in this browser",
@@ -400,7 +405,7 @@ test("theme, source download and mobile layout remain usable", async ({
   await expect(page.locator("body")).toHaveClass(/\bdark\b/);
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download", exact: true }).click();
-  expect((await downloadPromise).suggestedFilename()).toBe("program.ccgo");
+  expect((await downloadPromise).suggestedFilename()).toBe("identity.ccgo");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator(".monaco-editor")).toBeVisible();
   await expect(page.locator("#expected-type")).toBeVisible();
@@ -530,4 +535,182 @@ test("local folders resolve transitive proofs and invalid folders preserve the d
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
+});
+
+async function goToLine(page, target) {
+  const input = page.getByRole("textbox", {
+    name: "ccgo source editor",
+    exact: true,
+  });
+  await input.press("Control+g");
+  await page.locator(".quick-input-widget input").fill(`:${target}`);
+  await page.locator(".quick-input-widget input").press("Enter");
+}
+
+test("Explorer and tabs follow definitions and browser back restores the exact source position", async ({
+  page,
+}) => {
+  await load(page);
+  await page.getByLabel("Load an example").selectOption("imports");
+  await expect(page.locator("#check-status")).toHaveText(
+    "1 incomplete dependency",
+  );
+  await expect(
+    page.getByRole("tree", { name: "Files", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("tab", { name: "tutorial.ccgo", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("treeitem", { name: "logic", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("treeitem", { name: "logic", exact: true })
+    .press("ArrowLeft");
+  await expect(
+    page.getByRole("treeitem", { name: "logic", exact: true }),
+  ).toHaveAttribute("aria-expanded", "false");
+  await goToLine(page, "7:24");
+  await page
+    .getByRole("textbox", { name: "ccgo source editor", exact: true })
+    .press("F12");
+  await expect(page.locator("#filename")).toHaveText("logic/identity.ccgo");
+  await expect(page.locator("#cursor-position")).toHaveText("Ln 3, Col 6");
+  await expect(
+    page.getByRole("treeitem", { name: "logic", exact: true }),
+  ).toHaveAttribute("aria-expanded", "true");
+  await expect(
+    page.getByRole("tab", { name: "main.ccgo", exact: true }),
+  ).toHaveCount(1);
+  await expect(
+    page.getByRole("tab", { name: "identity.ccgo", exact: true }).last(),
+  ).toHaveAttribute("aria-selected", "true");
+  await page.goBack();
+  await expect(page.locator("#filename")).toHaveText("main.ccgo");
+  await expect(page.locator("#cursor-position")).toHaveText("Ln 7, Col 24");
+  await page.reload();
+  await expect(page.locator("#cursor-position")).toHaveText("Ln 7, Col 24");
+  await page.goForward();
+  await expect(page.locator("#filename")).toHaveText("logic/identity.ccgo");
+  await expect(page.locator("#cursor-position")).toHaveText("Ln 3, Col 6");
+  await page.getByRole("treeitem", { name: "main.ccgo", exact: true }).click();
+  await expect(page.locator(".ccgo-glyph-goal")).toBeVisible();
+  await page.locator(".ccgo-glyph-goal").click();
+  await expect(page.locator("#selection-status")).toHaveText("Open goal");
+  await page
+    .getByRole("button", { name: "Navigate back", exact: true })
+    .click();
+  await expect(page.locator("#filename")).toHaveText("main.ccgo");
+  await expect(page.locator("#cursor-position")).toHaveText("Ln 7, Col 24");
+  await page
+    .getByRole("button", { name: "Close logic/identity.ccgo", exact: true })
+    .click();
+  await page.goForward();
+  await expect(page.locator("#filename")).toHaveText("logic/identity.ccgo");
+  await expect(page.locator("#cursor-position")).toHaveText("Ln 4, Col 12");
+  await expect(
+    page.getByRole("tab", { name: "main.ccgo", exact: true }),
+  ).toHaveCount(1);
+});
+
+test("multiple uploaded files keep their own tabs, undo and reload state", async ({
+  page,
+}) => {
+  await page.goto("./");
+  await page.locator("#file-input").setInputFiles([
+    {
+      name: "first.ccgo",
+      mimeType: "text/plain",
+      buffer: Buffer.from("var first int = 1\n"),
+    },
+    {
+      name: "second.ccgo",
+      mimeType: "text/plain",
+      buffer: Buffer.from("var second int = 2\n"),
+    },
+  ]);
+  await expect(page.locator("#filename")).toHaveText("first.ccgo");
+  const input = page.getByRole("textbox", {
+    name: "ccgo source editor",
+    exact: true,
+  });
+  await input.press("ControlOrMeta+A");
+  await page.keyboard.insertText("var first int = 42");
+  await page.getByRole("tab", { name: "second.ccgo", exact: true }).click();
+  await expect(page.locator(".view-lines")).toContainText("var second int = 2");
+  await page.getByRole("tab", { name: "first.ccgo", exact: true }).click();
+  await expect(page.locator(".view-lines")).toContainText("var first int = 42");
+  await input.press("ControlOrMeta+Z");
+  await expect(page.locator(".view-lines")).not.toContainText("42");
+  await input.press("ControlOrMeta+Shift+Z");
+  await expect(page.locator(".view-lines")).toContainText("var first int = 42");
+  await page.reload();
+  await expect(
+    page.getByRole("tab", { name: "first.ccgo", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  await expect(
+    page.getByRole("tab", { name: "second.ccgo", exact: true }),
+  ).toHaveCount(1);
+  await expect(page.locator(".view-lines")).toContainText("var first int = 42");
+  await page
+    .getByRole("button", { name: "Close first.ccgo", exact: true })
+    .click();
+  await page.getByRole("treeitem", { name: "first.ccgo", exact: true }).click();
+  await expect(page.locator(".view-lines")).toContainText("var first int = 42");
+});
+
+test("same-file definitions and editor shortcuts use browser navigation", async ({
+  page,
+}) => {
+  await page.goto("./");
+  await openSource(
+    page,
+    "package demo\nvar original = 42\nfunc F(value int) int { return original + value }\n",
+  );
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await goToLine(page, "3:32");
+  await expect(page.locator("#cursor-position")).toHaveText("Ln 3, Col 32");
+  await page.goBack();
+  await expect(page.locator("#cursor-position")).toHaveText("Ln 1, Col 1");
+  await page.goForward();
+  await expect(page.locator("#cursor-position")).toHaveText("Ln 3, Col 32");
+  const input = page.getByRole("textbox", {
+    name: "ccgo source editor",
+    exact: true,
+  });
+  await input.press("F12");
+  await expect(page.locator("#cursor-position")).toHaveText("Ln 2, Col 5");
+  await input.press("Alt+ArrowLeft");
+  await expect(page.locator("#cursor-position")).toHaveText("Ln 3, Col 32");
+  await input.press("Alt+ArrowRight");
+  await expect(page.locator("#cursor-position")).toHaveText("Ln 2, Col 5");
+  await page.goBack();
+  await expect(page.locator("#cursor-position")).toHaveText("Ln 3, Col 32");
+  await page
+    .getByRole("treeitem", { name: "tutorial.ccgo", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Navigate forward", exact: true }),
+  ).toBeDisabled();
+});
+
+test("closing every tab keeps sources available and allows creating another file", async ({
+  page,
+}) => {
+  await page.goto("./");
+  await page
+    .getByRole("button", { name: "Close tutorial.ccgo", exact: true })
+    .click();
+  await expect(page.locator("#filename")).toHaveText("No file open");
+  await expect(page.locator("#check-status")).toHaveText(
+    "Open or create a file",
+  );
+  await page.getByRole("button", { name: "New file", exact: true }).click();
+  await page.getByRole("button", { name: "Create file", exact: true }).click();
+  await expect(page.locator("#filename")).toHaveText("untitled.ccgo");
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await page
+    .getByRole("treeitem", { name: "tutorial.ccgo", exact: true })
+    .click();
+  await expect(page.locator("#check-status")).toHaveText("7 open goals");
 });

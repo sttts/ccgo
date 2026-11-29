@@ -1,6 +1,9 @@
 import { monaco } from "./monaco.js";
 import { LanguageClient } from "./client.js";
 import { ContextView } from "./context.js";
+import { Workspace } from "./workspace.mjs";
+import { Navigation } from "./navigation.mjs";
+import { FileNavigation } from "./files.js";
 import { defaultExample, examples } from "./examples.js";
 import { editorRange, protocolPosition, RevisionQueue } from "./protocol.mjs";
 import {
@@ -13,22 +16,28 @@ import {
 import "./styles.css";
 
 const $ = (id) => document.getElementById(id);
-const storageKey = "ccgo.playground.v1";
-const stored = readStorage(storageKey, null);
-const draft = stored?.draft ?? {
-  source: stored?.source ?? examples[defaultExample].source,
-  filename: stored?.filename || examples[defaultExample].filename,
-  example: stored?.example ?? defaultExample,
-  position: stored?.position,
-};
-let project = stored?.project ?? null;
-let activeFile = Object.hasOwn(project?.files ?? {}, stored?.activeFile)
-  ? stored.activeFile
+const storageKey = "ccgo.workspace.v2";
+const workspace = new Workspace(
+  readStorage(storageKey, null),
+  readStorage("ccgo.playground.v1", null),
+  {
+    source: examples[defaultExample].source,
+    filename: examples[defaultExample].filename,
+    example: defaultExample,
+  },
+);
+const historyLocation = history.state?.ccgo?.location;
+if (historyLocation?.id && workspace.documents[historyLocation.id])
+  workspace.open(historyLocation.id);
+let project = workspace.project;
+let activeFile = workspace.document?.projectId
+  ? workspace.document.filename
   : null;
-let currentExample = activeFile ? "" : draft.example;
-let filename = activeFile || draft.filename;
-const projectModels = new Map();
-const viewStates = new Map();
+let currentExample = workspace.document?.example ?? "";
+let filename = workspace.document?.filename ?? "";
+const models = new Map();
+let navigation;
+let changingDocument = false;
 let dark = readStorage(
   "ccgo.theme",
   matchMedia("(prefers-color-scheme: dark)").matches,
@@ -42,13 +51,8 @@ let checkTimer, inspectTimer, saveTimer;
 let diagnostics = [];
 let gutterLines = new Map();
 
-const standaloneModel = monaco.editor.createModel(
-  draft.source,
-  "ccgo",
-  monaco.Uri.parse("file:///program.ccgo"),
-);
-let model = activeFile ? projectModel(activeFile) : standaloneModel;
-let uri = model.uri;
+let model = workspace.document ? documentModel(workspace.document) : null;
+let uri = model?.uri;
 $("editor").replaceChildren();
 const editor = monaco.editor.create($("editor"), {
   model,
@@ -89,17 +93,38 @@ const contextView = new ContextView(
     } catch {}
   },
 );
+const fileNavigation = new FileNavigation(
+  $("file-tree"),
+  $("editor-tabs"),
+  (id) => activateDocument(id),
+  closeTab,
+);
 
 renderFiles();
-$("filename").textContent = filename;
+$("filename").textContent = filename || "No file open";
+$("download-button").disabled = !model;
+$("commands-button").disabled = !model;
 applyTheme();
-editor.setPosition(
-  model.validatePosition(
-    (activeFile ? stored?.position : draft.position) ||
-      model.getPositionAt(startOffset(model.getValue())),
-  ),
-);
+if (workspace.document?.view) editor.restoreViewState(workspace.document.view);
+else if (model)
+  editor.setPosition(
+    model.validatePosition(
+      workspace.document.position ||
+        model.getPositionAt(startOffset(model.getValue())),
+    ),
+  );
+if (historyLocation?.id === workspace.active && historyLocation.selection)
+  applySelection(historyLocation.selection);
 updateCursor(editor.getPosition());
+navigation = new Navigation(
+  navigationLocation,
+  restoreNavigation,
+  (back, forward) => {
+    $("back-button").disabled = !back;
+    $("forward-button").disabled = !forward;
+  },
+);
+setExplorer(readStorage("ccgo.explorer", window.innerWidth > 720));
 
 function startOffset(source) {
   return examples[currentExample]?.startAtTop
@@ -118,18 +143,7 @@ function readStorage(key, fallback) {
 function persist() {
   syncSource();
   try {
-    localStorage.setItem(
-      storageKey,
-      JSON.stringify({
-        source: model.getValue(),
-        position: editor.getPosition(),
-        filename,
-        example: currentExample,
-        draft,
-        project,
-        activeFile,
-      }),
-    );
+    localStorage.setItem(storageKey, JSON.stringify(workspace.snapshot()));
     $("save-status").textContent = "Saved in this browser";
   } catch {
     $("save-status").textContent = "Draft not saved · use Download";
@@ -176,7 +190,7 @@ function pending() {
   goalDecorations.clear();
   gutterDecorations.clear();
   gutterLines.clear();
-  monaco.editor.setModelMarkers(model, "ccgo", []);
+  if (model) monaco.editor.setModelMarkers(model, "ccgo", []);
   if (document.body.dataset.service !== "error")
     status("checking", ready ? "Checking…" : "Starting language service…");
 }
@@ -220,7 +234,7 @@ async function startService() {
         contentChanges: [{ text }],
       });
   });
-  queue.update(model.getVersionId(), model.getValue());
+  if (model) queue.update(model.getVersionId(), model.getValue());
   client = new LanguageClient(
     (method, params) => {
       if (session !== generation) return;
@@ -228,6 +242,7 @@ async function startService() {
         return fatal(new Error(params.message));
       if (
         method !== "textDocument/publishDiagnostics" ||
+        !model ||
         params.uri !== uri.toString()
       )
         return;
@@ -250,13 +265,26 @@ async function startService() {
     if (activeFile) {
       await client.request("ccgo/setWorkspace", {
         files: project.files,
-        rootUri: projectRoot,
+        rootUri: projectURI(project).toString(),
       });
       if (session !== generation) return;
     }
     ready = true;
     document.body.dataset.service = "ready";
-    $("check-button").disabled = false;
+    $("check-button").disabled = !model;
+    if (!model) {
+      status("ready", "Open or create a file");
+      $("expected-type").textContent = "—";
+      $("selection-status").textContent = "No file";
+      $("type-caption").textContent =
+        "Open a file in the Explorer or create a new one.";
+      $("context-list").replaceChildren(empty("No file open."));
+      $("context-count").textContent = "0";
+      $("goal-count").textContent = "0";
+      $("problem-count").textContent = "0";
+      $("goal-list").replaceChildren(empty("No file open."));
+      $("problem-list").replaceChildren(empty("No file open."));
+    }
     queue.flush();
   } catch (error) {
     if (session === generation && error.code !== -32800) fatal(error);
@@ -272,7 +300,8 @@ function queryParams(position = editor.getPosition()) {
 }
 
 async function request(method, position, token, fallback = null) {
-  if (!ready || queue.checked !== model.getVersionId()) return fallback;
+  if (!model || !ready || queue.checked !== model.getVersionId())
+    return fallback;
   try {
     return await client.request(method, queryParams(position), token);
   } catch (error) {
@@ -282,6 +311,7 @@ async function request(method, position, token, fallback = null) {
 }
 
 async function inspect() {
+  if (!model) return;
   // Cursor movement can make a result obsolete without changing the source.
   const ticket = ++cursorRequest;
   const version = model.getVersionId();
@@ -290,7 +320,7 @@ async function inspect() {
     !value ||
     ticket !== cursorRequest ||
     value.version !== version ||
-    version !== model.getVersionId()
+    version !== model?.getVersionId()
   )
     return;
   inspection = value;
@@ -305,18 +335,7 @@ function empty(text) {
 }
 
 function focusRange(range) {
-  const target = editorRange(range);
-  editor.setSelection(
-    new monaco.Selection(
-      target.endLineNumber,
-      target.endColumn,
-      target.startLineNumber,
-      target.startColumn,
-    ),
-  );
-  editor.revealRangeInCenterIfOutsideViewport(target);
-  editor.focus();
-  inspect();
+  if (uri) openLocation({ uri: uri.toString(), range });
 }
 
 function listButton(kind, symbol, text, detail, range) {
@@ -673,7 +692,7 @@ monaco.languages.registerDocumentSymbolProvider("ccgo", {
 });
 
 async function forceCheck() {
-  if (!ready || queue.busy) return;
+  if (!model || !ready || queue.busy) return;
   if (queue.sent !== model.getVersionId()) return queue.flush();
   pending();
   queue.busy = true;
@@ -696,6 +715,7 @@ editor.addAction({
   run: () => $("next-goal-button").click(),
 });
 editor.onDidChangeModelContent(() => {
+  if (!model) return;
   queue?.update(model.getVersionId(), model.getValue());
   pending();
   clearTimeout(checkTimer);
@@ -710,34 +730,55 @@ editor.onDidChangeCursorPosition(({ position }) => {
   clearTimeout(inspectTimer);
   inspectTimer = setTimeout(inspect, 70);
 });
+let blurredLocation;
+editor.onDidBlurEditorText(() => {
+  if (!changingDocument) blurredLocation = navigationLocation();
+});
+editor.onDidFocusEditorText(() => {
+  if (changingDocument || !blurredLocation || !navigation) return;
+  const origin = blurredLocation;
+  blurredLocation = null;
+  const current = navigationLocation();
+  if (origin.id !== current.id || navigation.isCurrent(current)) return;
+  if (JSON.stringify(origin) === JSON.stringify(current)) return;
+
+  // Monaco's native quick navigation previews locations before returning focus.
+  navigation.capture(origin);
+  navigation.push();
+  persist();
+});
 
 function updateCursor(position) {
-  $("cursor-position").textContent =
-    `Ln ${position.lineNumber}, Col ${position.column}`;
+  $("cursor-position").textContent = position
+    ? `Ln ${position.lineNumber}, Col ${position.column}`
+    : "No file";
 }
 
 function syncSource() {
-  if (activeFile) project.files[activeFile] = model.getValue();
-  else
-    Object.assign(draft, {
-      source: model.getValue(),
-      filename,
-      example: currentExample,
-      position: editor.getPosition(),
-    });
+  if (model) workspace.update(model.getValue(), editor.saveViewState());
 }
 
-function projectURI(name) {
-  return monaco.Uri.file(`/workspace/${name}`);
+function projectURI(project, name = "") {
+  return monaco.Uri.file(`/projects/${project.id}/${name}`);
 }
 
-function projectModel(name) {
-  if (!projectModels.has(name))
-    projectModels.set(
-      name,
-      monaco.editor.createModel(project.files[name], "ccgo", projectURI(name)),
+function documentURI(doc) {
+  return doc.projectId
+    ? projectURI(workspace.projects[doc.projectId], doc.filename)
+    : monaco.Uri.file(`/documents/${doc.id}/${doc.filename}`);
+}
+
+function documentModel(doc) {
+  if (!models.has(doc.id))
+    models.set(
+      doc.id,
+      monaco.editor.createModel(
+        workspace.source(doc.id),
+        "ccgo",
+        documentURI(doc),
+      ),
     );
-  return projectModels.get(name);
+  return models.get(doc.id);
 }
 
 function renderFiles() {
@@ -762,35 +803,110 @@ function renderFiles() {
         .sort()
         .map((name) => [`project:${name}`, name]),
     );
-    group("Draft", [["draft", draft.filename]]);
+    if (workspace.lastLoose)
+      group("Draft", [
+        ["draft", workspace.documents[workspace.lastLoose].filename],
+      ]);
   }
+  const loose = Object.values(workspace.documents).filter(
+    (doc) => !doc.projectId,
+  );
+  group(
+    "Files",
+    loose.map((doc) => [`doc:${doc.id}`, doc.filename]),
+  );
   group(
     "Examples",
     Object.entries(examples).map(([key, example]) => [key, example.title]),
   );
   select.value = activeFile
     ? `project:${activeFile}`
-    : currentExample || "draft";
+    : currentExample || (workspace.active ? `doc:${workspace.active}` : "");
+  fileNavigation.render(workspace);
 }
 
-function useModel(next, name) {
-  if (editor.getModel()) viewStates.set(uri.toString(), editor.saveViewState());
+function useModel(doc, selection) {
   clearTimeout(checkTimer);
   clearTimeout(inspectTimer);
   clearTimeout(saveTimer);
-  model = next;
-  uri = model.uri;
-  filename = name;
-  $("filename").textContent = filename;
+  project = workspace.project;
+  activeFile = doc?.projectId ? doc.filename : null;
+  currentExample = doc?.example ?? "";
+  model = doc ? documentModel(doc) : null;
+  uri = model?.uri;
+  filename = doc?.filename ?? "";
+  $("filename").textContent = filename || "No file open";
   editor.setModel(model);
   editor.updateOptions({
     wordWrap: examples[currentExample]?.wordWrap ?? "off",
   });
-  const view = viewStates.get(uri.toString());
-  if (view) editor.restoreViewState(view);
-  else editor.setPosition(model.getPositionAt(startOffset(model.getValue())));
+  if (doc?.view) editor.restoreViewState(doc.view);
+  else if (model)
+    editor.setPosition(model.getPositionAt(startOffset(model.getValue())));
+  if (selection && model) applySelection(selection);
+  $("download-button").disabled = !model;
+  $("commands-button").disabled = !model;
   updateCursor(editor.getPosition());
   renderFiles();
+}
+
+function applySelection(selection) {
+  editor.setSelection(new monaco.Selection(...selection));
+  editor.revealPositionInCenterIfOutsideViewport(editor.getPosition());
+}
+
+function navigationLocation() {
+  syncSource();
+  const selection = editor.getSelection();
+  return {
+    id: workspace.active,
+    selection: selection
+      ? [
+          selection.selectionStartLineNumber,
+          selection.selectionStartColumn,
+          selection.positionLineNumber,
+          selection.positionColumn,
+        ]
+      : null,
+  };
+}
+
+function restoreNavigation(location) {
+  if (location.id && !workspace.documents[location.id]) return;
+  activateDocument(location.id, location.selection, false);
+}
+
+function activateDocument(id, selection, record = true) {
+  if (id && !workspace.documents[id]) return false;
+  changingDocument = true;
+  blurredLocation = null;
+  if (record) navigation?.capture();
+  syncSource();
+  loadRequest++;
+  if (id) workspace.open(id);
+  else workspace.active = null;
+  const previous = model;
+  useModel(workspace.document, selection);
+  if (previous !== model) restartService();
+  else inspect();
+  if (record) navigation?.push();
+  if (model) editor.focus();
+  changingDocument = false;
+  persist();
+  return true;
+}
+
+function closeTab(id) {
+  const active = workspace.active;
+  syncSource();
+  workspace.close(id);
+  const next = workspace.active;
+  workspace.active = active;
+  if (active === id) activateDocument(next);
+  else {
+    renderFiles();
+    persist();
+  }
 }
 
 function restartService() {
@@ -800,61 +916,59 @@ function restartService() {
 
 function selectProjectFile(name) {
   if (!Object.hasOwn(project?.files ?? {}, name)) return false;
-  loadRequest++;
-  syncSource();
-  activeFile = name;
-  currentExample = "";
-  useModel(projectModel(name), name);
-  restartService();
-  persist();
-  return true;
+  return activateDocument(workspace.projectDocument(project.id, name));
 }
 
 function openLocation(location) {
-  if (location.uri !== uri.toString()) {
-    const name = projectFile(location.uri);
-    if (!name || !selectProjectFile(name)) return;
-  }
-  focusRange(location.range);
-}
-
-function projectFile(uri) {
-  return Object.keys(project?.files ?? {}).find(
-    (name) => projectURI(name).toString() === uri,
+  const doc = Object.values(workspace.documents).find(
+    (doc) => documentURI(doc).toString() === location.uri,
   );
+  if (!doc) return false;
+  const { start, end } = location.range;
+  return activateDocument(doc.id, [
+    end.line + 1,
+    end.character + 1,
+    start.line + 1,
+    start.character + 1,
+  ]);
 }
 
 monaco.editor.registerEditorOpener({
   openCodeEditor: (source, resource, selection) => {
-    const name = projectFile(resource.toString());
-    if (!name || !selectProjectFile(name)) return false;
-    if (selection) {
-      if ("startLineNumber" in selection) editor.setSelection(selection);
-      else editor.setPosition(selection);
-      editor.revealPositionInCenter(editor.getPosition());
-    }
+    const doc = Object.values(workspace.documents).find(
+      (doc) => documentURI(doc).toString() === resource.toString(),
+    );
+    if (!doc) return false;
+    const target = !selection
+      ? undefined
+      : "startLineNumber" in selection
+        ? [
+            selection.endLineNumber,
+            selection.endColumn,
+            selection.startLineNumber,
+            selection.startColumn,
+          ]
+        : [
+            selection.lineNumber,
+            selection.column,
+            selection.lineNumber,
+            selection.column,
+          ];
+    activateDocument(doc.id, target);
     editor.focus();
     return true;
   },
 });
 
 function replaceSource(source, name = "program.ccgo", example = "") {
-  loadRequest++;
-  syncSource();
-  activeFile = null;
-  currentExample = example;
-  const switched = model !== standaloneModel;
-  useModel(standaloneModel, name);
-  editor.pushUndoStop();
-  editor.executeEdits("ccgo.load", [
-    { range: model.getFullModelRange(), text: source },
-  ]);
-  editor.pushUndoStop();
-  editor.setPosition(model.getPositionAt(startOffset(source)));
-  editor.revealLineInCenter(editor.getPosition().lineNumber);
+  const id = workspace.addLoose(
+    name,
+    source,
+    example,
+    example ? `example:${example}` : undefined,
+  );
+  activateDocument(id);
   editor.focus();
-  if (switched) restartService();
-  persist();
 }
 
 async function loadProject(files, entry, ticket) {
@@ -869,39 +983,21 @@ async function loadProject(files, entry, ticket) {
     validateOnly: true,
   });
   if (ticket !== loadRequest) return;
-  syncSource();
-  viewStates.set(uri.toString(), editor.saveViewState());
-  editor.setModel(null);
-  for (const previous of projectModels.values()) previous.dispose();
-  projectModels.clear();
-  for (const key of viewStates.keys())
-    if (key.startsWith(projectRoot)) viewStates.delete(key);
-  project = { files };
+  const added = workspace.addProject(files, config.module);
   const name = config.files.includes(entry)
     ? entry
     : config.files.includes("main.ccgo")
       ? "main.ccgo"
       : config.files[0];
-  currentExample = "";
-  activeFile = name;
-  useModel(projectModel(name), name);
-  restartService();
-  persist();
+  activateDocument(workspace.projectDocument(added.id, name));
 }
 
 $("example-select").onchange = async () => {
   const ticket = ++loadRequest;
   const key = $("example-select").value;
   if (key.startsWith("project:")) return selectProjectFile(key.slice(8));
-  if (key === "draft") {
-    syncSource();
-    activeFile = null;
-    currentExample = draft.example;
-    useModel(standaloneModel, draft.filename);
-    restartService();
-    persist();
-    return;
-  }
+  if (key.startsWith("doc:")) return activateDocument(key.slice(4));
+  if (key === "draft") return activateDocument(workspace.lastLoose);
   const example = examples[key];
   if (example.files) {
     try {
@@ -912,7 +1008,7 @@ $("example-select").onchange = async () => {
         renderFiles();
       }
     }
-  } else replaceSource(example.source, example.filename, key);
+  } else replaceSource(example.source, example.filename || `${key}.ccgo`, key);
 };
 $("open-button").onclick = () => $("file-input").click();
 $("new-button").onclick = () => {
@@ -932,10 +1028,9 @@ $("new-file-form").onsubmit = (event) => {
     syncSource();
     const files = project?.files ?? { "ccgo.mod": "module playground\n" };
     const { name, source } = newSourceFile(files, $("new-filename").value);
-    project ??= { files };
-    project.files[name] = source;
-    selectProjectFile(name);
-    editor.setPosition({ lineNumber: 3, column: 1 });
+    const target = project ?? workspace.addProject(files, "playground");
+    target.files[name] = source;
+    activateDocument(workspace.projectDocument(target.id, name), [3, 1, 3, 1]);
     $("new-file-dialog").close();
     editor.focus();
     persist();
@@ -960,18 +1055,25 @@ $("project-input").onchange = async () => {
   }
 };
 $("file-input").onchange = async () => {
-  const file = $("file-input").files[0];
-  if (!file) return;
+  const files = [...$("file-input").files];
+  if (!files.length) return;
   const ticket = ++loadRequest;
-  if (file.size > 8 * 1024 * 1024) {
+  if (files.some((file) => file.size > 8 * 1024 * 1024)) {
     $("save-status").textContent = "File exceeds the 8 MiB limit";
     return;
   }
-  const source = await file.text();
-  if (ticket === loadRequest) replaceSource(source, file.name);
+  const sources = await Promise.all(files.map((file) => file.text()));
+  if (ticket === loadRequest) {
+    const ids = files.map((file, i) =>
+      workspace.addLoose(file.name, sources[i]),
+    );
+    workspace.tabs.push(...ids);
+    activateDocument(ids[0]);
+  }
   $("file-input").value = "";
 };
 $("download-button").onclick = () => {
+  if (!model) return;
   const url = URL.createObjectURL(
     new Blob([model.getValue()], { type: "text/plain;charset=utf-8" }),
   );
@@ -1013,7 +1115,13 @@ $("retry-button").onclick = restartService;
 
 const splitter = $("splitter");
 function resize(width) {
-  const clamped = Math.max(300, Math.min(window.innerWidth - 320, width));
+  const explorerWidth = $("explorer").hidden
+    ? 0
+    : $("explorer").getBoundingClientRect().width;
+  const clamped = Math.max(
+    300,
+    Math.min(window.innerWidth - explorerWidth - 325, width),
+  );
   document.documentElement.style.setProperty("--right-width", `${clamped}px`);
   splitter.setAttribute("aria-valuenow", Math.round(clamped));
 }
@@ -1035,5 +1143,42 @@ splitter.onkeydown = (event) => {
     );
   }
 };
-window.addEventListener("beforeunload", persist);
+function setExplorer(open) {
+  $("explorer").hidden = !open;
+  $("explorer-button").setAttribute("aria-expanded", String(open));
+  document.body.dataset.explorer = String(open);
+  try {
+    localStorage.setItem("ccgo.explorer", JSON.stringify(open));
+  } catch {}
+}
+$("explorer-button").onclick = () => setExplorer($("explorer").hidden);
+$("explorer-new-button").onclick = () => $("new-button").click();
+$("back-button").onclick = () => navigation.back();
+$("forward-button").onclick = () => navigation.forward();
+editor.addAction({
+  id: "ccgo.navigateBack",
+  label: "ccgo: Navigate back",
+  keybindings: [
+    monaco.KeyMod.Alt | monaco.KeyCode.LeftArrow,
+    monaco.KeyMod.WinCtrl | monaco.KeyCode.Minus,
+  ],
+  run: () => {
+    if (!$("back-button").disabled) navigation.back();
+  },
+});
+editor.addAction({
+  id: "ccgo.navigateForward",
+  label: "ccgo: Navigate forward",
+  keybindings: [
+    monaco.KeyMod.Alt | monaco.KeyCode.RightArrow,
+    monaco.KeyMod.WinCtrl | monaco.KeyMod.Shift | monaco.KeyCode.Minus,
+  ],
+  run: () => {
+    if (!$("forward-button").disabled) navigation.forward();
+  },
+});
+window.addEventListener("beforeunload", () => {
+  navigation.capture();
+  persist();
+});
 restartService();

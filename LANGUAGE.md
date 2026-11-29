@@ -1727,6 +1727,23 @@ available. Without a project it starts a local `playground` module.
 The file selector retains the previous draft and all project files.
 Existing filenames are rejected rather than overwritten.
 
+The Explorer displays the loaded projects and their `.ccgo` source folders
+on the left. Each opened source has its own Monaco model and tab, including
+files reached through proof goals and definition navigation. Models keep
+independent undo histories and cursor/scroll state while switching files.
+Closing a tab removes it from the tab bar while retaining its source in the
+Explorer. Opening multiple individual files is supported. Source text,
+project snapshots, tab order and the active file are saved in browser storage;
+older single-draft storage is migrated without discarding its source.
+
+Browser Back and Forward, the editor's navigation arrows and Alt+Left/Right
+share one navigation history. Before a jump, the editor records the source
+file and selection; returning restores that location, reopening a closed
+tab when necessary. The history survives reloads in the same browser tab.
+Separate project IDs keep equally named files in different projects distinct.
+The Explorer, tabs and history are implemented using public Monaco APIs and
+standard browser APIs; Monaco is not forked or patched.
+
 The language service also accepts `ccgo/setWorkspace` with
 `{files: {"ccgo.mod": "module ...", "main.ccgo": "..."}, rootUri:
 "file:///workspace/"}`. Open-document edits update the snapshot and

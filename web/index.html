@@ -73,17 +73,67 @@
       <input
         id="file-input"
         type="file"
+        multiple
         accept=".ccgo,.go,.txt,text/plain"
         hidden
       />
     </div>
     <main id="workspace" class="workspace">
+      <aside id="explorer" class="explorer" aria-label="File explorer">
+        <div class="pane-header explorer-header">
+          <span>Explorer</span>
+          <button
+            id="explorer-new-button"
+            class="icon-button"
+            aria-label="New source file"
+            title="New file"
+          >
+            +
+          </button>
+        </div>
+        <div
+          id="file-tree"
+          class="file-tree"
+          role="tree"
+          aria-label="Files"
+        ></div>
+        <p class="explorer-note">Source files · saved in this browser</p>
+      </aside>
       <section class="source-pane" aria-label="Source code">
-        <div class="pane-header source-header">
-          <div class="file-tab">
-            <span class="file-icon" aria-hidden="true">{ }</span
-            ><span id="filename">program.ccgo</span>
-          </div>
+        <div
+          id="editor-tabs"
+          class="editor-tabs"
+          role="tablist"
+          aria-label="Open files"
+        ></div>
+        <div class="source-tools">
+          <button
+            id="explorer-button"
+            class="text-button compact"
+            aria-controls="explorer"
+            aria-expanded="true"
+          >
+            Files
+          </button>
+          <button
+            id="back-button"
+            class="icon-button navigation-button"
+            aria-label="Navigate back"
+            title="Back (Alt+Left)"
+            disabled
+          >
+            ←
+          </button>
+          <button
+            id="forward-button"
+            class="icon-button navigation-button"
+            aria-label="Navigate forward"
+            title="Forward (Alt+Right)"
+            disabled
+          >
+            →
+          </button>
+          <span id="filename" class="filename">tutorial.ccgo</span>
           <button
             id="commands-button"
             class="text-button compact"
@@ -232,6 +282,8 @@
         <dd><kbd>Ctrl / ⌘ F</kbd> / <kbd>Ctrl / ⌘ H</kbd></dd>
         <dt>Go to definition</dt>
         <dd><kbd>F12</kbd></dd>
+        <dt>Back / forward</dt>
+        <dd><kbd>Alt ←</kbd> / <kbd>Alt →</kbd> or the browser buttons</dd>
         <dt>Go to symbol</dt>
         <dd><kbd>Ctrl / ⌘ Shift O</kbd></dd>
         <dt>Editor commands</dt>
@@ -271,13 +323,16 @@
         New sessions open <code>tutorial.ccgo</code>. Use
         <strong>New file</strong> to name and create your own source file. New
         files join the current project, or start a local
-        <code>playground</code> module. The file selector keeps the tutorial and
-        examples available.
+        <code>playground</code> module. The Explorer and file selector keep the
+        tutorial, examples and your source files available. Click a file to open
+        it in a tab.
       </p>
       <p>
         Drafts and project edits are stored in this browser. Use
-        <strong>Download</strong> to save the current file. Loading a
-        single-file example can be undone in the editor.
+        <strong>Download</strong> to save the current file. Each tab keeps its
+        own undo history while switching files. Closing a tab keeps its source
+        in the Explorer. Browser Back and Forward, the arrow buttons and
+        Alt+Left/Right return to earlier files and cursor positions.
       </p>
       <p class="muted">
         Editor: Monaco · Language implementation: Go ·

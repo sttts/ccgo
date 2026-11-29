@@ -34,15 +34,20 @@ export class Navigation {
     });
   }
 
-  capture() {
-    this.entries[this.index] = this.current();
+  capture(location = this.current()) {
+    this.entries[this.index] = location;
     this.write(false);
+  }
+
+  isCurrent(location) {
+    return (
+      JSON.stringify(location) === JSON.stringify(this.entries[this.index])
+    );
   }
 
   push() {
     const next = this.current();
-    if (JSON.stringify(next) === JSON.stringify(this.entries[this.index]))
-      return;
+    if (this.isCurrent(next)) return;
     this.entries.splice(this.index + 1);
     this.entries.push(next);
     this.index++;
