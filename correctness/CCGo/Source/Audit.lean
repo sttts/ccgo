@@ -1,23 +1,30 @@
-import CCGo.Source.Reduction
-import CCGo.Source.InductiveProps
+import CCGo.Source.Examples
 
 -- The model and hierarchy arguments remain explicit hypotheses. The axioms
 -- audited here are Lean's standard axioms, not new consistency assumptions.
-/-- info: 'CCGo.Source.Model.sound' depends on axioms: [propext] -/
+/-- info: 'CCGo.Source.Model.sound' does not depend on any axioms -/
 #guard_msgs in
 #print axioms CCGo.Source.Model.sound
 
-/-- info: 'CCGo.Source.Model.equalSound' depends on axioms: [propext] -/
+/-- info: 'CCGo.Source.Model.equalSound' does not depend on any axioms -/
 #guard_msgs in
 #print axioms CCGo.Source.Model.equalSound
 
-/-- info: 'CCGo.Source.Model.noClosedChurchFalse' depends on axioms: [propext] -/
+/-- info: 'CCGo.Source.Model.noClosedChurchFalse' does not depend on any axioms -/
 #guard_msgs in
 #print axioms CCGo.Source.Model.noClosedChurchFalse
 
 /-- info: 'CCGo.Source.SetHierarchy.consistent' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms CCGo.Source.SetHierarchy.consistent
+
+/-- info: 'CCGo.Source.World.eliminateDefinitions' does not depend on any axioms -/
+#guard_msgs in
+#print axioms CCGo.Source.World.eliminateDefinitions
+
+/-- info: 'CCGo.Source.World.consistent' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms CCGo.Source.World.consistent
 
 /-- info: 'CCGo.Source.instantiate' does not depend on any axioms -/
 #guard_msgs in

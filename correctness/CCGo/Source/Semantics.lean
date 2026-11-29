@@ -38,21 +38,27 @@ def eval (t : Term X) (ρ : X → V) : V :=
   | .app f x => M.app (eval f ρ) (eval x ρ)
   | .letE _ x b => eval b (extend (eval x ρ) ρ)
 
+private theorem piCongr {a a' b c} (ha : a = a') (hb : ∀ x, M.mem x a → b x = c x) :
+    M.pi a b = M.pi a' c := by subst a'; exact M.piExt hb
+
+private theorem lamCongr {a a' f g} (ha : a = a') (hb : ∀ x, M.mem x a → f x = g x) :
+    M.lam a f = M.lam a' g := by subst a'; exact M.lamExt hb
+
+private theorem appCongr {f g x y} (hf : f = g) (hx : x = y) : M.app f x = M.app g y :=
+  congr (congrArg M.app hf) hx
+
 theorem evalRen (t : Term X) (r : X → Y) (ρ : Y → V) (τ : X → V)
     (h : ∀ x, ρ (r x) = τ x) : M.eval (t.ren r) ρ = M.eval t τ := by
   induction t generalizing Y with
   | var x => exact h x
   | sort => rfl
   | pi _ _ ha hb =>
-    simp only [ren, eval, ha r ρ τ h]
-    exact M.piExt (fun x _ => hb _ _ _ (Option.rec rfl h))
+    exact M.piCongr (ha r ρ τ h) (fun x _ => hb _ _ _ (Option.rec rfl h))
   | lam _ _ ha hb =>
-    simp only [ren, eval, ha r ρ τ h]
-    exact M.lamExt (fun x _ => hb _ _ _ (Option.rec rfl h))
-  | app _ _ hf hx => simp only [ren, eval, hf r ρ τ h, hx r ρ τ h]
+    exact M.lamCongr (ha r ρ τ h) (fun x _ => hb _ _ _ (Option.rec rfl h))
+  | app _ _ hf hx => exact M.appCongr (hf r ρ τ h) (hx r ρ τ h)
   | letE _ _ _ _ hx hb =>
-    simp only [ren, eval, hx r ρ τ h]
-    exact hb _ _ _ (Option.rec rfl h)
+    exact hb _ _ _ (Option.rec (hx r ρ τ h) h)
 
 theorem evalSub (t : Term X) (s : X → Term Y) (ρ : Y → V) (τ : X → V)
     (h : ∀ x, M.eval (s x) ρ = τ x) : M.eval (t.sub s) ρ = M.eval t τ := by
@@ -64,14 +70,13 @@ theorem evalSub (t : Term X) (s : X → Term Y) (ρ : Y → V) (τ : X → V)
   | var x => exact h x
   | sort => rfl
   | pi _ _ ha hb =>
-    simp only [sub, eval, ha s ρ τ h]
-    exact M.piExt (fun x _ => hb _ _ _ (lift h x))
+    exact M.piCongr (ha s ρ τ h) (fun x _ => hb _ _ _ (lift h x))
   | lam _ _ ha hb =>
-    simp only [sub, eval, ha s ρ τ h]
-    exact M.lamExt (fun x _ => hb _ _ _ (lift h x))
-  | app _ _ hf hx => simp only [sub, eval, hf s ρ τ h, hx s ρ τ h]
+    exact M.lamCongr (ha s ρ τ h) (fun x _ => hb _ _ _ (lift h x))
+  | app _ _ hf hx => exact M.appCongr (hf s ρ τ h) (hx s ρ τ h)
   | letE _ _ _ _ hx hb =>
-    simp only [sub, eval, hx s ρ τ h]
+    unfold sub eval
+    rw [hx s ρ τ h]
     exact hb _ _ _ (lift h _)
 
 theorem evalInst (b : Term (Option X)) (a : Term X) (ρ : X → V) :
@@ -123,25 +128,29 @@ mutual
     | .conv e f => exact ⟨(equalSound f ρ h).2 ▸ (equalSound e ρ h).1, (equalSound e ρ h).2⟩
     | .beta _ ht hx =>
       have hx' := sound hx ρ h
-      simp only [eval, M.evalInst, M.beta hx']
-      exact ⟨sound ht _ (M.fitsBind h hx'), trivial⟩
+      constructor
+      · rw [M.evalInst]
+        change M.mem (M.app (M.lam _ _) _) _
+        rw [M.beta hx']
+        exact sound ht _ (M.fitsBind h hx')
+      · exact (M.beta hx').trans (M.evalInst _ _ _).symm
     | .zeta _ hx ht =>
-      simp only [eval, M.evalInst]
-      exact ⟨sound ht _ (M.fitsBind h (sound hx ρ h)), trivial⟩
+      constructor
+      · rw [M.evalInst]
+        exact sound ht _ (M.fitsBind h (sound hx ρ h))
+      · exact (M.evalInst _ _ _).symm
     | .pi ea eb =>
       obtain ⟨ha, e⟩ := equalSound ea ρ h
       refine ⟨M.piMem ha (fun x hx => (equalSound eb _ (M.fitsBind h hx)).1), ?_⟩
-      simp only [eval, ← e]
-      exact M.piExt (fun x hx => (equalSound eb _ (M.fitsBind h hx)).2)
+      exact M.piCongr e (fun x hx => (equalSound eb _ (M.fitsBind h hx)).2)
     | .lam ea _ et =>
       refine ⟨M.lamMem (fun x hx => (equalSound et _ (M.fitsBind h hx)).1), ?_⟩
-      simp only [eval, ← (equalSound ea ρ h).2]
-      exact M.lamExt (fun x hx => (equalSound et _ (M.fitsBind h hx)).2)
+      exact M.lamCongr (equalSound ea ρ h).2 (fun x hx => (equalSound et _ (M.fitsBind h hx)).2)
     | .app ef ex =>
       rw [M.evalInst]
       obtain ⟨hf, he⟩ := equalSound ef ρ h
       obtain ⟨hx, e⟩ := equalSound ex ρ h
-      exact ⟨M.appMem hf hx, by simp only [eval, he, e]⟩
+      exact ⟨M.appMem hf hx, M.appCongr he e⟩
     | .letE _ ex et =>
       obtain ⟨hx, e⟩ := equalSound ex ρ h
       simp only [eval, M.evalInst, ← e]
