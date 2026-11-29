@@ -9,6 +9,7 @@ import (
 type symbol struct {
 	variable
 	value      term
+	definition term
 	status     Status
 	typeState  Status
 	span       parser.Span
@@ -18,6 +19,7 @@ type symbol struct {
 	imported   bool
 	importPath string
 	pkg        *checkedPackage
+	slot       uint64
 	smaller    map[uint64]bool
 }
 
@@ -88,6 +90,9 @@ func (c *checker) refine(env environment, id uint64, value term) environment {
 		updated.Type = c.k.Substitute(updated.Type, replacements)
 		if updated.ID == id {
 			updated.value = value
+		} else if definition := c.k.Definitions[updated.ID]; definition != nil {
+			updated.value = c.k.Substitute(definition, replacements)
+			replacements[updated.ID] = updated.value
 		} else if updated.value != nil {
 			updated.value = c.k.Substitute(updated.value, replacements)
 		}

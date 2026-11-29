@@ -26,11 +26,14 @@ type pendingGoal struct {
 }
 
 type checker struct {
-	result      *Result
-	k           *kernel
-	goals       []pendingGoal
-	loadPackage func(string) (*checkedPackage, error)
-	recursive   *recursionContext
+	result       *Result
+	k            *kernel
+	goals        []pendingGoal
+	loadPackage  func(string) (*checkedPackage, error)
+	recursive    *recursionContext
+	continuation continuation
+	loop         *loopContext
+	breakTarget  continuation
 }
 
 // Check parses and checks source in order, collecting diagnostics and hole goals.
@@ -341,7 +344,7 @@ func (c *checker) parameters(nodes []parser.Parameter, env environment) ([]param
 				c.error(node.Name.Range(), "duplicate-name", "duplicate parameter "+name)
 				state = Invalid
 			} else {
-				env = env.add(&symbol{variable: param, value: param, status: typ.status, typeState: typ.status, span: node.Name.Range(), frame: env.frame})
+				env = env.add(&symbol{variable: param, value: param, slot: param.ID, status: typ.status, typeState: typ.status, span: node.Name.Range(), frame: env.frame})
 			}
 			c.info(node.Name, typ.value, typ.status, env)
 		}
@@ -399,11 +402,36 @@ func (c *checker) declaration(decl parser.Decl, env environment) (environment, S
 		} else {
 			previous := c.recursive
 			context := &recursionContext{self: id, roots: map[uint64]*dataDefinition{}, candidates: map[uint64]bool{}}
+			marked := map[string]bool{}
+			for _, parameter := range node.Signature.Params {
+				if parameter.Recursive && parameter.Name != nil {
+					marked[parameter.Name.Name] = true
+				}
+			}
+			if len(marked) > 1 {
+				c.error(node.Signature.Range(), "recursion-parameter", "mark one decreasing parameter with rec")
+				signatureState = Invalid
+			}
+
 			for _, param := range signature.Params {
 				context.parameters = append(context.parameters, param.ID)
 				if data, ok := c.k.Reduce(param.Type).(*dataType); ok {
 					context.roots[param.ID] = data.Definition
-					context.candidates[param.ID] = true
+					if len(marked) == 0 || marked[param.Name] {
+						context.candidates[param.ID] = true
+					}
+				}
+			}
+			for name := range marked {
+				valid := false
+				for _, p := range signature.Params {
+					if p.Name == name && context.roots[p.ID] != nil {
+						valid = true
+					}
+				}
+				if !valid {
+					c.error(node.Signature.Range(), "recursion-parameter", "rec requires an inductive parameter")
+					signatureState = Invalid
 				}
 			}
 			c.recursive = context
@@ -434,7 +462,7 @@ func (c *checker) declaration(decl parser.Decl, env environment) (environment, S
 	return env, state
 }
 
-func (c *checker) bind(name *parser.Ident, typ, value term, state, typeState Status, env environment) (environment, Status) {
+func (c *checker) bind(name *parser.Ident, typ, value term, state, typeState Status, env environment, mutable ...bool) (environment, Status) {
 	if env.frame == 0 && state == Checked && typeState == Checked {
 		state = c.verify(name.Range(), value, typ)
 	}
@@ -446,11 +474,15 @@ func (c *checker) bind(name *parser.Ident, typ, value term, state, typeState Sta
 		state = Invalid
 	} else if name.Name != "_" {
 		binding := &symbol{variable: variable{ID: c.fresh(), Name: name.Name, Type: typ}, status: state, typeState: typeState, span: name.Range(), frame: env.frame}
+		if env.frame != 0 && len(mutable) > 0 && mutable[0] {
+			binding.slot = binding.ID
+		}
 		if state == Checked && typeState == Checked {
 			if env.frame == 0 {
 				binding.value = &core.Reference{Name: name.Name, Type: typ, Value: value}
 			} else {
 				binding.value = binding.variable
+				binding.definition = value
 				if c.k.Definitions == nil {
 					c.k.Definitions = map[uint64]term{}
 				}

@@ -234,7 +234,7 @@ func (c *checker) patternMatrix(values []judgment, rows []patternRow, expected t
 			env = env.add(&symbol{variable: variable, value: value, status: binding.value.status, typeState: Checked, frame: env.frame, span: binding.pattern.Range(), smaller: smaller})
 			c.info(binding.pattern, typ, binding.value.status, env)
 		}
-		return c.block(&parser.Block{Span: row.clause.Range(), Statements: row.clause.Statements}, expected, env)
+		return c.branchBlock(&parser.Block{Span: row.clause.Range(), Statements: row.clause.Statements}, expected, env)
 	}
 	value := values[column]
 	if !c.k.CanEliminate(value.typ, expected) {

@@ -1,63 +1,8 @@
 package typecheck
 
 import (
-	"github.com/sttts/ccgo/core"
 	"github.com/sttts/ccgo/parser"
 )
-
-func (c *checker) block(node *parser.Block, expected term, env environment) judgment {
-	state := Checked
-	var returned term
-	var bindings []*core.Let
-	startEnv := env
-	previous := node.Range().Start
-	for _, stmt := range node.Statements {
-		c.result.Infos = append(c.result.Infos, Info{Span: parser.Span{Start: previous, End: stmt.Range().Start}, Status: state, scope: env.head, typ: expected})
-		before := env
-		switch stmt := stmt.(type) {
-		case *parser.DeclStmt:
-			var declared Status
-			env, declared = c.declaration(stmt.Decl, env)
-			state = combine(state, declared)
-			for entry := env.head; entry != before.head && entry != nil; entry = entry.parent {
-				if value := c.k.Definitions[entry.symbol.ID]; value != nil {
-					bindings = append(bindings, &core.Let{Binding: entry.symbol.variable, Value: value})
-				}
-			}
-		case *parser.ExprStmt:
-			state = combine(state, c.infer(stmt.Value, env).status)
-		case *parser.ReturnStmt:
-			value := c.values(stmt.Values, expected, env)
-			if returned == nil {
-				returned = value.value
-			}
-			state = combine(state, value.status)
-		case *parser.SwitchStmt:
-			value := c.switchStatement(stmt, expected, env)
-			if returned == nil {
-				returned = value.value
-			}
-			state = combine(state, value.status)
-		}
-		c.info(stmt, expected, state, before)
-		previous = stmt.Range().End
-	}
-	c.result.Infos = append(c.result.Infos, Info{Span: parser.Span{Start: previous, End: node.Range().End}, Status: state, scope: env.head, typ: expected})
-	if returned == nil {
-		span := node.Range()
-		span.Start = span.End
-		span.Start.Offset--
-		span.Start.Column--
-		c.error(span, "missing-return", "function body does not return a value")
-		returned, state = unknown{}, Invalid
-	}
-	for i := len(bindings) - 1; i >= 0; i-- {
-		bindings[i].Body = returned
-		returned = bindings[i]
-	}
-	c.info(node, expected, state, startEnv)
-	return judgment{value: returned, typ: expected, status: state}
-}
 
 func (c *checker) switchStatement(node *parser.SwitchStmt, expected term, env environment) judgment {
 	test := c.infer(node.Value, env)
@@ -119,6 +64,7 @@ func (c *checker) switchStatement(node *parser.SwitchStmt, expected term, env en
 			}
 		}
 		inner, resultType := env, expected
+		inner.frame = c.fresh()
 		if scrutinee, ok := test.value.(variable); ok && len(matches) == 1 {
 			text := "false"
 			if matches[0] == 1 {
@@ -128,7 +74,7 @@ func (c *checker) switchStatement(node *parser.SwitchStmt, expected term, env en
 			inner = c.refine(inner, scrutinee.ID, value)
 			resultType = c.k.Substitute(expected, map[uint64]term{scrutinee.ID: value})
 		}
-		body := c.block(&parser.Block{Span: clause.Range(), Statements: clause.Statements}, resultType, inner)
+		body := c.branchBlock(&parser.Block{Span: clause.Range(), Statements: clause.Statements}, resultType, inner)
 		state = combine(state, body.status)
 		for _, match := range matches {
 			if branches[match] != nil {

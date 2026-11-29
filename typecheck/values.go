@@ -98,7 +98,7 @@ func (c *checker) variableDeclaration(node *parser.VarDecl, env environment) (en
 			bindingTypeState = Incomplete
 		}
 		var declared Status
-		env, declared = c.bind(name, typ, body, state, bindingTypeState, env)
+		env, declared = c.bind(name, typ, body, state, bindingTypeState, env, true)
 		state = combine(state, declared)
 	}
 	c.info(node, value.typ, state, env)

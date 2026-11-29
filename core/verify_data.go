@@ -89,7 +89,7 @@ func (v *verifier) caseTerm(t *Case, env verificationScope) Term {
 			if variable, ok := t.Test.(Variable); ok {
 				eq[variable.ID] = constructed
 			}
-			v.check(arm.Body, v.k.Substitute(t.Motive.Body, eq), v.refined(env, eq))
+			v.branch(arm.Body, t.Motive.Body, env, eq)
 		}
 	case *RecordType:
 		if len(t.Arms) != 1 {
@@ -106,7 +106,7 @@ func (v *verifier) caseTerm(t *Case, env verificationScope) Term {
 		if variable, ok := t.Test.(Variable); ok {
 			replacements[variable.ID] = constructed
 		}
-		v.check(arm.Body, v.k.Substitute(t.Motive.Body, replacements), v.refined(inner, replacements))
+		v.branch(arm.Body, t.Motive.Body, inner, replacements)
 	case *DataType:
 		d := shape.Definition
 		if v.definitions[d] != 2 || len(t.Arms) != len(d.Constructors) {
@@ -147,7 +147,7 @@ func (v *verifier) caseTerm(t *Case, env verificationScope) Term {
 			if variable, ok := t.Test.(Variable); ok {
 				equations[variable.ID] = constructed
 			}
-			v.check(arm.Body, v.k.Substitute(t.Motive.Body, equations), v.refined(inner, equations))
+			v.branch(arm.Body, t.Motive.Body, inner, equations)
 		}
 	default:
 		v.fail("case over a noninductive type")
@@ -180,7 +180,9 @@ func (v *verifier) guard(t Term, self uint64, index int, root uint64, d *DataDef
 	}
 	if let, ok := t.(*Let); ok {
 		v.guard(let.Binding.Type, self, index, root, d, small, false)
-		v.guard(let.Value, self, index, root, d, small, false)
+		if lambda, ok := let.Value.(*FunctionValue); !ok || !v.containsSelf(lambda.Body, self) {
+			v.guard(let.Value, self, index, root, d, small, false)
+		}
 		restore := v.k.definition(let.Binding.ID, let.Value)
 		defer restore()
 		v.guard(let.Body, self, index, root, d, small, false)
@@ -203,6 +205,24 @@ func (v *verifier) guard(t Term, self uint64, index int, root uint64, d *DataDef
 			return
 		}
 	}
+	if app, ok := t.(*Application); ok {
+		if lambda, ok := v.k.Reduce(app.Function).(*FunctionValue); ok && lambda.Self != self && len(lambda.Type.Params) == len(app.Args) && v.containsSelf(lambda.Body, self) {
+			replacements := map[uint64]Term{}
+			for i, p := range lambda.Type.Params {
+				replacements[p.ID] = app.Args[i]
+				v.guard(app.Args[i], self, index, root, d, small, false)
+			}
+			v.guard(v.k.Substitute(lambda.Body, replacements), self, index, root, d, small, false)
+			return
+		}
+	}
+	if variable, ok := t.(Variable); ok {
+		if definition := v.k.Definitions[variable.ID]; definition != nil {
+			v.guard(definition, self, index, root, d, small, false)
+			return
+		}
+	}
+
 	if c, ok := t.(*Case); ok {
 		v.guard(c.Test, self, index, root, d, small, false)
 		v.guard(c.Motive.Parameter.Type, self, index, root, d, small, false)
@@ -247,4 +267,62 @@ func (v *verifier) smaller(t Term, small map[uint64]bool) bool {
 		return v.smaller(t.Function, small)
 	}
 	return false
+}
+
+func (v *verifier) containsSelf(t Term, self uint64) bool {
+	if !v.k.Step() {
+		v.fail("recursion verification budget exhausted")
+	}
+	if variable, ok := t.(Variable); ok {
+		return variable.ID == self
+	}
+	if _, ok := t.(*Reference); ok {
+		return false
+	}
+	for _, child := range termChildren(t) {
+		if v.containsSelf(child, self) {
+			return true
+		}
+	}
+	return false
+}
+
+// CheckRecursion checks structural descent independently of surface annotations.
+// Full Verify additionally checks the function's typing and closed context.
+func CheckRecursion(function *FunctionValue) (err error) {
+	defer func() {
+		if failure := recover(); failure != nil {
+			if e, ok := failure.(verificationError); ok {
+				err = e
+			} else {
+				panic(failure)
+			}
+		}
+	}()
+	v := &verifier{k: &Kernel{Remaining: 100000, Rigid: true}, shaped: map[Term]bool{}}
+	v.shape(function, map[Term]bool{}, 0)
+	if function.Self == 0 {
+		return nil
+	}
+	if function.Decreasing < 0 || function.Decreasing >= len(function.Type.Params) {
+		v.fail("invalid decreasing parameter")
+	}
+	root := function.Type.Params[function.Decreasing]
+	data, ok := v.k.Reduce(root.Type).(*DataType)
+	if !ok {
+		v.fail("recursion requires an inductive parameter")
+	}
+	v.guard(function.Body, function.Self, function.Decreasing, root.ID, data.Definition, map[uint64]bool{}, false)
+	return nil
+}
+
+func (v *verifier) branch(body, result Term, env verificationScope, equations map[uint64]Term) {
+	previous := v.k.Definitions
+	refined := map[uint64]Term{}
+	for id, value := range previous {
+		refined[id] = v.k.Substitute(value, equations)
+	}
+	v.k.Definitions = refined
+	defer func() { v.k.Definitions = previous }()
+	v.check(body, v.k.Substitute(result, equations), v.refined(env, equations))
 }
