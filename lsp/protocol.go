@@ -69,6 +69,8 @@ type Inspection struct {
 	CheckMillis    float64        `json:"checkMillis"`
 	PendingImports int            `json:"pendingImports"`
 	ContextGroups  []ContextGroup `json:"contextGroups"`
+	CheckedRanges  []Range        `json:"checkedRanges"`
+	CheckedLines   []int          `json:"checkedLines"`
 }
 
 type ContextGroup struct {

@@ -200,7 +200,9 @@ test("collapsed tree groups and active folders stay closed across tabs and reloa
   await expect(page.locator("#filename")).toHaveText("logic/identity.ccgo");
   await expect(logic).toHaveAttribute("aria-expanded", "false");
   await expect(
-    page.locator("#file-tree").getByTitle("logic/identity.ccgo", { exact: true }),
+    page
+      .locator("#file-tree")
+      .getByTitle("logic/identity.ccgo", { exact: true }),
   ).toBeHidden();
 });
 
@@ -341,6 +343,60 @@ test("shows actual error underlines and later definitions still check", async ({
   await expect(page.locator(".ccgo-glyph-error")).toHaveCount(0);
 });
 
+test("verified terms are green and complete lines fill the editor width past holes and errors", async ({
+  page,
+}, testInfo) => {
+  await page.goto("./");
+  const source =
+    'package demo\nvar good int = 42 // already complete\nvar open int = ?\nvar wrong int = "bad"\nvar blocked int = open\nvar later int = good + 1\n';
+  await openSource(page, source);
+  await expect(page.locator("#check-status")).toHaveText(
+    "1 error · 1 open goal",
+  );
+  await expect(page.locator(".ccgo-line-checked")).toHaveCount(2);
+  await expect(page.locator(".ccgo-checked-line")).toHaveCount(2);
+  await expect(page.locator(".ccgo-line-goal")).toHaveCount(1);
+  await expect(page.locator(".ccgo-line-error")).toHaveCount(1);
+  const terms = await page
+    .locator(".view-lines .ccgo-checked")
+    .allTextContents();
+  expect(terms.join(" ")).toContain("int");
+  expect(terms.join(" ")).not.toMatch(/bad|blocked|\?/);
+  const background = page.locator(".ccgo-checked-line").first();
+  const fullWidth = await background.boundingBox();
+  const editorWidth = await page.locator(".monaco-editor").boundingBox();
+  expect(fullWidth.width).toBeGreaterThan(editorWidth.width - 120);
+  await expect(background).not.toHaveCSS(
+    "background-color",
+    "rgba(0, 0, 0, 0)",
+  );
+  await expect(page.locator(".ccgo-line-checked").first()).toHaveCSS(
+    "border-left-color",
+    "rgb(54, 118, 81)",
+  );
+  await page.screenshot({ path: testInfo.outputPath("verified-regions.png") });
+  await page.getByRole("button", { name: "Switch to dark theme" }).click();
+  await expect(page.locator(".ccgo-line-checked").first()).toHaveCSS(
+    "border-left-color",
+    "rgb(137, 188, 156)",
+  );
+
+  const input = page.getByRole("textbox", {
+    name: "ccgo source editor",
+    exact: true,
+  });
+  await input.press("ControlOrMeta+A");
+  await page.keyboard.insertText(
+    source.replace("?", "7").replace('"bad"', "8"),
+  );
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await expect(page.locator(".ccgo-line-checked")).toHaveCount(5);
+  await expect(page.locator(".ccgo-checked-line")).toHaveCount(5);
+  await expect(page.locator(".ccgo-glyph-goal, .ccgo-glyph-error")).toHaveCount(
+    0,
+  );
+});
+
 test("dependent branches show different types and contexts", async ({
   page,
 }) => {
@@ -457,6 +513,7 @@ test("typing inside an identifier retains context until the real checker updates
   await expect(local).toContainText("value");
   await expect(file).toHaveAttribute("open", "");
   await expect(page.locator("#context-list")).not.toContainText("Checking");
+  await expect(page.locator(".ccgo-line-checked")).toHaveCount(1);
   await expect(page.locator("#check-status")).toHaveText("1 error");
   await expect(page.locator(".inspector")).toHaveAttribute(
     "aria-busy",
@@ -488,6 +545,7 @@ test("typing inside an identifier retains context until the real checker updates
   await expect(local).toContainText("item");
   await expect(local).not.toContainText("value");
   await expect(file).toHaveAttribute("open", "");
+  await expect(page.locator(".ccgo-line-checked")).toHaveCount(4);
 });
 
 test("each import has a collapsible context row and a direct source opener", async ({
@@ -653,6 +711,7 @@ test("unfinished imports show a gutter question mark and link to the actual proo
     "1 incomplete dependency",
   );
   await expect(page.locator("#goal-count")).toHaveText("0");
+  await expect(page.locator(".ccgo-line-checked")).toHaveCount(0);
   await expect(page.locator("#goal-list")).toContainText(
     "Dependencies are still incomplete",
   );
@@ -679,6 +738,7 @@ test("unfinished imports show a gutter question mark and link to the actual proo
   await expect(page.locator("#check-status")).toHaveText("Checked");
   await openFile(page, "main.ccgo");
   await expect(page.locator("#check-status")).toHaveText("Checked");
+  await expect(page.locator(".ccgo-line-checked")).toHaveCount(2);
   await expect(page.locator("#problem-count")).toHaveText("0");
   await expect(page.locator(".ccgo-glyph-goal")).toHaveCount(0);
   await page.reload();
@@ -702,6 +762,7 @@ test("unfinished imports show a gutter question mark and link to the actual proo
   await expect(page.locator(".ccgo-glyph-error")).toBeVisible();
   await expect(page.locator("#problem-list")).toContainText("invalid-import");
   await expect(page.locator(".ccgo-glyph-goal")).toHaveCount(0);
+  await expect(page.locator(".ccgo-line-checked")).toHaveCount(0);
 });
 
 test("local folders resolve transitive proofs and invalid folders preserve the draft", async ({

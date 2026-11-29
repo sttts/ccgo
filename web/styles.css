@@ -837,6 +837,14 @@ dialog code {
   background: #d5a03313;
   border-bottom: 2px dotted #bd8634;
 }
+.monaco-editor .ccgo-checked,
+.monaco-editor .ccgo-checked-line {
+  background: #3676511c;
+}
+.monaco-editor .ccgo-line-checked {
+  border-left: 4px solid var(--success);
+  margin-left: 3px;
+}
 .monaco-editor .ccgo-glyph {
   display: flex !important;
   align-items: center;
@@ -895,6 +903,13 @@ body.dark .primary-button {
   color: #172838;
   background: #9ac0df;
   border-color: #9ac0df;
+}
+body.dark .monaco-editor .ccgo-checked,
+body.dark .monaco-editor .ccgo-checked-line {
+  background: #47b76b2b;
+}
+.checked-key {
+  color: var(--success);
 }
 body.dark .brand-mark {
   background: #426a88;

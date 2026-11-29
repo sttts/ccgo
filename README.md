@@ -30,6 +30,11 @@ All bundled examples, including the import example's source files, are visible
 under **Examples** from the start. File actions are compact icons in the Explorer
 header; hovering shows their names. Checking runs automatically as you type.
 
+Green backgrounds mark fully checked terms. When all code on a line is checked,
+its background spans the editor width and its gutter turns green. Open goals,
+errors and uses of unfinished definitions stay outside the green regions;
+independent completed parts below them can still be green.
+
 The Explorer shows source folders on the left. Files open in separate tabs,
 including files reached through imports, proof goals and F12. Each file
 retains its edits, undo history and cursor while switching tabs. Closing a

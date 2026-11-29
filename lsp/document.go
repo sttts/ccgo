@@ -14,16 +14,18 @@ import (
 )
 
 type document struct {
-	uri         string
-	version     int
-	text        string
-	lines       []int
-	result      *typecheck.Result
-	checkMillis float64
-	filename    string
-	module      *typecheck.Module
-	rootURI     string
-	coordinates map[string]*document
+	uri          string
+	version      int
+	text         string
+	lines        []int
+	result       *typecheck.Result
+	checkMillis  float64
+	filename     string
+	module       *typecheck.Module
+	rootURI      string
+	coordinates  map[string]*document
+	checked      []Range
+	checkedLines []int
 }
 
 func checkDocument(uri, text string, version int) *document {
@@ -181,7 +183,8 @@ func (d *document) word(offset int) (string, int, int) {
 }
 
 func (d *document) inspect(offset int) Inspection {
-	inspection := Inspection{URI: d.uri, Version: d.version, Status: string(d.result.Status), Context: d.bindings(d.context(offset)), Goals: []Goal{}, CheckMillis: d.checkMillis}
+	regions := d.checkedRanges()
+	inspection := Inspection{URI: d.uri, Version: d.version, Status: string(d.result.Status), Context: d.bindings(d.context(offset)), Goals: []Goal{}, CheckMillis: d.checkMillis, CheckedRanges: regions, CheckedLines: d.checkedLines}
 	if info := d.result.At(offset); info != nil {
 		inspection.Selection = &Selection{Range: d.sourceRange(info.Span), Type: info.Type, Status: string(info.Status)}
 	}
