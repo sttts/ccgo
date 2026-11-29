@@ -26,6 +26,7 @@ type document struct {
 	coordinates  map[string]*document
 	checked      []Range
 	checkedLines []int
+	evalTargets  []EvaluationTarget
 }
 
 func checkDocument(uri, text string, version int) *document {
@@ -205,6 +206,8 @@ func (d *document) inspect(offset int) Inspection {
 		}
 	}
 	inspection.ContextGroups = d.contextGroups(offset)
+	inspection.EvaluationTargets = d.evaluationTargets()
+	inspection.Evaluable = d.canEvaluate(offset, offset)
 	return inspection
 }
 

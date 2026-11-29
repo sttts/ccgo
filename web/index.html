@@ -210,6 +210,15 @@
             </button>
           </div>
           <button
+            id="evaluate-button"
+            class="icon-button navigation-button evaluate-button"
+            aria-label="Evaluate current term"
+            title="Evaluate selected expression or current term (Shift+Enter)"
+            disabled
+          >
+            ▶
+          </button>
+          <button
             id="commands-button"
             class="text-button compact"
             title="Editor commands (F1)"
@@ -300,6 +309,23 @@
         ><span>UTF-8</span>
       </div>
     </footer>
+    <dialog
+      id="evaluation-dialog"
+      class="evaluation-dialog"
+      aria-labelledby="evaluation-heading"
+    >
+      <div class="dialog-heading">
+        <h2 id="evaluation-heading">Evaluation result</h2>
+        <button
+          id="close-evaluation-dialog"
+          class="icon-button"
+          aria-label="Close expanded result"
+        >
+          ×
+        </button>
+      </div>
+      <div id="evaluation-expanded-editor"></div>
+    </dialog>
     <dialog id="new-file-dialog" aria-labelledby="new-file-heading">
       <form id="new-file-form">
         <div class="dialog-heading">
@@ -343,8 +369,9 @@
       </p>
       <p>
         The question-mark arrows above the editor jump to the previous or next
-        open goal, wrapping at the ends. For an unfinished import they open its
-        proof directly. The plain arrows on the left navigate your history.
+        open goal. Each arrow is gray when no goal lies in its direction from
+        the cursor. For an unfinished import they open its proof directly. The
+        plain arrows on the left navigate your history.
       </p>
       <p>
         Green backgrounds mark fully checked terms. Whole checked source lines
@@ -356,9 +383,20 @@
         <code>?</code> marks open goals; red marks errors. Editing removes green
         from the changed region and later code until checking completes again.
       </p>
+      <p>
+        Press <strong>Shift+Enter</strong> to evaluate the current term or
+        declaration, or a selected expression. Its value and type appear below
+        the code without changing the source. A green run arrow also appears in
+        the gutter when hovering over a checked term. Editing invalidates
+        previous results. Play is enabled only for an evaluable term or complete
+        selection. Use a result's <strong>⤢</strong> button for an indented,
+        syntax-highlighted view of its value and type; press Escape to close it.
+      </p>
       <dl class="shortcuts">
         <dt>Completion</dt>
         <dd><kbd>Ctrl Space</kbd></dd>
+        <dt>Evaluate expression / current term</dt>
+        <dd><kbd>Shift Enter</kbd></dd>
         <dt>Find / replace</dt>
         <dd><kbd>Ctrl / ⌘ F</kbd> / <kbd>Ctrl / ⌘ H</kbd></dd>
         <dt>Go to definition</dt>

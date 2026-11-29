@@ -1,6 +1,7 @@
 import { monaco } from "./monaco.js";
 import { LanguageClient } from "./client.js";
 import { ContextView } from "./context.js";
+import { EvaluationView } from "./evaluation.js";
 import { Workspace } from "./workspace.mjs";
 import { Navigation, locationFragment, resolveFragment } from "./navigation.mjs";
 import { FileNavigation } from "./files.js";
@@ -95,6 +96,10 @@ const editor = monaco.editor.create($("editor"), {
 const goalDecorations = editor.createDecorationsCollection();
 const overviewDecorations = editor.createDecorationsCollection();
 const checkedDecorations = editor.createDecorationsCollection();
+const runDecorations = editor.createDecorationsCollection();
+const evaluationView = new EvaluationView(editor);
+let evaluationJob = null;
+let hoveredEvaluation = null;
 const contextView = new ContextView(
   $("context-list"),
   openLocation,
@@ -203,6 +208,9 @@ function status(state, text, millis) {
 }
 
 function pending() {
+  $("evaluate-button").disabled = true;
+  runDecorations.clear();
+  hoveredEvaluation = null;
   inspection = null;
   cursorRequest++;
   inspectorPane.setAttribute(
@@ -249,6 +257,11 @@ function fatal(error) {
   checkedDecorations.clear();
   client?.dispose();
   document.body.dataset.service = "error";
+  $("evaluate-button").disabled = true;
+  if (evaluationJob)
+    finishEvaluation({
+      error: "The language service stopped. Restart it to evaluate this term.",
+    });
   $("error-banner").hidden = false;
   $("error-message").textContent = error.message;
   $("expected-type").textContent = "Unavailable";
@@ -303,6 +316,7 @@ async function startService() {
       diagnostics = params.diagnostics;
       renderProblems();
       inspect();
+      executeEvaluation();
     },
     (error) => {
       if (session === generation) fatal(error);
@@ -348,11 +362,15 @@ function queryParams(position = editor.getPosition()) {
   };
 }
 
-async function request(method, position, token, fallback = null) {
+async function request(method, position, token, fallback = null, extra = {}) {
   if (!model || !ready || queue.checked !== model.getVersionId())
     return fallback;
   try {
-    return await client.request(method, queryParams(position), token);
+    return await client.request(
+      method,
+      { ...queryParams(position), ...extra },
+      token,
+    );
   } catch (error) {
     if (error.code !== -32800 && error.code !== -32801) fatal(error);
     return fallback;
@@ -364,7 +382,13 @@ async function inspect() {
   // Cursor movement can make a result obsolete without changing the source.
   const ticket = ++cursorRequest;
   const version = model.getVersionId();
-  const value = await request("ccgo/inspect", editor.getPosition());
+  const value = await request(
+    "ccgo/inspect",
+    editor.getPosition(),
+    undefined,
+    null,
+    { range: selectionRange() },
+  );
   if (
     !value ||
     ticket !== cursorRequest ||
@@ -375,6 +399,153 @@ async function inspect() {
   inspection = value;
   renderInspection();
 }
+
+function selectionRange(selection = editor.getSelection()) {
+  return selection && !selection.isEmpty()
+    ? {
+        start: {
+          line: selection.startLineNumber - 1,
+          character: selection.startColumn - 1,
+        },
+        end: {
+          line: selection.endLineNumber - 1,
+          character: selection.endColumn - 1,
+        },
+      }
+    : null;
+}
+
+function evaluateTerm(
+  position = editor.getPosition(),
+  selection = editor.getSelection(),
+) {
+  if (!model || !position) return;
+  if (evaluationJob) evaluationView.remove(evaluationJob.key);
+  const selected = selectionRange(selection);
+  const target = inspection?.evaluationTargets.find(
+    ({ range }) =>
+      range.start.line < position.lineNumber &&
+      range.end.line >= position.lineNumber - 1,
+  );
+  const range = selected ??
+    target?.range ?? {
+      start: protocolPosition(position),
+      end: protocolPosition(position),
+    };
+  const line =
+    range.end.line > range.start.line && range.end.character === 0
+      ? range.end.line
+      : range.end.line + 1;
+  evaluationJob = {
+    document: model,
+    version: model.getVersionId(),
+    generation,
+    position: protocolPosition(position),
+    selection: selected,
+    range,
+    key: evaluationView.pending(line),
+  };
+  if (document.body.dataset.service === "error") {
+    finishEvaluation({
+      error: "Restart the language service to evaluate this term.",
+    });
+    return;
+  }
+  if (ready) queue.flush();
+  executeEvaluation();
+}
+
+async function executeEvaluation() {
+  const job = evaluationJob;
+  if (!job || job.sent || !ready || queue.checked !== job.version) return;
+  job.sent = true;
+  try {
+    const result = await client.request("ccgo/evaluate", {
+      textDocument: { uri: job.document.uri.toString() },
+      version: job.version,
+      position: job.position,
+      range: job.selection,
+    });
+    if (
+      job !== evaluationJob ||
+      model !== job.document ||
+      model.getVersionId() !== job.version ||
+      generation !== job.generation
+    )
+      return;
+    finishEvaluation(result);
+  } catch (error) {
+    if (job === evaluationJob) finishEvaluation({ error: error.message });
+  }
+}
+
+function finishEvaluation(result) {
+  const job = evaluationJob;
+  if (!job) return;
+  evaluationJob = null;
+  evaluationView.finish(job.key, {
+    range: result.range ?? job.range,
+    values: result.values ?? [],
+    error: result.error,
+  });
+}
+
+editor.addAction({
+  id: "ccgo.evaluate",
+  label: "ccgo: Evaluate selected expression or current term",
+  keybindings: [monaco.KeyMod.Shift | monaco.KeyCode.Enter],
+  run: () => evaluateTerm(),
+});
+editor.onDidChangeModel(() => {
+  evaluationJob = null;
+  hoveredEvaluation = null;
+  runDecorations.clear();
+});
+editor.onMouseMove(({ target }) => {
+  const line = target.position?.lineNumber;
+  const candidate =
+    ready &&
+    model &&
+    queue.checked === model.getVersionId() &&
+    !overviewLines.has(line)
+      ? inspection?.evaluationTargets.find(
+          ({ range, evaluable }) =>
+            evaluable && range.start.line < line && range.end.line >= line - 1,
+        )
+      : null;
+  if (!candidate) {
+    hoveredEvaluation = null;
+    runDecorations.clear();
+    return;
+  }
+  hoveredEvaluation = {
+    line,
+    position: {
+      lineNumber: candidate.range.start.line + 1,
+      column: candidate.range.start.character + 1,
+    },
+  };
+  runDecorations.set([
+    {
+      range: new monaco.Range(line, 1, line, 1),
+      options: {
+        linesDecorationsClassName: "ccgo-run-glyph",
+        linesDecorationsTooltip: "Evaluate current term (Shift+Enter)",
+      },
+    },
+  ]);
+});
+editor.onMouseLeave(() => {
+  hoveredEvaluation = null;
+  runDecorations.clear();
+});
+editor.onMouseDown(({ target }) => {
+  if (
+    target.type === monaco.editor.MouseTargetType.GUTTER_LINE_DECORATIONS &&
+    hoveredEvaluation?.line === target.position?.lineNumber
+  )
+    evaluateTerm(hoveredEvaluation.position, null);
+});
 
 function empty(text) {
   const node = document.createElement("p");
@@ -459,6 +630,7 @@ function listButton(kind, symbol, text, detail, range) {
 
 function renderInspection() {
   const value = inspection;
+  $("evaluate-button").disabled = !value.evaluable;
   displayedInspectionURI = value.uri;
   checkedRanges = value.checkedRanges;
   checkedLines = value.checkedLines;
@@ -889,6 +1061,7 @@ editor.addAction({
   run: () => $("next-goal-button").click(),
 });
 editor.onDidChangeModelContent(({ changes }) => {
+  evaluationJob = null;
   if (!model) return;
 
   // Revoke the enclosing verified region and its suffix, keeping earlier proofs.
@@ -915,10 +1088,13 @@ editor.onDidChangeModelContent(({ changes }) => {
 editor.onDidChangeCursorPosition(({ position }) => {
   updateCursor(position);
   setGoalNavigation(true);
-  clearTimeout(inspectTimer);
-  inspectTimer = setTimeout(inspect, 70);
 });
 editor.onDidChangeCursorSelection(() => {
+  $("evaluate-button").disabled = true;
+  cursorRequest++;
+  clearTimeout(inspectTimer);
+  inspectTimer = setTimeout(inspect, 70);
+
   if (changingDocument || blurredLocation || !navigation) return;
   clearTimeout(cursorTimer);
   cursorTimer = setTimeout(() => {
@@ -1011,6 +1187,7 @@ function useModel(doc, selection) {
   if (selection && model) applySelection(selection);
   $("download-button").disabled = !model;
   $("commands-button").disabled = !model;
+  $("evaluate-button").disabled = true;
   updateCursor(editor.getPosition());
   renderFiles();
 }
@@ -1234,6 +1411,10 @@ $("theme-button").onclick = () => {
 $("commands-button").onclick = () => {
   editor.focus();
   editor.trigger("ccgo", "editor.action.quickCommand", null);
+};
+$("evaluate-button").onclick = () => {
+  editor.focus();
+  evaluateTerm();
 };
 $("complete-button").onclick = () => {
   editor.focus();

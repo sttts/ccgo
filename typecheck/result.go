@@ -66,6 +66,7 @@ type Info struct {
 	ScopeOnly bool
 	scope     *scope
 	typ       term
+	value     term
 }
 
 type Result struct {

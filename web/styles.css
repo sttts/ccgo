@@ -923,6 +923,86 @@ dialog code {
 .monaco-editor .ccgo-checked-line {
   background: #3676511c;
 }
+.evaluate-button,
+.monaco-editor .ccgo-run-glyph {
+  color: var(--success);
+}
+.monaco-editor .ccgo-run-glyph {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.monaco-editor .ccgo-run-glyph::after {
+  content: "▶";
+  color: var(--success);
+  font-size: 15px;
+}
+.monaco-editor .evaluation-output {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--success);
+  background: var(--accent-soft);
+  color: var(--text);
+  font: 13px/25px var(--code-font);
+}
+.monaco-editor .evaluation-output.error {
+  border-left-color: var(--error);
+}
+.evaluation-content {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  white-space: pre;
+  user-select: text;
+}
+.evaluation-type {
+  color: var(--muted);
+}
+.evaluation-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.evaluation-actions {
+  display: flex;
+  align-self: flex-start;
+  flex-shrink: 0;
+}
+.evaluation-close,
+.evaluation-expand {
+  align-self: flex-start;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  width: 25px;
+  height: 25px;
+  padding: 0;
+}
+.evaluation-expand {
+  color: var(--accent);
+  font-size: 20px;
+}
+.evaluation-dialog {
+  width: min(1050px, calc(100vw - 32px));
+  max-width: none;
+  height: min(800px, 85dvh);
+  padding: 18px;
+}
+.evaluation-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.evaluation-dialog .dialog-heading {
+  flex-shrink: 0;
+}
+#evaluation-expanded-editor {
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--border);
+}
 .ccgo-selected-goal {
   background: #d5a03322;
 }
