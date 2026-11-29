@@ -13,8 +13,9 @@ import (
 // Module checks local .ccgo packages from a ccgo.mod and an in-memory snapshot.
 // Imports never fetch remote code. A check uses one coherent dependency graph.
 type Module struct {
-	Path  string
-	files map[string][]byte
+	Path    string
+	files   map[string][]byte
+	Options CheckOptions
 }
 
 func NewModule(files map[string][]byte) (*Module, error) {
@@ -187,7 +188,7 @@ func (s *moduleCheck) load(importPath string) (*checkedPackage, error) {
 	}
 	globals := (&checker{}).prelude()
 	for _, name := range names {
-		result, final := checkSource(name, s.module.files[name], globals, load)
+		result, final := checkSource(name, s.module.files[name], globals, load, s.module.Options)
 		if result.File.Package == nil || pkg.name != "" && result.File.Package.Name != pkg.name {
 			span := result.File.Range()
 			if result.File.Package != nil {

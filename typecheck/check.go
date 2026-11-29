@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/sttts/ccgo/core"
+	"github.com/sttts/ccgo/goccgo"
 	"github.com/sttts/ccgo/parser"
 )
 
@@ -23,6 +24,7 @@ type pendingGoal struct {
 	hole     *hole
 	scope    *scope
 	expected string
+	proof    *proofGoal
 }
 
 type checker struct {
@@ -34,18 +36,27 @@ type checker struct {
 	continuation continuation
 	loop         *loopContext
 	breakTarget  continuation
+	proof        *proofSession
+	options      CheckOptions
 }
 
 // Check parses and checks source in order, collecting diagnostics and hole goals.
 // It never treats recovered syntax or unfinished definitions as checked values.
 func Check(filename string, src []byte) *Result {
-	result, _ := checkSource(filename, src, environment{}, nil)
+	return CheckWithOptions(filename, src, CheckOptions{})
+}
+
+func CheckWithOptions(filename string, src []byte, options CheckOptions) *Result {
+	result, _ := checkSource(filename, src, environment{}, nil, options)
 	return result
 }
 
-func checkSource(filename string, src []byte, env environment, load func(string) (*checkedPackage, error)) (*Result, environment) {
+func checkSource(filename string, src []byte, env environment, load func(string) (*checkedPackage, error), options CheckOptions) (*Result, environment) {
+	if options.Registry == nil {
+		options.Registry = goccgo.Registry()
+	}
 	file, syntaxErrors := parser.ParseFileWithErrors(filename, src)
-	c := &checker{result: &Result{File: file, Status: Checked}, k: &kernel{}, loadPackage: load}
+	c := &checker{result: &Result{File: file, Status: Checked}, k: &kernel{}, loadPackage: load, options: options}
 	for _, diagnostic := range syntaxErrors {
 		c.error(diagnostic.Range(), "syntax", diagnostic.Message)
 		c.result.Status = Invalid
@@ -78,6 +89,12 @@ func checkSource(filename string, src []byte, env environment, load func(string)
 		c.result.Infos[i].Type = display(c.result.Infos[i].typ)
 	}
 	for _, pending := range c.goals {
+		if pending.proof != nil {
+			if pending.proof.Value == nil {
+				c.result.Goals = append(c.result.Goals, pending.proof.public())
+			}
+			continue
+		}
 		expected := pending.expected
 		if expected == "" {
 			expected = display(pending.hole.Type)
@@ -86,11 +103,20 @@ func checkSource(filename string, src []byte, env environment, load func(string)
 	}
 	slices.SortStableFunc(c.result.Goals, func(a, b Goal) int { return a.Span.Start.Offset - b.Span.Start.Offset })
 	c.result.Bindings = context(env.head)
+	c.result.Infos = slices.DeleteFunc(c.result.Infos, func(info Info) bool { return info.Span.Start.Filename != filename })
+	c.result.ProofStates = slices.DeleteFunc(c.result.ProofStates, func(state ProofState) bool { return state.Span.Start.Filename != filename })
 	slices.SortStableFunc(c.result.Diagnostics, func(a, b Diagnostic) int { return a.Span.Start.Offset - b.Span.Start.Offset })
 	return c.result, env
 }
 
 func (c *checker) fresh() uint64 { return freshIdentity() }
+
+func (c *checker) inferenceMeta(expected term, env environment) *meta {
+	if c.proof != nil {
+		c.proof.allocated++
+	}
+	return &meta{ID: c.fresh(), Type: expected, Allowed: env.allowed()}
+}
 
 func (c *checker) prelude() environment {
 	env := environment{}
@@ -127,8 +153,11 @@ func (c *checker) info(node parser.Node, typ term, state Status, env environment
 func bad() judgment { return judgment{value: unknown{}, typ: unknown{}, status: Invalid} }
 
 func (c *checker) newHole(node *parser.Hole, expected term, env environment, label string) judgment {
+	if c.proof != nil {
+		return c.proof.hole(node, expected, env)
+	}
 	if expected == nil {
-		expected = &meta{ID: c.fresh(), Type: unknown{}, Allowed: env.allowed()}
+		expected = c.inferenceMeta(unknown{}, env)
 	}
 	value := &hole{ID: c.fresh(), Type: expected}
 	c.goals = append(c.goals, pendingGoal{span: node.Range(), hole: value, scope: env.head, expected: label})
@@ -145,6 +174,9 @@ func (c *checker) check(expr parser.Expr, expected term, env environment) judgme
 }
 
 func (c *checker) constrain(value judgment, expected term, expr parser.Expr) judgment {
+	if c.proof != nil && (uncertain(value.typ) || uncertain(expected)) {
+		c.proof.constraints = append(c.proof.constraints, proofConstraint{left: value.typ, right: expected, span: expr.Range()})
+	}
 	if !c.k.Equal(value.typ, expected) {
 		if value.status != Invalid && !uncertain(value.typ) && !uncertainty(expected, false) {
 			message := fmt.Sprintf("expected %s, got %s", display(expected), display(value.typ))
@@ -203,6 +235,8 @@ func (c *checker) expression(expr parser.Expr, env environment, expected term) (
 		c.result.Infos[len(c.result.Infos)-1].value = value.value
 	}()
 	switch node := expr.(type) {
+	case *parser.ByExpr:
+		return c.by(node, expected, env)
 	case *parser.Hole:
 		return c.newHole(node, expected, env, "")
 	case *parser.Ident:
@@ -212,7 +246,11 @@ func (c *checker) expression(expr parser.Expr, env environment, expected term) (
 		}
 		binding := env.lookup(node.Name)
 		if binding == nil {
-			c.error(node.Range(), "unknown-name", "unknown name "+node.Name)
+			name := node.Name
+			if node.DisplayName != "" {
+				name = node.DisplayName
+			}
+			c.error(node.Range(), "unknown-name", "unknown name "+name)
 			return bad()
 		}
 		if binding.pkg != nil {
@@ -222,6 +260,14 @@ func (c *checker) expression(expr parser.Expr, env environment, expected term) (
 		if binding.active {
 			c.error(node.Range(), "recursive-reference", "a recursive function can only be used in a direct call on a structurally smaller argument")
 			return judgment{value: unknown{}, typ: binding.Type, status: Invalid}
+		}
+		if binding.tactic != nil {
+			c.error(node.Range(), "tactic-as-value", "a tactic is an elaboration command, not logical evidence")
+			return bad()
+		}
+		if binding.intrinsic {
+			c.error(node.Range(), "binding-intrinsic", "goccgo.Bind is only available in an extern tactic declaration")
+			return bad()
 		}
 		if binding.prelude && node.Name == "Sort" {
 			c.error(node.Range(), "universe-level", "Sort requires a universe level")
@@ -238,7 +284,11 @@ func (c *checker) expression(expr parser.Expr, env environment, expected term) (
 			value.Open = true
 			return judgment{value: value, typ: binding.Type, status: state}
 		}
-		return judgment{value: binding.value, typ: binding.Type, status: Checked}
+		state := Checked
+		if binding.obligation != nil && uncertain(binding.obligation) {
+			state = Incomplete
+		}
+		return judgment{value: binding.value, typ: binding.Type, status: state}
 	case *parser.Literal:
 		switch node.Kind {
 		case token.INT:
@@ -339,15 +389,19 @@ func (c *checker) parameters(nodes []parser.Parameter, env environment) ([]param
 			name = node.Name.Name
 		}
 		param := parameter{ID: c.fresh(), Name: name, Type: typ.value}
+		key := ""
+		if node.Name != nil && node.Name.DisplayName != "" {
+			key, param.Name = name, node.Name.DisplayName
+		}
 		params = append(params, param)
 		state = combine(state, typ.status)
-		if name != "" && name != "_" {
-			if env.current(name) {
-				c.error(node.Name.Range(), "duplicate-name", "duplicate parameter "+name)
+		if name != "" && param.Name != "_" {
+			if env.current(name) || env.currentDisplay(param.Name) {
+				c.error(node.Name.Range(), "duplicate-name", "duplicate parameter "+param.Name)
 				state = Invalid
 				paramState = Invalid
 			} else {
-				env = env.add(&symbol{variable: param, value: param, slot: param.ID, status: typ.status, typeState: typ.status, span: node.Name.Range(), frame: env.frame})
+				env = env.add(&symbol{variable: param, key: key, value: param, slot: param.ID, status: typ.status, typeState: typ.status, span: node.Name.Range(), frame: env.frame})
 			}
 			c.info(node.Name, typ.value, typ.status, env)
 		}
@@ -365,6 +419,8 @@ func (c *checker) declaration(decl parser.Decl, env environment) (environment, S
 	var typ, value term
 	state, typeState := Checked, Checked
 	switch node := decl.(type) {
+	case *parser.TacticDecl:
+		return c.tacticDeclaration(node, env)
 	case *parser.VarDecl:
 		return c.variableDeclaration(node, env)
 	case *parser.TypeDecl:
@@ -396,11 +452,21 @@ func (c *checker) declaration(decl parser.Decl, env environment) (environment, S
 		}
 		signature, bodyEnv, signatureState := c.signature(node.Signature, env)
 		typ, typeState = signature, signatureState
+		if node.Proof != "" {
+			_, multiple := signature.Result.(*multipleType)
+			if level, ok := c.k.Reduce(c.k.TypeOf(signature.Result)).(universe); !ok || level != 0 || multiple {
+				c.error(node.Signature.Result.Range(), "proof-result", node.Proof+" requires exactly one result inhabiting Prop")
+				signatureState = Invalid
+			}
+		}
 		id := c.fresh()
 		if !bodyEnv.current(name.Name) {
 			bodyEnv = bodyEnv.add(&symbol{variable: variable{ID: id, Name: name.Name, Type: typ}, status: Blocked, typeState: typeState, frame: env.frame, active: true})
 		}
-		if node.Body == nil {
+		if node.Tactic != nil {
+			body := c.by(&parser.ByExpr{Span: node.Tactic.Range(), Body: node.Tactic}, signature.Result, bodyEnv)
+			value, state = &functionValue{Type: signature, Body: body.value}, combine(signatureState, body.status)
+		} else if node.Body == nil {
 			c.error(name.Range(), "missing-body", "a function signature without a body is not a checked definition")
 			value, state = unknown{}, Invalid
 		} else {
@@ -473,15 +539,25 @@ func (c *checker) bind(name *parser.Ident, typ, value term, state, typeState Sta
 	if c.k.Exhausted {
 		state = Invalid
 	}
-	if env.current(name.Name) && name.Name != "_" {
-		c.error(name.Range(), "duplicate-name", "duplicate definition "+name.Name)
+	displayName, key := name.Name, ""
+	if name.DisplayName != "" {
+		displayName, key = name.DisplayName, name.Name
+	}
+	if (env.current(name.Name) || env.currentDisplay(displayName)) && displayName != "_" {
+		c.error(name.Range(), "duplicate-name", "duplicate definition "+displayName)
 		state = Invalid
-	} else if name.Name != "_" {
-		binding := &symbol{variable: variable{ID: c.fresh(), Name: name.Name, Type: typ}, status: state, typeState: typeState, span: name.Range(), frame: env.frame}
+	} else if displayName != "_" {
+		binding := &symbol{variable: variable{ID: c.fresh(), Name: displayName, Type: typ}, key: key, status: state, typeState: typeState, span: name.Range(), frame: env.frame}
 		if env.frame != 0 && len(mutable) > 0 && mutable[0] {
 			binding.slot = binding.ID
 		}
-		if state == Checked && typeState == Checked {
+
+		// Tactic-local lets keep their goals without publishing unfinished globals.
+		if typeState == Checked && (state == Checked || c.proof != nil && state == Incomplete && env.frame != 0) {
+			binding.status = Checked
+			if state == Incomplete {
+				binding.obligation = value
+			}
 			if env.frame == 0 {
 				binding.value = &core.Reference{Name: name.Name, Type: typ, Value: value}
 			} else {

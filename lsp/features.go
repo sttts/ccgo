@@ -134,6 +134,36 @@ func (d *document) completions(offset int) []Completion {
 		add(builtin.name, builtin.typ, builtin.name, 14, 1)
 	}
 	if !question {
+		checkpoint := d.proofCheckpoint(offset)
+		info := d.result.At(offset)
+		commandPosition := checkpoint != nil && (info == nil || info.Type == "tactic" || info.Span.Start.Offset < checkpoint.Span.Start.Offset || info.Span.End.Offset > checkpoint.Span.End.Offset)
+		if commandPosition {
+			for _, builtin := range []struct{ name, detail, insert string }{
+				{"intro", "Lean Go · introduce one complete parameter list", "intro(${1:p})"},
+				{"exact", "Lean Go · finish this goal", "exact(${1:?})"},
+				{"refine", "Lean Go · construct with subgoals", "refine(${1:?})"},
+				{"apply", "Lean Go · apply a full argument list", "apply(${1:f})"},
+				{"have", "Lean Go · a local proof", "have(${1:q}, ${2:Q}, by {\n\t${3:?}\n})"},
+				{"show", "Lean Go · a definitionally equal goal", "show(${1:T})"},
+				{"assumption", "Lean Go · use a hypothesis", "assumption()"},
+				{"first", "Lean Go · transactional alternatives", "first(by { ${1:assumption()} }, by { ${2:?} })"},
+				{"try", "Lean Go · attempt with rollback", "try(by { ${1:assumption()} })"},
+				{"allGoals", "Lean Go · visit current goals", "allGoals(by { ${1:assumption()} })"},
+				{"focus", "Lean Go · select a unique goal label", "focus(\"${1:label}\", by { ${2:?} })"},
+				{"fail", "Lean Go · fail this alternative", "fail(\"${1:reason}\")"},
+			} {
+				add(builtin.name, builtin.detail, builtin.insert, 3, 2)
+			}
+			for _, imported := range d.result.Imports {
+				for _, b := range imported.Bindings {
+					if b.Type == "tactic" {
+						add(b.Name, "Lean Go · imported tactic", b.Name+"()", 3, 1)
+					}
+				}
+			}
+		}
+		add("theorem", "Lean Go · a proof of a proposition", "theorem ${1:Identity}(P Prop) func(P) P by {\n\tintro(p)\n\texact(p)\n}", 15, 2)
+		add("tactic", "Lean Go · define a tactic", "tactic ${1:Close}() {\n\tassumption()\n}", 15, 2)
 		add("func", "Function declaration", "func ${1:Identity}(T Type, value T) T {\n\treturn ${2:?}\n}", 15, 2)
 		add("var", "Immutable binding", "var ${1:value} ${2:int} = ${3:?}", 15, 2)
 		add("type", "Transparent type", "type ${1:Endomorphism}(T Type) func(T) T", 15, 2)
@@ -157,6 +187,8 @@ func (d *document) symbols() []any {
 			name, _ := item.Name.(*parser.Ident)
 			names = []*parser.Ident{name}
 			kind = 12
+		case *parser.TacticDecl:
+			names, kind = []*parser.Ident{item.Name}, 12
 		}
 		for _, name := range names {
 			if name == nil || name.Name == "_" {

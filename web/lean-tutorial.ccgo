@@ -1,0 +1,236 @@
+// LEAN GO: INTERACTIVE PROOFS
+// ===========================
+// This tutorial is independent of tutorial.ccgo. Start there for the term
+// language, Prop, dependent functions and universes; start here for tactics.
+// Every completed example below runs in the native checker and browser WASM.
+// Five exercises remain open. Hints are beside them; solutions are at the end.
+//
+// In the IDE, put the cursor inside a command to inspect its INPUT goals in
+// the Lean Go pane. Move into the gap after it to inspect its OUTPUT goals.
+// Local follows the selected position. Hover inspects terms; F12 finds names.
+// Green marks checked code. The orange ? arrows visit unresolved exercises.
+// A ? used during construction disappears from the goal list once it is solved.
+
+package leantutorial
+
+// 1. A PROOF IS STILL A TERM
+// --------------------------
+// P : Prop describes a proposition; p : P is evidence for it. theorem, lemma
+// and corollary have the same semantics and require one result in Prop.
+// An ordinary body works exactly as it does with func:
+lemma IdentityTerm(P Prop, p P) P {
+    return p
+}
+
+// Here the result is a function from evidence for P to evidence for P.
+// The declared parameter P is already in the context. intro introduces the
+// result function's parameter, and exact checks and supplies its body.
+theorem Identity(P Prop) func(P) P by {
+    intro(p)
+
+    exact(p)
+
+}
+
+// Identity elaborates to this ordinary term; executing it never reruns tactics.
+func IdentityAsTerm(P Prop) func(P) P {
+    return func(p P) P { return p }
+}
+
+// 2. ONE ARGUMENT LIST AT A TIME
+// ------------------------------
+// Go-style arity is preserved: intro(A, value) introduces this entire list.
+// intro(A) alone would be an error; tactics do not curry the function.
+var identity func(A Type, value A) A = by {
+    intro(A, value)
+    exact(value)
+}
+
+// by is an expression with an EXPECTED type. It also constructs ordinary data.
+// Without the int annotation, this by expression would need an expected type.
+var answer int = by { exact(identity(42)) }
+
+// An explicitly nested function has two lists, so it takes two intro steps.
+theorem Nested(P Prop) func(Q Prop) func(P) P by {
+    intro(Q)
+    intro(p)
+    exact(p)
+}
+
+// 3. REFINEMENT AND OPEN GOALS
+// ----------------------------
+// exact must leave no NEW unresolved obligations: exact(?) is an error.
+// refine allows missing pieces. This lambda's ? gets its own expected type P
+// and context containing p. The next command fills it, so the example is closed.
+theorem RefinedIdentity(P Prop) func(P) P by {
+    refine(func(p P) P { return ? })
+    exact(p)
+}
+
+// A standalone ? abbreviates refine(?). It is a step waiting for a proof,
+// never an axiom. You can continue constructing it with another command.
+lemma HoleStep(P Prop, p P) P by {
+    ?
+    exact(p)
+}
+
+// EXERCISE 1. Replace ? with a term available in Local.
+// Hint: which binding has type P? Replacing refine(?) with exact(p) also works.
+theorem IdentityPractice(P Prop) func(P) P by {
+    intro(p)
+    refine(?)
+}
+
+// 4. APPLY CREATES ARGUMENT GOALS
+// -------------------------------
+// To prove Q, apply a function producing Q. Its still-missing input becomes
+// a goal of type P. exact supplies that input; the final term is pq(p).
+lemma ModusPonens(P, Q Prop, pq func(P) Q, p P) Q by {
+    apply(pq)
+    exact(p)
+}
+
+// apply consumes one complete argument list. Arguments determined by the
+// result are inferred; other arguments, including undetermined types, become
+// goals in parameter order. Here A is inferred to be int and value remains.
+func IdentityData(A Type, value A) A { return value }
+var anotherAnswer int = by {
+    apply(IdentityData)
+    exact(42)
+}
+
+// EXERCISE 2. After apply, the goal is the INPUT of pq, not its result Q.
+lemma ApplyPractice(P, Q Prop, pq func(P) Q, p P) Q by {
+    apply(pq)
+    refine(?)
+}
+
+// 5. HAVE INTRODUCES A LOCAL PROOF
+// --------------------------------
+// First prove Q from p and pq. Only then introduce q : Q in the continuation.
+// The nested by has its own root goal and cannot use q to prove itself.
+theorem Compose(P, Q, R Prop, pq func(P) Q, qr func(Q) R) func(P) R by {
+    intro(p)
+    have(q, Q, by {
+        exact(pq(p))
+    })
+    exact(qr(q))
+}
+
+// EXERCISE 3. The continuation can check even while this side proof is open.
+// q is marked incomplete, and the theorem stays unfinished until Q is proved.
+// Leaving a have proof unused would still retain its obligation.
+theorem ComposePractice(P, Q, R Prop, pq func(P) Q, qr func(Q) R) func(P) R by {
+    intro(p)
+    have(q, Q, by {
+        refine(?)
+    })
+    exact(qr(q))
+}
+
+// 6. SHOW AND ASSUMPTION
+// ----------------------
+// Type aliases are transparent. show presents a definitionally equal type;
+// it cannot change the proposition to an unrelated one. assumption searches
+// visible hypotheses from the innermost binding outward.
+type Implies(P, Q Prop) func(P) Q
+theorem ImplicationIdentity(P Prop) Implies(P, P) by {
+    show(func(P) P)
+    intro(p)
+    assumption()
+}
+
+// 7. TRANSACTIONS AND ALTERNATIVES
+// --------------------------------
+// A failed command restores assignments, goals and introduced names.
+// first tries alternatives until one succeeds. The first branch below
+// introduces p and then fails; the second receives the original function goal.
+theorem AlternativeIdentity(P Prop) func(P) P by {
+    first(by {
+        intro(p)
+        fail("try the other construction")
+    }, by {
+        intro(q)
+        exact(q)
+    })
+}
+
+// try converts a recoverable failure into an unchanged state. Before intro,
+// no visible assumption proves this entire function type, so this try fails.
+// Exhausted budgets, cancellation and host panics interrupt instead of becoming
+// successful alternatives. Failed attempts do not refund their resource budget.
+theorem TryIdentity(P Prop) func(P) P by {
+    try(by { assumption() })
+    intro(p)
+    exact(p)
+}
+
+// 8. A SMALL THEORY OF CONJUNCTION
+// --------------------------------
+// And(P, Q) packages evidence for P and Q by accepting a consumer for both.
+// Because its final result is in Prop, the whole function type inhabits Prop.
+type And(P, Q Prop) func(R Prop, consume func(P, Q) R) R
+
+theorem AndIntro(P, Q Prop, p P, q Q) And(P, Q) by {
+    intro(R, consume)
+    exact(consume(p, q))
+}
+
+lemma AndLeft(P, Q Prop, both And(P, Q)) P by {
+    exact(both(P, func(p P, q Q) P { return p }))
+}
+
+lemma AndRight(P, Q Prop, both And(P, Q)) Q by {
+    exact(both(Q, func(p P, q Q) Q { return q }))
+}
+
+theorem AndCommutes(P, Q Prop, both And(P, Q)) And(Q, P) by {
+    apply(AndIntro)
+    exact(AndRight(P, Q, both))
+    exact(AndLeft(P, Q, both))
+}
+
+// allGoals captures the current goals once and applies its block to each.
+// apply infers both proposition arguments of AndIntro, leaving two P goals.
+corollary AndSelf(P Prop, p P) And(P, P) by {
+    apply(AndIntro)
+    allGoals(by { assumption() })
+}
+
+// focus selects a unique goal LABEL, here the parameter name q of AndIntro.
+// It solves that goal without changing the other argument goal, p : P.
+theorem NamedGoals(P, Q Prop, p P, q Q) And(P, Q) by {
+    apply(AndIntro)
+    focus("q", by { exact(q) })
+    exact(p)
+}
+
+// EXERCISE 4. The Q argument is complete. Supply the remaining P argument.
+theorem AndPractice(P, Q Prop, p P, q Q) And(P, Q) by {
+    apply(AndIntro)
+    focus("q", by { exact(q) })
+    refine(?)
+}
+
+// 9. ONE LAST EXERCISE
+// --------------------
+// EXERCISE 5. This is data polymorphism, using one list with two parameters.
+var dataPractice func(A Type, value A) A = by {
+    intro(A, value)
+    refine(?)
+}
+
+// There is no sorry/admit. Equality, rewrite, cases and induction tactics are
+// later libraries; existing checked term forms remain available inside exact.
+// To define your own tactics or add Go implementations, open the advanced
+// tactic-extensions.ccgo example. TACTIC-EXTENSIONS.md explains the mechanics.
+
+// EXERCISE SOLUTIONS
+// -------------------
+// Replace the ? term in each refine(?) with the following expression:
+// IdentityPractice: p
+// ApplyPractice: p
+// ComposePractice: pq(p)
+// AndPractice: p
+// dataPractice: value
+// After all five replacements, every declaration in this file is checked.

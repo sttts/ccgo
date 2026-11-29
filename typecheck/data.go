@@ -20,11 +20,15 @@ func (c *checker) record(node *parser.StructType, env environment, forced term) 
 			state = combine(state, value.status)
 			kinds = append(kinds, value.typ)
 			param := parameter{ID: c.fresh(), Name: name.Name, Type: value.value}
-			if name.Name == "_" || inner.current(name.Name) {
+			key := ""
+			if name.DisplayName != "" {
+				key, param.Name = name.Name, name.DisplayName
+			}
+			if param.Name == "_" || inner.current(name.Name) || inner.currentDisplay(param.Name) {
 				c.error(name.Range(), "duplicate-field", "record fields must have distinct nonblank names")
 				state = Invalid
 			}
-			inner = inner.add(&symbol{variable: param, value: param, status: value.status, typeState: value.status, span: name.Range(), frame: inner.frame})
+			inner = inner.add(&symbol{variable: param, key: key, value: param, status: value.status, typeState: value.status, span: name.Range(), frame: inner.frame})
 			fields = append(fields, param)
 			c.info(name, param.Type, value.status, inner)
 		}

@@ -818,3 +818,9 @@ var countedTwo Equal(int, NaturalCount(two), 2) = Refl(int, 2)
 //     func(deny Not(P)) False { return deny(p) }
 // 11. AndTruePractice: Refl(bool, true) and Refl(bool, false)
 // Fill every goal to turn this entire tutorial into a checked program.
+
+// CONTINUE WITH LEAN GO
+// ---------------------
+// Open lean-tutorial.ccgo under Examples in the Explorer for interactive
+// tactics, local proof steps, conjunction, reusable tactics and GoCCGo.
+// That standalone tutorial has its own five exercises and solutions.

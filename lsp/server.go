@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sttts/ccgo/goccgo"
 	"github.com/sttts/ccgo/typecheck"
 )
 
@@ -74,6 +75,7 @@ func (s *Server) dispatch(req request, output *[]json.RawMessage) (any, error) {
 				"positionEncoding": "utf-16", "textDocumentSync": map[string]any{"openClose": true, "change": 1},
 				"hoverProvider": true, "definitionProvider": true, "documentSymbolProvider": true,
 				"completionProvider": map[string]any{"triggerCharacters": []string{"?"}},
+				"experimental":       map[string]any{"leanGoProofState": true, "goCCGoAPIVersion": "1", "goCCGoRegistry": goccgo.Registry().Fingerprint()},
 			},
 			"serverInfo": map[string]any{"name": "ccgo", "version": "0.1.0"},
 		}, nil
@@ -125,7 +127,13 @@ func (s *Server) dispatch(req request, output *[]json.RawMessage) (any, error) {
 			s.recheck(output)
 		}
 		return map[string]any{"module": module.Path, "files": module.Filenames()}, nil
-	case "textDocument/hover", "textDocument/completion", "textDocument/definition", "textDocument/documentSymbol", "ccgo/inspect", "ccgo/check", "ccgo/evaluate":
+	case "ccgo/hostTactics":
+		entries := []any{}
+		for _, impl := range goccgo.Registry().Inventory() {
+			entries = append(entries, map[string]any{"importPath": impl.ImportPath, "export": impl.Export, "version": impl.Version, "id": impl.ID, "parameters": impl.Parameters, "targets": impl.Targets})
+		}
+		return map[string]any{"fingerprint": goccgo.Registry().Fingerprint(), "implementations": entries}, nil
+	case "textDocument/hover", "textDocument/completion", "textDocument/definition", "textDocument/documentSymbol", "ccgo/inspect", "ccgo/proofState", "ccgo/check", "ccgo/evaluate":
 		var params struct {
 			TextDocument struct {
 				URI string `json:"uri"`
@@ -143,6 +151,9 @@ func (s *Server) dispatch(req request, output *[]json.RawMessage) (any, error) {
 		}
 		if params.Version != nil && *params.Version != doc.version {
 			return nil, &rpcError{Code: -32801, Message: "document version changed"}
+		}
+		if req.Method == "ccgo/proofState" && params.Version == nil {
+			return nil, invalid("ccgo/proofState requires the document version")
 		}
 		if req.Method == "ccgo/check" {
 			doc = s.checkDocument(doc.uri, doc.text, doc.version)
@@ -177,6 +188,8 @@ func (s *Server) dispatch(req request, output *[]json.RawMessage) (any, error) {
 			return inspection, nil
 		}
 		switch req.Method {
+		case "ccgo/proofState":
+			return doc.proofState(offset), nil
 		case "textDocument/hover":
 			return doc.hover(offset), nil
 		case "textDocument/completion":

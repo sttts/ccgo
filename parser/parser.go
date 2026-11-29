@@ -31,6 +31,7 @@ type parser struct {
 	depth    int
 	recovery bool
 	errors   []*Error
+	source   []byte
 }
 
 type failure struct{ err *Error }
@@ -40,7 +41,7 @@ func parse[T Node](filename string, src []byte, build func(*parser) T) (result T
 	if len(diagnostics) != 0 {
 		return result, diagnostics[0]
 	}
-	p := &parser{tokens: tokens, comments: comments}
+	p := &parser{tokens: tokens, comments: comments, source: src}
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			if stopped, ok := recovered.(failure); ok {
@@ -112,7 +113,7 @@ func (p *parser) ident() *Ident {
 
 func (p *parser) atDeclaration() bool {
 	switch p.current().kind {
-	case token.TYPE, token.VAR:
+	case token.TYPE, token.VAR, theoremToken, lemmaToken, corollaryToken, tacticToken, externToken:
 		return true
 	case token.FUNC:
 		return p.tokens[p.index+1].kind == token.IDENT
@@ -123,6 +124,8 @@ func (p *parser) atDeclaration() bool {
 func (p *parser) declaration() Decl {
 	start := p.advance()
 	switch start.kind {
+	case tacticToken, externToken:
+		return p.tacticDeclaration(start)
 	case token.TYPE:
 		decl := &TypeDecl{Name: p.ident()}
 		if p.current().kind == token.LPAREN {
@@ -148,7 +151,7 @@ func (p *parser) declaration() Decl {
 		decl.Values = p.expressionList()
 		decl.Span = Span{Start: start.span.Start, End: decl.Values[len(decl.Values)-1].Range().End}
 		return decl
-	case token.FUNC:
+	case token.FUNC, theoremToken, lemmaToken, corollaryToken:
 		var name Expr = p.ident()
 		for p.take(token.PERIOD) {
 			field := p.ident()
@@ -156,6 +159,14 @@ func (p *parser) declaration() Decl {
 		}
 		signature := p.signature(start.span.Start)
 		decl := &FuncDecl{Span: signature.Span, Name: name, Signature: signature}
+		if start.kind != token.FUNC {
+			decl.Proof = start.text
+		}
+		if p.take(byToken) {
+			decl.Tactic = p.tacticBlock()
+			decl.Span.End = decl.Tactic.Range().End
+			return decl
+		}
 		if p.current().kind == token.LBRACE {
 			decl.Body = p.block()
 			decl.Span.End = decl.Body.Range().End
@@ -208,6 +219,9 @@ func (p *parser) operand(context expressionContext) Expr {
 	t := p.advance()
 	var value Expr
 	switch t.kind {
+	case byToken:
+		body := p.tacticBlock()
+		value = &ByExpr{Span: Span{Start: t.span.Start, End: body.Range().End}, Body: body}
 	case token.IDENT:
 		value = &Ident{Span: t.span, Name: t.text}
 	case holeToken:

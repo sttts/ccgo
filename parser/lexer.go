@@ -33,9 +33,15 @@ func sourceError(file *token.File, src []byte, offset int, message string) *Erro
 }
 
 const (
-	sumToken   token.Token = -1
-	arrowToken token.Token = -2
-	holeToken  token.Token = -3
+	sumToken       token.Token = -1
+	arrowToken     token.Token = -2
+	holeToken      token.Token = -3
+	theoremToken   token.Token = -4
+	lemmaToken     token.Token = -5
+	corollaryToken token.Token = -6
+	byToken        token.Token = -7
+	tacticToken    token.Token = -8
+	externToken    token.Token = -9
 )
 
 type lexeme struct {
@@ -104,10 +110,25 @@ func lex(filename string, src []byte) ([]lexeme, []Comment, []*Error) {
 				tokens = append(tokens, lexeme{kind: token.SEMICOLON, text: "\n", span: semi})
 			}
 		}
-		if kind == token.IDENT && text == "sum" {
-			kind = sumToken
+		if kind == token.IDENT {
+			switch text {
+			case "sum":
+				kind = sumToken
+			case "theorem":
+				kind = theoremToken
+			case "lemma":
+				kind = lemmaToken
+			case "corollary":
+				kind = corollaryToken
+			case "by":
+				kind = byToken
+			case "tactic":
+				kind = tacticToken
+			case "extern":
+				kind = externToken
+			}
 		}
-		if kind == token.SEMICOLON && text == "\n" && len(tokens) > 0 && tokens[len(tokens)-1].kind == sumToken {
+		if kind == token.SEMICOLON && text == "\n" && len(tokens) > 0 && (tokens[len(tokens)-1].kind == sumToken || tokens[len(tokens)-1].kind == byToken) {
 			continue
 		}
 

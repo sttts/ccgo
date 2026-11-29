@@ -1,4 +1,6 @@
 import tutorial from "./tutorial.ccgo?raw";
+import leanTutorial from "./lean-tutorial.ccgo?raw";
+import tacticExtensions from "./tactic-extensions.ccgo?raw";
 
 const riemannFiles = Object.fromEntries(
   Object.entries(
@@ -32,12 +34,27 @@ export const examples = {
     // Recognize untouched older tutorials when migrating browser drafts.
     previousVersions: [
       "9ee0bf0f6f291de408468f41a204ec3a12015311471846792c9319d70bc84caf",
+      "ec1a3cca5219e4f6546230464600477135eec4c4b54032065496ddf28ae2c223",
+      "8957c4ab2d6d5aa88a68e7ab30c95d1e42f1b23853483c0ab685e72ddc59efc4",
       "edb417eb2abfc3c5ef221aa7b78bf3154a621d473018b9000399b64fcdfa3a73",
       "b73f485bf2939a90797e289120d8ed57e5c6610a39f7214f85416f310e82c759",
       "c60a3ae4004c34019a4b698320f1a6796025f22e209135554af5660df7c18a2f",
       "fed5ba6fc221c50272078746520dcb70cc91155d598a23fd57c370ae7039e84a",
       "8ca0708fa3afdd5c59514d7c43829c137b9c4809ca3be78f1c19cd2094d43bc8",
     ],
+  },
+  "lean-tutorial": {
+    filename: "lean-tutorial.ccgo",
+    startAtTop: true,
+    wordWrap: "on",
+    source: leanTutorial,
+    previousVersions: ["71243bad90657c595801dc7cb95e003d9c9a74beab07869bd945c6faeb5d44f8"],
+  },
+  "tactic-extensions": {
+    filename: "tactic-extensions.ccgo",
+    startAtTop: true,
+    wordWrap: "on",
+    source: tacticExtensions,
   },
   riemann: {
     files: riemannFiles,

@@ -51,9 +51,18 @@ type Import struct {
 }
 
 type Goal struct {
+	ID       uint64
+	Label    string
 	Span     parser.Span
 	Expected string
 	Context  []Binding
+}
+
+type ProofState struct {
+	Span          parser.Span
+	Until         int
+	Before, After []Goal
+	Failed        bool
 }
 
 type Info struct {
@@ -77,6 +86,7 @@ type Result struct {
 	Infos       []Info
 	Bindings    []Binding
 	Imports     []Import
+	ProofStates []ProofState
 }
 
 // At returns the smallest source information region containing a byte offset.

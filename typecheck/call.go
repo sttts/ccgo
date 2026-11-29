@@ -75,7 +75,7 @@ func (c *checker) call(node *parser.Call, env environment) judgment {
 	for i, param := range signature.Params {
 		expected := c.k.Substitute(param.Type, substitutions)
 		if i < missing {
-			m := &meta{ID: c.fresh(), Type: expected, Allowed: env.allowed()}
+			m := c.inferenceMeta(expected, env)
 			values[i] = m
 			inferred = append(inferred, m)
 		} else {

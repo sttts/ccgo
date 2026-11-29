@@ -182,6 +182,24 @@ boolean laws, induction, indexed vectors, the ASCII lambda cube and universes.
 Small `?` exercises have hints and solutions. A `?` is an open proof or program
 term; `_` is an ignored binder or pattern wildcard.
 
+## Lean Go: interactive proofs
+
+Lean Go constructs proofs with tactics while preserving the same types and
+fixed function arity. `intro` introduces a parameter list; `exact` closes a goal;
+`refine` allows `?` subgoals; `apply` creates the missing argument goals.
+
+```go
+theorem Compose(P, Q, R Prop, pq func(P) Q, qr func(Q) R) func(P) R by {
+    intro(p)
+    have(q, Q, by { exact(pq(p)) })
+    exact(qr(q))
+}
+```
+
+The [Lean Go tutorial](web/lean-tutorial.ccgo) has five exercises and solutions.
+Completed terms pass the independent core checker. Unfinished obligations stay
+visible; there is no `admit` or `sorry`.
+
 ## The Riemann hypothesis
 
 [**Open the proof in the IDE →**](https://sttts.github.io/ccgo/#file=riemann/riemann.ccgo&line=32&column=6)
@@ -283,6 +301,13 @@ For browser tests, run `npx playwright install --with-deps chromium`, then
 `npm run test:browser`. On macOS the tests use installed Google Chrome.
 Set `CCGO_PREVIEW_PORT` to use a separate preview port when testing a worktree.
 The native language server runs with `go run ./cmd/ccgo-lsp` over stdio.
+
+## Advanced: extending Lean Go tactics
+
+[Extending tactics](TACTIC-EXTENSIONS.md) explains reusable `tactic`
+definitions, scoped syntax arguments and GoCCGo handlers for native and WASM
+builds. The runnable [tactic-extensions.ccgo](web/tactic-extensions.ccgo)
+examples are available separately under **Examples** in the IDE.
 
 ## License
 

@@ -12,7 +12,7 @@ import (
 func ParseFileWithErrors(filename string, src []byte) (*File, []*Error) {
 	tokens, comments, errors := lex(filename, src)
 	slices.SortStableFunc(errors, compareErrorOffsets)
-	p := &parser{tokens: tokens, comments: comments, recovery: true, errors: errors}
+	p := &parser{tokens: tokens, comments: comments, recovery: true, errors: errors, source: src}
 	file := p.file(filename)
 
 	// Invalid literal tokens can parse successfully but cannot become valid terms.
@@ -110,7 +110,7 @@ func (p *parser) synchronize(start int) {
 		if i > start && i >= p.index && len(delimiters) == 0 {
 			previous := p.tokens[i-1]
 			boundary := previous.kind == token.SEMICOLON || previous.kind == token.RBRACE || t.span.Start.Line > previous.span.End.Line
-			declaration := t.kind == token.TYPE || t.kind == token.VAR || t.kind == token.IMPORT || t.kind == token.PACKAGE
+			declaration := t.kind == token.TYPE || t.kind == token.VAR || t.kind == token.IMPORT || t.kind == token.PACKAGE || t.kind == theoremToken || t.kind == lemmaToken || t.kind == corollaryToken || t.kind == tacticToken || t.kind == externToken
 			if t.kind == token.FUNC && p.tokens[i+1].kind == token.IDENT {
 				declaration = true
 			}

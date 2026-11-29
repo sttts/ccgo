@@ -87,6 +87,7 @@ const editor = monaco.editor.create($("editor"), {
   bracketPairColorization: { enabled: true },
   quickSuggestions: { other: true, comments: false, strings: false },
   suggest: { showWords: false },
+  fixedOverflowWidgets: true,
   wordBasedSuggestions: "off",
   wordWrap: examples[currentExample]?.wordWrap ?? "off",
   stickyScroll: { enabled: false },
@@ -661,6 +662,26 @@ function renderInspection() {
     0,
   );
   contextView.render(uri.toString(), value.contextGroups);
+  $("proof-state-section").hidden = !value.proofState;
+  if (value.proofState) {
+    const proof = value.proofState;
+    $("proof-state-phase").textContent = {
+      input: "Before this step", output: "After this step", failed: "Step failed · unchanged",
+    }[proof.phase];
+    $("proof-state-list").replaceChildren(
+      ...proof.goals.map((goal) => {
+        const item = document.createElement("div");
+        item.className = "proof-state-goal";
+        const label = document.createElement("strong");
+        label.textContent = goal.label || "goal";
+        const content = document.createElement("pre");
+        content.textContent = [...goal.context.filter((b) => b.local).map((b) => `${b.name} : ${b.type}`), `⊢ ${goal.expected}`].join("\n");
+        item.append(label, content);
+        return item;
+      }),
+    );
+    if (!proof.goals.length) $("proof-state-list").append(empty("No remaining goals after this step."));
+  }
   $("goal-count").textContent = value.goals.length;
   setGoalNavigation(true);
   $("goal-list").replaceChildren(

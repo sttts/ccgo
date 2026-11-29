@@ -64,6 +64,8 @@ func (d *document) contextGroups(offset int) []ContextGroup {
 			group.Message = "Import bindings are not in scope at this position."
 		case imported.Name == "_":
 			group.Message = "Blank import: no names are introduced."
+		case imported.Path == "ccgo/goccgo":
+			group.Message = "Statically linked GoCCGo binding intrinsics; no source download is required."
 		case len(imported.Files) == 0:
 			group.Message = "Package source is not loaded. See Problems to resolve this import."
 		default:

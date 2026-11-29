@@ -107,6 +107,7 @@ type Kernel struct {
 	Exhausted   bool
 	Rigid       bool
 	Definitions map[uint64]Term
+	AssignGoal  func(*GoalReference, Term) bool
 }
 
 func (k *Kernel) Step() bool {
@@ -123,6 +124,14 @@ func (k *Kernel) Reduce(t Term) Term {
 		switch value := t.(type) {
 		case *Reference:
 			t = value.Value
+		case *GoalReference:
+			if value.Goal.Value == nil {
+				return value
+			}
+			t = value.Goal.Value
+			if len(value.Arguments) != 0 {
+				t = k.Substitute(t, value.Arguments)
+			}
 		case Variable:
 			if definition, ok := k.Definitions[value.ID]; ok {
 				t = definition
@@ -288,6 +297,8 @@ func (k *Kernel) TypeOf(t Term) Term {
 		return t.Type
 	case *Hole:
 		return t.Type
+	case *GoalReference:
+		return k.Substitute(t.Goal.Type, t.Arguments)
 	case *Meta:
 		return t.Type
 	case *FunctionType:
@@ -338,6 +349,8 @@ func (k *Kernel) Substitute(t Term, replacements map[uint64]Term) Term {
 		return t
 	case *Hole:
 		return &Hole{ID: t.ID, Type: k.Substitute(t.Type, replacements)}
+	case *GoalReference:
+		return k.substituteGoal(t, replacements)
 	case *FunctionType:
 		typ, _ := k.SubstituteSignature(t, replacements)
 		return typ
@@ -407,6 +420,20 @@ func (k *Kernel) Equal(left, right Term) bool {
 		return false
 	}
 	left, right = k.Reduce(left), k.Reduce(right)
+	if !k.Rigid && k.AssignGoal != nil {
+		if ref, ok := left.(*GoalReference); ok && ref.Goal.Value == nil {
+			other, same := right.(*GoalReference)
+			if (!same || other.Goal != ref.Goal) && k.AssignGoal(ref, right) {
+				return true
+			}
+		}
+		if ref, ok := right.(*GoalReference); ok && ref.Goal.Value == nil {
+			other, same := left.(*GoalReference)
+			if (!same || other.Goal != ref.Goal) && k.AssignGoal(ref, left) {
+				return true
+			}
+		}
+	}
 	if l, ok := k.SortLevel(left); ok {
 		if r, ok := k.SortLevel(right); ok {
 			return k.EqualLevels(l, r)
@@ -442,6 +469,24 @@ func (k *Kernel) Equal(left, right Term) bool {
 	case *Hole:
 		other, ok := right.(*Hole)
 		return ok && left.ID == other.ID
+	case *GoalReference:
+		other, ok := right.(*GoalReference)
+		if !ok || left.Goal != other.Goal {
+			return false
+		}
+		for _, v := range left.Goal.Context {
+			var l, r Term = v, v
+			if arg, exists := left.Arguments[v.ID]; exists {
+				l = arg
+			}
+			if arg, exists := other.Arguments[v.ID]; exists {
+				r = arg
+			}
+			if !k.Equal(l, r) {
+				return false
+			}
+		}
+		return true
 	case *Meta:
 		other, ok := right.(*Meta)
 		return ok && left.ID == other.ID
@@ -587,6 +632,8 @@ func (k *Kernel) Allowed(t Term, metaID uint64, allowed map[uint64]bool, bound m
 		return k.AllowedList(t.Args, metaID, allowed, bound)
 	case *Hole, Unknown:
 		return false
+	case *GoalReference:
+		return k.goalAllowed(t, metaID, allowed, bound)
 	case *symbolicSort, *LevelPlus, *levelMaximum, *levelProduct:
 		return k.AllowedList(levelChildren(t), metaID, allowed, bound)
 	case *RecordType, *RecordValue, *FieldProjection, *ArrayType, *ArrayValue, *ArrayProjection, *DataType, *ConstructorValue, *Case, *recursor:
@@ -614,6 +661,8 @@ func Uncertainty(t Term, includeFlexible bool) bool {
 		return Uncertainty(t.Binding.Type, includeFlexible) || Uncertainty(t.Value, includeFlexible) || Uncertainty(t.Body, includeFlexible)
 	case nil, Unknown, *Hole:
 		return true
+	case *GoalReference:
+		return t.Goal.Value == nil || Uncertainty(t.Goal.Value, includeFlexible)
 	case Variable:
 		return t.Open
 	case *Meta:
