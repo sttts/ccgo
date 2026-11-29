@@ -1,0 +1,5 @@
+name = "ccgo-calculus"
+defaultTargets = ["CCGo"]
+
+[[lean_lib]]
+name = "CCGo"

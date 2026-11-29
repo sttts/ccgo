@@ -21,7 +21,7 @@ Inspired by [Go](https://go.dev/) for syntax,
 The editor uses [Monaco](https://microsoft.github.io/monaco-editor/).
 
 [Tutorial](web/tutorial.ccgo) · [Language](LANGUAGE.md) ·
-[IDE guide](IDE.md) · [Tactic design](TACTICS.md)
+[IDE guide](IDE.md) · [Tactic design](TACTICS.md) · [Lean model of the logic](formal/README.md)
 
 ## Types are values
 
