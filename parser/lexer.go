@@ -5,16 +5,30 @@ import (
 	"fmt"
 	"go/scanner"
 	"go/token"
+	"unicode/utf8"
 )
 
 // Error identifies a lexical or syntactic error at its original source location.
 type Error struct {
 	Position token.Position
+	End      token.Position
 	Message  string
 }
 
 func (e *Error) Error() string {
 	return fmt.Sprintf("%s: %s", e.Position, e.Message)
+}
+
+// Range is the source to underline. An error at EOF has an empty range.
+func (e *Error) Range() Span { return Span{Start: e.Position, End: e.End} }
+
+func sourceError(file *token.File, src []byte, offset int, message string) *Error {
+	_, width := utf8.DecodeRune(src[offset:])
+	return &Error{
+		Position: file.PositionFor(file.Pos(offset), false),
+		End:      file.PositionFor(file.Pos(offset+width), false),
+		Message:  message,
+	}
 }
 
 const (
@@ -28,14 +42,12 @@ type lexeme struct {
 	span Span
 }
 
-func lex(filename string, src []byte) ([]lexeme, []Comment, error) {
+func lex(filename string, src []byte) ([]lexeme, []Comment, []*Error) {
 	file := token.NewFileSet().AddFile(filename, -1, len(src))
-	var firstError error
+	var errors []*Error
 	var s scanner.Scanner
 	s.Init(file, src, func(pos token.Position, message string) {
-		if firstError == nil {
-			firstError = &Error{Position: file.PositionFor(file.Pos(pos.Offset), false), Message: message}
-		}
+		errors = append(errors, sourceError(file, src, pos.Offset, message))
 	}, scanner.ScanComments)
 	var tokens []lexeme
 	var comments []Comment
@@ -87,7 +99,7 @@ func lex(filename string, src []byte) ([]lexeme, []Comment, error) {
 		}
 		tokens = append(tokens, lexeme{kind: kind, text: text, span: span})
 		if kind == token.EOF {
-			return tokens, comments, firstError
+			return tokens, comments, errors
 		}
 	}
 }

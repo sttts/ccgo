@@ -349,5 +349,18 @@ func FuzzParse(f *testing.F) {
 	f.Fuzz(func(t *testing.T, src []byte) {
 		_, _ = ParseFile("fuzz.ccgo", src)
 		_, _ = ParseExpr("fuzz.ccgo", src)
+		file, diagnostics := ParseFileWithErrors("fuzz.ccgo", src)
+		if file.Range().End.Offset != len(src) {
+			t.Fatal("recovery lost the remaining source")
+		}
+		for i, diagnostic := range diagnostics {
+			span := diagnostic.Range()
+			if span.Start.Offset < 0 || span.Start.Offset > span.End.Offset || span.End.Offset > len(src) {
+				t.Fatalf("invalid diagnostic range: %#v", span)
+			}
+			if i > 0 && diagnostics[i-1].Position.Offset >= diagnostic.Position.Offset {
+				t.Fatal("diagnostics are duplicated or out of order")
+			}
+		}
 	})
 }

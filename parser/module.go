@@ -15,7 +15,7 @@ func ParseModule(filename string, src []byte) (*Module, error) {
 	file := token.NewFileSet().AddFile(filename, -1, len(src))
 	file.SetLinesForContent(src)
 	errorAt := func(offset int, message string) error {
-		return &Error{Position: file.Position(file.Pos(offset)), Message: message}
+		return sourceError(file, src, offset, message)
 	}
 	end := bytes.IndexByte(src, '\n')
 	if end < 0 {

@@ -9,35 +9,7 @@ import (
 // It accepts _ holes, but does not infer their types or check logical soundness.
 func ParseFile(filename string, src []byte) (*File, error) {
 	return parse(filename, src, func(p *parser) *File {
-		file := &File{Comments: p.comments}
-		start := token.Position{Filename: filename, Line: 1, Column: 1}
-		if p.take(token.PACKAGE) {
-			file.Package = p.ident()
-			p.separator(token.EOF)
-		}
-		importsAllowed := true
-		for p.current().kind != token.EOF {
-			if p.take(token.SEMICOLON) {
-				continue
-			}
-			var item Node
-			if p.current().kind == token.IMPORT {
-				if !importsAllowed {
-					p.fail("imports must precede other declarations and expressions")
-				}
-				item = p.importDeclaration()
-			} else if p.atDeclaration() {
-				importsAllowed = false
-				item = p.declaration()
-			} else {
-				importsAllowed = false
-				item = p.expression()
-			}
-			file.Items = append(file.Items, item)
-			p.separator(token.EOF)
-		}
-		file.Span = Span{Start: start, End: p.current().span.End}
-		return file
+		return p.file(filename)
 	})
 }
 
@@ -57,14 +29,16 @@ type parser struct {
 	comments []Comment
 	index    int
 	depth    int
+	recovery bool
+	errors   []*Error
 }
 
-type failure struct{ err error }
+type failure struct{ err *Error }
 
 func parse[T Node](filename string, src []byte, build func(*parser) T) (result T, err error) {
-	tokens, comments, err := lex(filename, src)
-	if err != nil {
-		return result, err
+	tokens, comments, diagnostics := lex(filename, src)
+	if len(diagnostics) != 0 {
+		return result, diagnostics[0]
 	}
 	p := &parser{tokens: tokens, comments: comments}
 	defer func() {
@@ -114,14 +88,14 @@ func (p *parser) failAt(t lexeme, format string, args ...any) {
 	if t.kind == token.EOF {
 		found = "end of input"
 	}
-	panic(failure{&Error{Position: t.span.Start, Message: fmt.Sprintf(format, args...) + ", found " + found}})
+	panic(failure{&Error{Position: t.span.Start, End: t.span.End, Message: fmt.Sprintf(format, args...) + ", found " + found}})
 }
 
 func (p *parser) enter() func() {
-	p.depth++
-	if p.depth > 256 {
+	if p.depth >= 256 {
 		p.fail("maximum syntax nesting exceeded")
 	}
+	p.depth++
 	return func() { p.depth-- }
 }
 
@@ -567,5 +541,5 @@ func (p *parser) pattern(expr Expr) Pattern {
 		}
 		return pattern
 	}
-	panic(failure{&Error{Position: expr.Range().Start, Message: "expected a constructor, name, literal, or wildcard pattern"}})
+	panic(failure{&Error{Position: expr.Range().Start, End: expr.Range().End, Message: "expected a constructor, name, literal, or wildcard pattern"}})
 }

@@ -37,7 +37,7 @@ type Pattern interface {
 }
 
 // File preserves source order for declarations and REPL-style expressions.
-// Every item is either a Decl or an Expr.
+// Items are declarations or expressions; recovery may also produce Bad nodes.
 type File struct {
 	Span
 	Package  *Ident
@@ -49,6 +49,9 @@ type Comment struct {
 	Span
 	Text string
 }
+
+// Bad preserves a malformed source region. It must never be checked as a term.
+type Bad struct{ Span }
 
 type Ident struct {
 	Span
