@@ -1,0 +1,187 @@
+import { test, expect } from "@playwright/test";
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem("test-started")) {
+      localStorage.clear();
+      localStorage.setItem("ccgo.theme", "false");
+      sessionStorage.setItem("test-started", "true");
+    }
+  });
+});
+
+async function load(page) {
+  await page.goto("./");
+  await expect(page.locator("#expected-type")).toHaveText("T");
+  await expect(page.locator("#selection-status")).toHaveText("Open goal");
+}
+
+async function openSource(page, source) {
+  await page.locator("#file-input").setInputFiles({
+    name: "test.ccgo",
+    mimeType: "text/plain",
+    buffer: Buffer.from(source),
+  });
+}
+
+test("loads the real editor and Go WASM without external services", async ({
+  page,
+}) => {
+  const errors = [];
+  const requests = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("request", (request) => requests.push(request.url()));
+  await load(page);
+  await expect(page.locator(".monaco-editor")).toBeVisible();
+  await expect(page.locator("#context-list")).toContainText("value");
+  await expect(page.locator("#goal-count")).toHaveText("1");
+  await expect(page.locator("#check-status")).toHaveText("1 open goal");
+  await expect(page.locator("#cursor-position")).toHaveText("Ln 5, Col 12");
+  expect(errors).toEqual([]);
+  expect(requests.some((url) => url.endsWith(".wasm"))).toBeTruthy();
+  expect(
+    requests.every(
+      (url) =>
+        url.startsWith("http://127.0.0.1:4173/ccgo/") ||
+        url.startsWith("data:") ||
+        url.startsWith("blob:"),
+    ),
+  ).toBeTruthy();
+});
+
+test("context completion replaces ? and completes the program", async ({
+  page,
+}) => {
+  await load(page);
+  await page.getByRole("button", { name: "Complete from context" }).click();
+  const suggestion = page
+    .locator(".suggest-widget .monaco-list-row")
+    .filter({ hasText: "value" })
+    .first();
+  await expect(suggestion).toBeVisible();
+  await suggestion.dblclick();
+  await expect(page.locator("#goal-count")).toHaveText("0");
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await expect(page.locator("#problem-count")).toHaveText("0");
+});
+
+test("shows actual error underlines and later definitions still check", async ({
+  page,
+}) => {
+  await load(page);
+  await page.getByLabel("Load an example").selectOption("errors");
+  await expect(page.locator("#problem-list")).toContainText(
+    "expected int, got string",
+  );
+  await expect(
+    page.locator(".monaco-editor .squiggly-error").first(),
+  ).toBeVisible();
+  await expect(page.locator("#check-status")).toHaveText("1 error");
+  await expect(page.locator("#problem-count")).toHaveText("1");
+  await page.getByLabel("Load an example").selectOption("complete");
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await expect(page.locator("#problem-count")).toHaveText("0");
+});
+
+test("dependent branches show different types and contexts", async ({
+  page,
+}) => {
+  await load(page);
+  await page.getByLabel("Load an example").selectOption("dependent");
+  await expect(page.locator("#goal-count")).toHaveText("2");
+  await expect(page.locator("#expected-type")).toHaveText("int");
+  await page.getByRole("button", { name: "Next goal" }).click();
+  await expect(page.locator("#expected-type")).toHaveText("string");
+  await expect(
+    page.locator(".context-binding").filter({ hasText: "value" }),
+  ).toContainText("string");
+});
+
+test("Unicode and CRLF map diagnostics and goals to the right editor locations", async ({
+  page,
+}) => {
+  await load(page);
+  await openSource(
+    page,
+    '// 😀 λ\r\nfunc Id(α Type, value α) α { return ? }\r\nvar wrong int = "λ"\r\nvar good = 42\r\n',
+  );
+  await expect(page.locator("#expected-type")).toHaveText("α");
+  await expect(page.locator("#goal-list")).toContainText("Line 2");
+  await expect(page.locator("#problem-list")).toContainText("Line 3");
+  await expect(page.locator("#check-status")).toHaveText(
+    "1 error · 1 open goal",
+  );
+});
+
+test("rapid loads discard stale diagnostics", async ({ page }) => {
+  await load(page);
+  for (let i = 0; i < 3; i++) {
+    await openSource(page, 'var broken int = "wrong"');
+    await openSource(page, "var good int = 42");
+  }
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await expect(page.locator("#problem-count")).toHaveText("0");
+  await expect(page.locator("#expected-type")).not.toHaveText("…");
+});
+
+test("typing, undo and reload preserve an editable draft", async ({ page }) => {
+  await load(page);
+  const input = page.getByRole("textbox", {
+    name: "ccgo source editor",
+    exact: true,
+  });
+  await input.press("ControlOrMeta+A");
+  await page.keyboard.insertText('var draft int = "wrong"');
+  await expect(page.locator("#check-status")).toHaveText("1 error");
+  await input.press("ControlOrMeta+A");
+  await page.keyboard.insertText("var draft int = 42");
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await expect(page.locator("#save-status")).toHaveText(
+    "Saved in this browser",
+  );
+  await page.getByLabel("Load an example").selectOption("dependent");
+  await expect(page.locator("#goal-count")).toHaveText("2");
+  await input.press("ControlOrMeta+Z");
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await expect(page.locator("#save-status")).toHaveText(
+    "Saved in this browser",
+  );
+  await page.reload();
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await expect(page.locator(".view-lines")).toContainText("var draft int = 42");
+});
+
+test("a failed WASM load can restart without losing source", async ({
+  page,
+}) => {
+  await page.route("**/*.wasm", (route) => route.abort());
+  await page.goto("./");
+  await expect(page.locator("#error-banner")).toBeVisible();
+  await expect(page.locator("#check-status")).toHaveText(
+    "Language service unavailable",
+  );
+  await page.unroute("**/*.wasm");
+  await page.getByRole("button", { name: "Restart service" }).click();
+  await expect(page.locator("#expected-type")).toHaveText("T");
+  await expect(page.locator("#goal-count")).toHaveText("1");
+  await expect(page.locator("#error-banner")).toBeHidden();
+});
+
+test("theme, source download and mobile layout remain usable", async ({
+  page,
+}) => {
+  await load(page);
+  await page.getByRole("button", { name: "Switch to dark theme" }).click();
+  await expect(page.locator("body")).toHaveClass(/\bdark\b/);
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  expect((await downloadPromise).suggestedFilename()).toBe("program.ccgo");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator(".monaco-editor")).toBeVisible();
+  await expect(page.locator("#expected-type")).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBeTruthy();
+});

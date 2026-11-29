@@ -1558,12 +1558,14 @@ The implementation is written in Go and built in successive layers:
 |-----------|----------|----------------|
 | Parser | `./parser` | Source syntax, AST, source ranges and recoverable syntax diagnostics |
 | Typechecker | `./typecheck` | Elaboration, type checking, conversion, hole goals and contexts |
+| Language server | `./lsp` | Shared JSON-RPC service for native editors and the browser |
 | Interpreter | `./interpreter` | Evaluation and a Scheme-style interactive REPL |
-| Web IDE | A single `index.html` | Source editing, diagnostics, types, context and interactive evaluation |
+| Web IDE | `./web` | Source editing, diagnostics, types, context and open goals |
 
-The native REPL and the browser use the same Go language implementation.
-Browser execution uses WebAssembly, with the Go runtime support embedded
-in the HTML artifact.
+The parser, checker, language server and Web IDE are implemented. The
+interpreter and REPL remain a subsequent layer. Native editors and the
+browser use the same Go language service; the browser runs it as
+WebAssembly inside a Web Worker.
 
 ### Current Checker Milestone
 
@@ -1600,8 +1602,9 @@ underlines the affected source, as in VS Code, and shows the message on
 hover and in a diagnostics list. Existing valid results remain available
 for the portions of the current source that still check.
 
-Browser adapters translate UTF-8 byte offsets into editor positions so
-that Unicode text is underlined correctly.
+The language server translates UTF-8 byte offsets into LSP's UTF-16
+positions so that Unicode text is underlined correctly, including files
+with CRLF line endings.
 
 An independently checked signature may remain visible when its body is
 invalid or unfinished. That body is unavailable for reduction. Results
@@ -1614,13 +1617,13 @@ selected hole and displays its type and context. Unresolved dependencies
 are distinguished from independent errors to avoid cascades of
 misleading diagnostics.
 
-### A Single-File Web IDE
+### Static Web IDE
 
-The deployed IDE is one self-contained HTML file. It includes the
-editor library, styles, scripts, Go runtime support and WebAssembly
-bytes. It loads no editor assets, fonts or language implementation from
-a CDN or a backend. Its source may be organized into separate build
-inputs; the output artifact is a single `index.html`.
+The deployed IDE consists of static HTML, CSS, JavaScript and WebAssembly
+files. Opening its URL starts the editor and language service without
+installing a browser extension, a VS Code extension or a local server.
+The build bundles Monaco, the matching Go runtime support and the checker.
+All assets are served from the same site; checking requires no backend.
 
 The layout follows Coq IDE: program source on the left, type and context
 on the right. A full code editor provides ccgo syntax highlighting,
@@ -1629,14 +1632,61 @@ undo/redo, search and replace, keyboard shortcuts, completion and hover
 information. Diagnostics appear directly in the editor. Language-aware
 features use the Go checker results.
 
-Checking runs automatically as the program is edited, without blocking
-typing. Results belong to a particular source revision; results from an
+Checking runs in a worker automatically as the program is edited, without
+blocking typing. Results belong to a particular source revision; results from an
 older revision cannot overwrite the current diagnostics or context.
 
-The HTML file can be served by a static host such as GitHub Pages.
-For this repository, the standard project Pages address is
-`https://sttts.github.io/ccgo/`, using GitHub's
-[project site URL format](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages).
+The left pane provides Monaco's command palette, find and replace,
+folding, completion, hover, go to definition and document symbols. The
+right pane shows the current type, visible bindings, navigable goals
+and diagnostics. Drafts and the selected theme are stored locally in
+the browser; source files can also be opened and downloaded.
+
+The IDE is published at [sttts.github.io/ccgo](https://sttts.github.io/ccgo/).
+The Pages workflow tests the Go packages and browser behavior before
+deploying `dist/` from `main`. Pull requests run the same checks without
+deploying.
+
+To build and preview the static site, use Go 1.25 or later and Node.js
+22.12 or later:
+
+```text
+npm ci
+npm run build
+npm run preview
+```
+
+The preview runs at `http://127.0.0.1:4173/ccgo/`, including the project
+path prefix used on GitHub Pages. Only development needs these tools.
+The generated `dist/` directory can be served by any static host.
+
+Validation commands:
+
+```text
+go test -race ./...
+go vet ./...
+npm test
+npx playwright install --with-deps chromium
+npm run test:browser
+```
+
+Browser tests exercise the built site. On macOS they use installed Google
+Chrome; other platforms use Playwright's Chromium.
+
+### Language Server
+
+`go run ./cmd/ccgo-lsp` starts the native language server on standard input
+and output using LSP `Content-Length` framing. It supports initialization,
+full document synchronization, diagnostics, completion, hover, go to
+definition and document symbols. Positions use UTF-16, negotiated during
+initialization. No editor-specific server implementation is needed.
+
+The browser uses the same `lsp.Server` over worker messages through
+`./cmd/ccgo-wasm`. `ccgo/inspect` returns the type at the cursor, context,
+all open goals, document status and check timing. `ccgo/check` explicitly
+rechecks the current document. Both accept `textDocument`, `position`
+and an optional `version`; requests for an obsolete version are rejected.
+Published diagnostics likewise carry their document version.
 
 
 ## 33. Design Philosophy
