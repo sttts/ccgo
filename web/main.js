@@ -81,7 +81,7 @@ const editor = monaco.editor.create($("editor"), {
   renderLineHighlight: "line",
   glyphMargin: false,
   overviewRulerLanes: 1,
-  lineDecorationsWidth: 12,
+  lineDecorationsWidth: 18,
   folding: true,
   showFoldingControls: "mouseover",
   bracketPairColorization: { enabled: true },
@@ -540,11 +540,19 @@ editor.onMouseLeave(() => {
   hoveredEvaluation = null;
   runDecorations.clear();
 });
-editor.onMouseDown(({ target }) => {
+editor.onMouseDown(({ event, target }) => {
   if (
-    target.type === monaco.editor.MouseTargetType.GUTTER_LINE_DECORATIONS &&
-    hoveredEvaluation?.line === target.position?.lineNumber
+    !event.leftButton ||
+    !ready ||
+    !model ||
+    queue.checked !== model.getVersionId() ||
+    target.type !== monaco.editor.MouseTargetType.GUTTER_LINE_DECORATIONS
   )
+    return;
+  const line = target.position?.lineNumber;
+  const goal = overviewLines.get(line)?.goalTarget;
+  if (goal) openLocation(goal);
+  else if (hoveredEvaluation?.line === line)
     evaluateTerm(hoveredEvaluation.position, null);
 });
 
@@ -836,6 +844,10 @@ function renderOverview() {
       !incompleteDependency(diagnostic)
     )
       continue;
+    const target = incompleteDependency(diagnostic)
+      ? diagnostic.relatedInformation.find((related) => related.code === "hole")
+          .location
+      : { uri: uri.toString(), range: diagnostic.range };
     const { start, end } = diagnostic.range;
     const lastLine =
       end.line > start.line && end.character === 0 ? end.line - 1 : end.line;
@@ -844,15 +856,14 @@ function renderOverview() {
       if (!entry) {
         entry = {
           kind: error ? "error" : "goal",
-          target: incompleteDependency(diagnostic)
-            ? diagnostic.relatedInformation.find(
-                (related) => related.code === "hole",
-              ).location
-            : { uri: uri.toString(), range: diagnostic.range },
+          target,
           messages: [],
         };
         overviewLines.set(line + 1, entry);
       }
+
+      // Keep the goal clickable even when another term on its line has an error.
+      if (!error) entry.goalTarget ??= target;
 
       // One marker per line; an error takes precedence over an open goal.
       if (error) {
@@ -871,6 +882,10 @@ function renderOverview() {
     [...overviewLines].map(([line, entry]) => ({
       range: new monaco.Range(line, 1, line, 1),
       options: {
+        linesDecorationsClassName: entry.goalTarget ? "ccgo-goal-glyph" : undefined,
+        linesDecorationsTooltip: entry.goalTarget
+          ? `Open ? goal · ${sourceName(entry.goalTarget.uri)}:${entry.goalTarget.range.start.line + 1}`
+          : undefined,
         overviewRuler: {
           position: monaco.editor.OverviewRulerLane.Full,
           color: {

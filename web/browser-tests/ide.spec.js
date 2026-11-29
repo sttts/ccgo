@@ -469,6 +469,52 @@ test("verified terms are green and complete lines fill the editor width past hol
   await expectOverview(page, "error", false);
 });
 
+test("orange question circles open every goal and disappear when the file is complete", async ({ page }) => {
+  await page.goto("./");
+  const source = 'package demo\nvar closed int = 42\nvar open int = ?\nvar wrong int = "bad"; var second bool = ?\n';
+  await openSource(page, source);
+  await expect(page.locator("#check-status")).toHaveText("1 error · 2 open goals");
+  const circles = page.locator(".ccgo-goal-glyph");
+  await expect(circles).toHaveCount(2);
+  await expect(circles.first()).toBeVisible();
+  const appearance = await circles.first().evaluate(node => {
+    const style = getComputedStyle(node, "::after");
+    return { content: style.content, color: style.color, background: style.backgroundColor, radius: style.borderRadius };
+  });
+  expect(appearance).toEqual({ content: '"?"', color: "rgb(255, 255, 255)", background: "rgb(162, 103, 16)", radius: "50%" });
+  await expect(circles.first()).toHaveCSS("display", "flex");
+  await expect(circles.first()).toHaveCSS("align-items", "center");
+  const circle = await circles.first().boundingBox();
+  const text = await page.locator(".view-lines").boundingBox();
+  const number = await page.locator(".line-numbers").filter({ hasText: /^3$/ }).boundingBox();
+  expect(Math.abs(circle.y + circle.height / 2 - number.y - number.height / 2)).toBeLessThan(1);
+  expect(circle.x + circle.width).toBeLessThanOrEqual(text.x);
+  await circles.first().click();
+  await expect(page.locator("#cursor-position")).toHaveText("Ln 3, Col 16");
+  await expect(page.locator("#expected-type")).toHaveText("int");
+  await expect(page.locator(".ccgo-run-glyph")).toHaveCount(0);
+
+  // An error on the same line must not hide or redirect its question circle.
+  await circles.last().click();
+  await expect(page.locator("#selection-status")).toHaveText("Open goal");
+  await expect(page.locator("#expected-type")).toHaveText("bool");
+  await expectOverview(page, "error");
+  await expectOverview(page, "goal");
+  await page.getByRole("button", { name: "Switch to dark theme" }).click();
+  await expect.poll(() => circles.first().evaluate(node => getComputedStyle(node, "::after").backgroundColor))
+    .toBe("rgb(245, 188, 100)");
+  expect(await circles.first().evaluate(node => getComputedStyle(node, "::after").color))
+    .toBe("rgb(255, 255, 255)");
+
+  const input = page.getByRole("textbox", { name: "ccgo source editor", exact: true });
+  await input.press("ControlOrMeta+A");
+  await page.keyboard.insertText(source.replace("?", "7").replace('"bad"', "8").replace("?", "true"));
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await expect(circles).toHaveCount(0);
+  await expectOverview(page, "goal", false);
+  await expectOverview(page, "error", false);
+});
+
 test("closed parameters include names and separators while unfinished function syntax stays unshaded", async ({
   page,
 }, testInfo) => {
@@ -953,11 +999,17 @@ test("unfinished imports show right-hand markers linking to the actual proof", a
   await expect(page.locator("#goal-list")).toContainText(
     "Dependencies are still incomplete",
   );
+  await expect(page.locator(".ccgo-goal-glyph")).toHaveCount(1);
+  await expect(page.locator(".ccgo-goal-glyph")).toHaveAttribute("title", /Open \? goal.*logic\/identity.ccgo:4/);
   await expectOverview(page, "goal");
   await clickOverview(page, "goal");
   await expect(page.locator("#filename")).toHaveText("logic/identity.ccgo");
   await expect(page.locator("#selection-status")).toHaveText("Open goal");
   await expect(page.locator("#expected-type")).toHaveText("T");
+  await openFile(page, "main.ccgo");
+  await page.locator(".ccgo-goal-glyph").click();
+  await expect(page.locator("#filename")).toHaveText("logic/identity.ccgo");
+  await expect(page.locator("#selection-status")).toHaveText("Open goal");
   await openFile(page, "main.ccgo");
   await expect(page.locator("#problem-list")).toContainText("is loaded");
   await expect(page.locator("#problem-list")).toContainText("1 open '?' goal");
@@ -978,6 +1030,7 @@ test("unfinished imports show right-hand markers linking to the actual proof", a
   await expect(page.locator(".ccgo-checked-line")).toHaveCount(8);
   await expect(page.locator("#problem-count")).toHaveText("0");
   await expectOverview(page, "goal", false);
+  await expect(page.locator(".ccgo-goal-glyph")).toHaveCount(0);
   await page.reload();
   await expect(page.locator("#filename")).toHaveText("main.ccgo");
   await expect(page.locator("#check-status")).toHaveText("Checked");
@@ -999,6 +1052,7 @@ test("unfinished imports show right-hand markers linking to the actual proof", a
   await expectOverview(page, "error");
   await expect(page.locator("#problem-list")).toContainText("invalid-import");
   await expectOverview(page, "goal", false);
+  await expect(page.locator(".ccgo-goal-glyph")).toHaveCount(0);
   await expect(page.locator(".ccgo-checked-line")).toHaveCount(6);
 });
 

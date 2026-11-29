@@ -78,8 +78,10 @@ Select `?` to see its expected type and local context. Replace it with a term,
 or use **Ctrl Space** for completion. Each hole is a separate goal. `_` is an
 ignored binder or pattern wildcard, rather than an open term.
 
-Status markers appear in the overview on the right. Orange marks open goals;
-red marks errors. Click a marker to open its source or unfinished import proof.
+Orange `?` circles beside the line numbers open the corresponding proof goal,
+including goals in imported files. They disappear when those goals are closed.
+The same goals appear in orange in the overview on the right; red marks errors.
+Click a marker to open its source or unfinished import proof.
 The question-mark arrows above the editor jump to the previous or next goal.
 Each arrow is gray when no goal lies in its direction from the cursor.
 Without open goals, both are disabled; navigation stops at the first and last.

@@ -920,7 +920,8 @@ dialog code {
 .monaco-editor .ccgo-run-glyph {
   color: var(--success);
 }
-.monaco-editor .ccgo-run-glyph {
+.monaco-editor .ccgo-run-glyph,
+.monaco-editor .ccgo-goal-glyph {
   display: flex !important;
   align-items: center;
   justify-content: center;
@@ -930,6 +931,18 @@ dialog code {
   content: "▶";
   color: var(--success);
   font-size: 15px;
+}
+.monaco-editor .ccgo-goal-glyph::after {
+  content: "?";
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--goal);
+  color: #fff;
+  font: 700 12px/1 var(--code-font);
 }
 .monaco-editor .evaluation-output {
   display: flex;
