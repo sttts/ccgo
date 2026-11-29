@@ -3,6 +3,8 @@ import CCGo.Source.Confluence
 import CCGo.Source.SubjectReduction
 import CCGo.Source.UniversesFragment
 import CCGo.Source.UniversesTrees
+import CCGo.Source.InductiveDeclExamples
+import CCGo.Source.InductiveDeclVec
 
 -- The model and hierarchy arguments remain explicit hypotheses. The axioms
 -- audited here are Lean's standard axioms, not new consistency assumptions.
@@ -149,3 +151,63 @@ import CCGo.Source.UniversesTrees
 /-- info: 'CCGo.Source.Universes.ConcreteTree.excluded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms CCGo.Source.Universes.ConcreteTree.excluded
+
+/-- info: 'CCGo.Source.InductiveDecl.WF.bindingsTyped' does not depend on any axioms -/
+#guard_msgs in
+#print axioms CCGo.Source.InductiveDecl.WF.bindingsTyped
+
+/-- info: 'CCGo.Source.InductiveDecl.realizeFits' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms CCGo.Source.InductiveDecl.realizeFits
+
+/-- info: 'CCGo.Source.InductiveDecl.preservesTyping' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms CCGo.Source.InductiveDecl.preservesTyping
+
+/-- info: 'CCGo.Source.InductiveDecl.CaseOmission.excludes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms CCGo.Source.InductiveDecl.CaseOmission.excludes
+
+/-- info: 'CCGo.Source.InductiveDecl.EmptySwitch.noScrutinee' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms CCGo.Source.InductiveDecl.EmptySwitch.noScrutinee
+
+/-- info: 'CCGo.Source.TreeHierarchy.declIota' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms CCGo.Source.TreeHierarchy.declIota
+
+/-- info: 'CCGo.Source.InductiveDeclExamples.emptyWF' does not depend on any axioms -/
+#guard_msgs in
+#print axioms CCGo.Source.InductiveDeclExamples.emptyWF
+
+/-- info: 'CCGo.Source.InductiveDeclExamples.emptySwitch' does not depend on any axioms -/
+#guard_msgs in
+#print axioms CCGo.Source.InductiveDeclExamples.emptySwitch
+
+/-- info: 'CCGo.Source.InductiveDeclExamples.noClosedEmpty' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms CCGo.Source.InductiveDeclExamples.noClosedEmpty
+
+/-- info: 'CCGo.Source.InductiveDeclExamples.Vec.wf' does not depend on any axioms -/
+#guard_msgs in
+#print axioms CCGo.Source.InductiveDeclExamples.Vec.wf
+
+/-- info: 'CCGo.Source.InductiveDeclExamples.Vec.memNatSet' does not depend on any axioms -/
+#guard_msgs in
+#print axioms CCGo.Source.InductiveDeclExamples.Vec.memNatSet
+
+/-- info: 'CCGo.Source.InductiveDeclExamples.Vec.natRepInj' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms CCGo.Source.InductiveDeclExamples.Vec.natRepInj
+
+/-- info: 'CCGo.Source.InductiveDeclExamples.Vec.nilAt' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms CCGo.Source.InductiveDeclExamples.Vec.nilAt
+
+/-- info: 'CCGo.Source.InductiveDeclExamples.Vec.consAt' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms CCGo.Source.InductiveDeclExamples.Vec.consAt
+
+/-- info: 'CCGo.Source.InductiveDeclExamples.Vec.nilExcludedAtSucc' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms CCGo.Source.InductiveDeclExamples.Vec.nilExcludedAtSucc

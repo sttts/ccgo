@@ -158,9 +158,33 @@ inhabitation and each proof denotes the empty set. A branch can be omitted
 when every constructor's result index is distinct from the target for every
 choice of its fields. [Data and computation](CCGo/Source/Elimination.lean) · [Propositional families](CCGo/Source/InductiveProps.lean)
 
-The mathematical construction supplies the operations needed to interpret a
-class of indexed declarations. Connecting each source inductive declaration,
-its generated names and its computation rules to these operations is an
-additional obligation. The source typing theorem above ranges over the
-explicit constructors of `Term`; the Go elaborator, primitives, arbitrary
-nested patterns and termination checker have their own verification questions.
+### Source declaration extension
+
+`InductiveDecl` gives a normalized raw syntax for one strictly positive indexed
+family. Constructor shapes combine a tag and its nonrecursive fields; recursive
+children occupy positions whose domains mention only earlier constants.
+The well-formedness rules type these expressions in the earlier context.
+`WF.bindingsTyped` proves syntactic formation of the generated family,
+constructor dispatcher and `.Rec` types, independently of the model.
+[Declarations](CCGo/Source/InductiveDecl.lean) · [Generated types](CCGo/Source/InductiveDeclTyping.lean)
+
+`realizeFits` constructs interpretations for the three new bindings while
+preserving the old environment. `preservesTyping` then proves semantic type
+correctness for subsequent source derivations, relative to `TreeHierarchy`.
+`declIota` is a computation equality of model values. It is not an additional
+conversion constructor of `Source.Equal`. Propositional recursors in this
+declaration fragment eliminate into `Prop`.
+[Realization](CCGo/Source/InductiveDeclRealize.lean) · [Recursor values](CCGo/Source/InductiveDeclValues.lean)
+
+A `CaseOmission` certificate supplies a typed predicate, evidence at the target
+and a refutation for every selected constructor shape. Its soundness respects
+proof irrelevance. The examples derive a source-level impossibility result
+for an empty sum and an empty switch. The Vec example constructs a fitting
+earlier environment, uses exactly the finite unary natural-number encodings,
+and proves Nil/Cons membership and exclusion of Nil at a successor index.
+[Omissions](CCGo/Source/InductiveDeclCases.lean) · [Empty sum](CCGo/Source/InductiveDeclExamples.lean) · [Vec](CCGo/Source/InductiveDeclVec.lean)
+
+The translation of arbitrary Go-style inductive declarations to this
+normalized syntax remains separate work. The Go elaborator, primitives,
+arbitrary nested patterns and termination checker also have their own
+verification questions.
