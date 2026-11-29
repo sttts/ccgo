@@ -98,3 +98,19 @@ func TestLeanGoTutorial(t *testing.T) {
 	completed.Write(source[previous:])
 	checked(t, completed.String())
 }
+
+func TestLeanGoExtensionTutorial(t *testing.T) {
+	source, err := os.ReadFile("../web/tactic-extensions.ccgo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := Check("tactic-extensions.ccgo", source)
+	if result.Status != Checked || len(result.Diagnostics) != 0 || len(result.Goals) != 0 {
+		t.Fatalf("extension tutorial: status=%s, diagnostics=%+v, goals=%d", result.Status, result.Diagnostics, len(result.Goals))
+	}
+	for _, declaration := range result.Bindings {
+		if declaration.Status != Checked {
+			t.Errorf("extension example %s did not check", declaration.Name)
+		}
+	}
+}

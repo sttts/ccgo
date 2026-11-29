@@ -5,6 +5,8 @@ profile is implemented: proof declarations, typed `by` expressions, contextual
 goals, the vocabulary in sections 6.1–6.9, scoped source tactics and imports,
 and statically linked GoCCGo handlers for native and WASM execution.
 [LANGUAGE.md](LANGUAGE.md) describes the underlying language.
+For a practical advanced guide to defining and linking extensions, see
+[TACTIC-EXTENSIONS.md](TACTIC-EXTENSIONS.md).
 
 `typecheck.CheckWithOptions` accepts a frozen `tactic.Registry`, a cancellation
 context and limits for steps, nesting, goals, syntax, trace and elapsed time.

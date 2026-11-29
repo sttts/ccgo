@@ -1,5 +1,6 @@
 import tutorial from "./tutorial.ccgo?raw";
 import leanTutorial from "./lean-tutorial.ccgo?raw";
+import tacticExtensions from "./tactic-extensions.ccgo?raw";
 
 const riemannFiles = Object.fromEntries(
   Object.entries(
@@ -46,6 +47,13 @@ export const examples = {
     startAtTop: true,
     wordWrap: "on",
     source: leanTutorial,
+    previousVersions: ["71243bad90657c595801dc7cb95e003d9c9a74beab07869bd945c6faeb5d44f8"],
+  },
+  "tactic-extensions": {
+    filename: "tactic-extensions.ccgo",
+    startAtTop: true,
+    wordWrap: "on",
+    source: tacticExtensions,
   },
   riemann: {
     files: riemannFiles,

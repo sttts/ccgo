@@ -24,6 +24,17 @@ test("the standalone Lean Go tutorial opens from Examples and retains its own ta
   await expect(page.locator("#check-status")).toHaveText("4 open goals");
 });
 
+test("advanced tactic extensions open as a separate, fully checked example", async ({ page }) => {
+  await page.goto("./");
+  const file = page.getByRole("treeitem", { name: "tactic-extensions.ccgo", exact: true });
+  await expect(file).toHaveCount(1);
+  await file.click();
+  await expect(page.locator("#filename")).toHaveText("tactic-extensions.ccgo");
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await expect(page.locator("#goal-count")).toHaveText("0");
+  await expect(page.locator(".view-lines")).toContainText("EXTENDING LEAN GO TACTICS");
+});
+
 test("Lean Go shows command checkpoints and runs the linked Go tactic", async ({ page }) => {
   const source = `package proof
 import "ccgo/goccgo"

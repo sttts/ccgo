@@ -184,6 +184,13 @@ For browser tests, run `npx playwright install --with-deps chromium`, then
 Set `CCGO_PREVIEW_PORT` to use a separate preview port when testing a worktree.
 The native language server runs with `go run ./cmd/ccgo-lsp` over stdio.
 
+## Advanced: extending Lean Go tactics
+
+[Extending tactics](TACTIC-EXTENSIONS.md) explains reusable `tactic`
+definitions, scoped syntax arguments and GoCCGo handlers for native and WASM
+builds. The runnable [tactic-extensions.ccgo](web/tactic-extensions.ccgo)
+examples are available separately under **Examples** in the IDE.
+
 ## License
 
 [Apache 2.0](LICENSE).

@@ -13,8 +13,6 @@
 
 package leantutorial
 
-import "ccgo/goccgo"
-
 // 1. A PROOF IS STILL A TERM
 // --------------------------
 // P : Prop describes a proposition; p : P is evidence for it. theorem, lemma
@@ -214,52 +212,18 @@ theorem AndPractice(P, Q Prop, p P, q Q) And(P, Q) by {
     refine(?)
 }
 
-// 9. DEFINE REUSABLE TACTICS
-// ---------------------------
-// Binder deliberately introduces a caller-visible identity. Term is quoted
-// caller syntax, elaborated when used. TypeExpr similarly quotes a type.
-// Tactics is a delayed by block that acts on the EXISTING goal.
-tactic Introduce(name Binder) { intro(name) }
-tactic Close(proof Term) { exact(proof) }
-tactic Present(T TypeExpr) { show(T) }
-tactic Otherwise(primary Tactics, fallback Tactics) { first(primary, fallback) }
-tactic ExplainFailure(message String) { fail(message) }
-
-theorem Reusable(P Prop) func(P) P by {
-    Introduce(p)
-    Present(P)
-    Otherwise(by { ExplainFailure("use the supplied proof") }, by { Close(p) })
-}
-
-// A name private to a tactic invocation cannot capture the caller's p.
-// Passing Binder, as Introduce(p) does above, is the intentional alternative.
-tactic PrivateIdentity() { intro(p); exact(p) }
-theorem Scoped(P Prop, p P) func(P) P by { PrivateIdentity() }
-
-// String, Bool, Nat and List(A) are configuration categories; list(...) builds
-// a list value. They do not inhabit CC universes. The first source profile
-// exposes typed composition; general metalevel functions are a later extension.
-// Uppercase tactic names can be exported/imported like other package members.
-
+// 9. ONE LAST EXERCISE
+// --------------------
 // EXERCISE 5. This is data polymorphism, using one list with two parameters.
 var dataPractice func(A Type, value A) A = by {
     intro(A, value)
     refine(?)
 }
 
-// 10. GOCCGO: THE SAME CHECKED OPERATIONS FROM GO
-// -----------------------------------------------
-// extern tactic binds a statically linked Go implementation. This Identity
-// handler is included in both native and browser builds. Imports do not fetch
-// or run arbitrary Go code. Missing handlers produce a linking diagnostic.
-extern tactic NativeIdentity() = goccgo.Bind("github.com/sttts/ccgo/goccgo", "Identity")
-theorem FromGo(P Prop) func(P) P by { NativeIdentity() }
-
-// A Go handler returning success is not itself evidence. Its generated term
-// must pass the same typing, universe, scope and final constraint checks.
 // There is no sorry/admit. Equality, rewrite, cases and induction tactics are
 // later libraries; existing checked term forms remain available inside exact.
-// See TACTICS.md and the tactic Go package for the API and execution limits.
+// To define your own tactics or add Go implementations, open the advanced
+// tactic-extensions.ccgo example. TACTIC-EXTENSIONS.md explains the mechanics.
 
 // EXERCISE SOLUTIONS
 // -------------------

@@ -1,0 +1,116 @@
+// EXTENDING LEAN GO TACTICS — ADVANCED
+// ====================================
+// Read lean-tutorial.ccgo first for ordinary goal-directed proofs.
+// This separate example explains how tactics themselves are defined.
+// Every example is complete. TACTIC-EXTENSIONS.md covers the Go host API,
+// registration and building extensions into the native checker and Web IDE.
+
+package tacticextensions
+
+import "ccgo/goccgo"
+
+// 1. A TACTIC IS AN ELABORATION PROGRAM
+// -------------------------------------
+// Calling a tactic operates on the caller's existing focused goal. It does
+// not introduce a new root, produce an axiom or become a logical function.
+tactic PrivateIdentity() {
+    intro(p)
+    exact(p)
+}
+
+theorem Identity(P Prop) func(P) P by {
+    PrivateIdentity()
+}
+
+// The private p belongs to this invocation, even when the caller also has p.
+// A later caller-owned exact(p) cannot accidentally refer to that private name.
+theorem Scoped(P Prop, p P) func(P) P by {
+    PrivateIdentity()
+}
+
+// 2. BINDER ARGUMENTS INTENTIONALLY INTRODUCE NAMES
+// ------------------------------------------------
+// Binder is a scoped name descriptor, not a string. Passing p explicitly
+// lets Introduce create a binding which subsequent caller commands can use.
+// A reference to a Binder before it has been introduced is an error.
+tactic Introduce(name Binder) { intro(name) }
+
+theorem CallerBinding(P Prop) func(P) P by {
+    Introduce(p)
+    exact(p)
+}
+
+// 3. TERM AND TYPEEXPR RETAIN CALLER SCOPE
+// ----------------------------------------
+// Term quotes syntax to elaborate when the operation executes. It is not
+// already checked evidence. A callee's private binder cannot capture it.
+// TypeExpr similarly quotes a type; here show validates definitional equality.
+tactic Close(proof Term) { exact(proof) }
+tactic Present(T TypeExpr) { show(T) }
+
+theorem QuotedArguments(P Prop) func(P) P by {
+    Introduce(p)
+    Present(P)
+    Close(p)
+}
+
+// Parameters have fixed arity. These meta categories do not inhabit a CC
+// universe and cannot be used as logical evidence or ordinary term types.
+
+// 4. DELAYED BLOCKS AND TRANSACTIONS
+// ----------------------------------
+// Tactics quotes a computation on the existing goal. The same by syntax in
+// have(name, proposition, by { ... }) instead constructs a separate proof term.
+tactic Otherwise(primary Tactics, fallback Tactics) {
+    first(primary, fallback)
+}
+
+// String is immutable configuration. Bool, Nat and List(A) are also available;
+// list(...) constructs list values. General metalevel functions come later.
+tactic ExplainFailure(message String) { fail(message) }
+
+theorem Reusable(P Prop) func(P) P by {
+    Introduce(p)
+    Otherwise(by {
+        ExplainFailure("try the supplied proof")
+    }, by {
+        Close(p)
+    })
+}
+
+// A source or Go-backed tactic invocation is one transaction. This compound
+// tactic introduces p and then fails. try restores the original function goal.
+tactic AbandonIntroduction() {
+    intro(p)
+    fail("restore the input state")
+}
+
+theorem Rollback(P Prop) func(P) P by {
+    try(by { AbandonIntroduction() })
+    intro(q)
+    exact(q)
+}
+
+// 5. PACKAGE EXPORTS
+// -------------------
+// Uppercase names export tactics using the same package/import rules as other
+// declarations. A source package can export Close and callers use logic.Close(p).
+// Private helpers resolve in the defining package; quoted terms resolve in the
+// caller's scope. Loading a package does not execute its tactic bodies.
+
+// 6. GOCCGO: BINDING A STATIC GO IMPLEMENTATION
+// ---------------------------------------------
+// This Identity handler is already linked into native and browser builds.
+// goccgo.Bind is a link-time intrinsic; both arguments must be string literals.
+// This import does not fetch a Go package or install a browser extension.
+extern tactic NativeIdentity() = goccgo.Bind("github.com/sttts/ccgo/goccgo", "Identity")
+
+theorem FromGo(P Prop) func(P) P by {
+    NativeIdentity()
+}
+
+// Go handlers use the tactic.Context API to introduce binders and construct
+// terms. Returning success cannot certify a theorem: all obligations, types,
+// scopes, universes and deferred constraints still have to pass checking.
+// A missing or incompatible implementation produces a diagnostic.
+// See TACTIC-EXTENSIONS.md for a Go handler, registry wiring and WASM builds.
