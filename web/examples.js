@@ -33,6 +33,7 @@ export const examples = {
 
     // Exact hashes update untouched older tutorials while retaining edits.
     previousVersions: [
+      "9ee0bf0f6f291de408468f41a204ec3a12015311471846792c9319d70bc84caf",
       "ec1a3cca5219e4f6546230464600477135eec4c4b54032065496ddf28ae2c223",
       "8957c4ab2d6d5aa88a68e7ab30c95d1e42f1b23853483c0ab685e72ddc59efc4",
       "edb417eb2abfc3c5ef221aa7b78bf3154a621d473018b9000399b64fcdfa3a73",

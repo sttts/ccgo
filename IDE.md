@@ -7,6 +7,18 @@ the left; inspect types, contexts and open goals on the right. Completion,
 hover and error underlines use the Go checker running as WebAssembly in a
 worker. Checking runs automatically as you type.
 
+## Lean Go proof states
+
+The [Lean Go tutorial](web/lean-tutorial.ccgo) covers goal-directed proof
+construction with five exercises and solutions. The separate advanced
+[tactic extensions](web/tactic-extensions.ccgo) example demonstrates defining
+and binding new tactics; [the extension guide](TACTIC-EXTENSIONS.md) explains
+the Go API and build mechanics.
+
+Inside a tactic command, the **Lean Go** pane shows its input goals. In the gap
+after it, the pane shows the output goals. Failed commands retain their input
+state. Term arguments keep ordinary type inspection and diagnostic underlines.
+
 ## Tutorial and examples
 
 New sessions open the [complete tutorial](web/tutorial.ccgo) at the beginning.
