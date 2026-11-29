@@ -1,0 +1,241 @@
+[**Open the web IDE →**](https://sttts.github.io/ccgo/)
+
+# ccgo
+
+The Calculus of Constructions in Go-like syntax: types, dependent functions
+and proofs, using the same language constructs.
+
+ccgo is an independent language with immutable values and pure, terminating
+computations. Its syntax borrows from Go; its type system comes from dependent
+type theory. The implementation is written in Go.
+
+The IDE runs directly in your browser, without installation. Edit source on
+the left; inspect types, contexts and open goals on the right. Completion,
+hover and error underlines use the Go checker running as WebAssembly in a
+worker.
+
+## Types are expressions
+
+A function can take a type and then take a value of that type. A type
+constructor can compute a new type from its arguments.
+
+```go
+package basics
+
+func Identity(T Type, value T) T {
+    return value
+}
+
+var answer int = Identity(int, 42)
+var greeting string = Identity("hello")
+
+type Endomorphism(T Type) func(T) T
+
+var increment Endomorphism(int) = func(n int) int {
+    return n + 1
+}
+
+var next int = increment(answer)
+```
+
+`T Type` is an ordinary parameter whose value is a type. Later parameters and
+the result can refer to it. In `Identity("hello")`, the checker infers the
+leading type argument as `string`.
+
+`Endomorphism(int)` reduces to `func(int) int`. This computation participates
+in type checking: types are compared up to definitional equality, including
+function application and reduction.
+
+`int`, `string` and `bool` have type `Type(0)`, abbreviated `Type`. Universes
+form a hierarchy: `Type(0)` has type `Type(1)`, and so on.
+
+Parameter lists keep their arity, as in Go. Multiple arguments are passed in
+one call; a function returning another function is written explicitly.
+
+## Types can depend on values
+
+Here the boolean argument determines the type of the next argument and of
+the result:
+
+```go
+package dependent
+
+func Select(b bool, A Type, B Type) Type {
+    switch b {
+    case true: return A
+    case false: return B
+    }
+}
+
+func Keep(b bool, value Select(b, int, string)) Select(b, int, string) {
+    switch b {
+    case true: return value
+    case false: return value
+    }
+}
+
+var number int = Keep(true, 42)
+var text string = Keep(false, "hello")
+```
+
+In the `true` branch, `value` has type `int`; in the `false` branch, it has
+type `string`. The checker refines the context as it checks each branch.
+
+## Leave a goal with `?`
+
+Replace an unfinished term with `?` and let its expected type guide the next
+step:
+
+```go
+package goals
+
+func Identity(T Type, value T) T {
+    return ?
+}
+
+var answer int = 42
+```
+
+Select `?` in the IDE. The expected type is `T`, and the context contains
+`T Type` and `value T`. Replace the hole with `value`, or use completion.
+Each hole is a separate goal. A finished program or proof has no open goals.
+
+Checking proceeds from top to bottom. An unfinished body or a local error
+does not prevent independent later declarations, such as `answer`, from
+being checked. `_` is an ignored binder or pattern wildcard; `?` is the open
+term.
+
+## Programs can be proofs
+
+A type describes what a value must provide. Read a type as a proposition,
+and constructing a value becomes proving that proposition. For example,
+`func(P) Q` turns evidence for `P` into evidence for `Q`: logical implication.
+
+ccgo groups propositions in the universe `Prop`. A parameter `P Prop` names
+a proposition; `proof P` supplies evidence for it. Proofs use the same
+function declarations, arguments and return values as other programs.
+
+### Implication and composition
+
+Modus ponens applies an implication to its premise. Composing implications
+proves that `P → Q` and `Q → R` imply `P → R`.
+
+```go
+package implication
+
+type Implies(P Prop, Q Prop) func(P) Q
+
+func ModusPonens(P Prop, Q Prop, implication Implies(P, Q), proof P) Q {
+    return implication(proof)
+}
+
+func Compose(P Prop, Q Prop, R Prop, pq Implies(P, Q), qr Implies(Q, R)) Implies(P, R) {
+    return func(proof P) R {
+        return qr(pq(proof))
+    }
+}
+```
+
+These functions work for arbitrary propositions. Their types state the
+claims, and their bodies construct the evidence.
+
+### Conjunction commutes
+
+We can encode `P ∧ Q` using functions alone. A proof of `And(P, Q)` can
+produce any proposition `R` when given a function that combines evidence
+for `P` and `Q` into evidence for `R`. This is a Church encoding.
+
+```go
+package conjunction
+
+type And(P Prop, Q Prop) func(R Prop, combine func(P, Q) R) R
+
+func Both(P Prop, Q Prop, p P, q Q) And(P, Q) {
+    return func(R Prop, combine func(P, Q) R) R {
+        return combine(p, q)
+    }
+}
+
+func AndComm(P Prop, Q Prop, both And(P, Q)) And(Q, P) {
+    return both(And(Q, P), func(p P, q Q) And(Q, P) {
+        return Both(Q, P, q, p)
+    })
+}
+```
+
+`Both` constructs a conjunction. `AndComm` consumes the given evidence and
+rebuilds it in the opposite order. Quantification over propositions stays
+in `Prop`, which makes this encoding possible.
+
+### Equality by substitution
+
+Leibniz equality says that evidence for any property of `x` can be
+transported to evidence for the same property of `y`. Reflexivity needs
+only to return the evidence unchanged:
+
+```go
+package equality
+
+type Equal(T Type, x T, y T) func(P func(T) Prop, proof P(x)) P(y)
+
+func Refl(T Type, x T) Equal(T, x, x) {
+    return func(P func(T) Prop, proof P(x)) P(x) {
+        return proof
+    }
+}
+```
+
+Here `P(x)` and `P(y)` are propositions computed from particular values.
+This is the same dependency mechanism used by `Select` above.
+
+Each ccgo example is self-contained and can be pasted into the IDE. The
+hole example intentionally remains incomplete; the others fully typecheck.
+
+## Packages and implementation status
+
+Source files accept Go-style `package` clauses and import syntax. A
+`ccgo.mod` identifies the module with a single line and no dependency list:
+
+```text
+module example.com/project
+```
+
+The parser, CC checker, language server and Web IDE are implemented. The
+checker supports concrete universes, dependent functions, type constructors,
+inference of leading type arguments, boolean elimination and open goals,
+including the proofs above.
+
+The language design also includes products, sums, inductive types and
+dependent eliminators, extending the core toward the Calculus of Inductive
+Constructions. Checking those constructs, structural recursion, symbolic
+universe polymorphism, package loading and the interpreter/REPL are still
+to come. Unsupported constructs produce diagnostics.
+
+See [LANGUAGE.md](LANGUAGE.md) for the full language design and current
+checker scope.
+
+## Build and test
+
+Development requires Go 1.25 or later and Node.js 22.12 or later:
+
+```sh
+go test -race ./...
+go vet ./...
+npm ci
+npm test
+npm run build
+npm run preview
+```
+
+The preview is served at <http://127.0.0.1:4173/ccgo/>. The build generates
+the WASM checker and static assets in `dist/`; generated files are ignored
+by Git. GitHub Actions runs the Go and browser tests, builds the site and
+deploys successful `main` builds to GitHub Pages.
+
+For browser tests, run `npx playwright install --with-deps chromium`, then
+`npm run test:browser`. On macOS the tests use installed Google Chrome.
+The native language server runs with `go run ./cmd/ccgo-lsp` over stdio.
+
+## License
+
+[Apache 2.0](LICENSE).
