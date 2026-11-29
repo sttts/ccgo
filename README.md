@@ -70,6 +70,10 @@ returns to earlier jumps. Built-in example links work in a fresh browser.
 Links to personal files and projects require those files in that browser's
 workspace; their contents are not embedded in the URL.
 
+The orange question-mark arrows above the editor jump to the previous or next
+open goal, wrapping at either end. Unfinished imports lead directly to their
+open proof. Both buttons are disabled when there are no goals to visit.
+
 The context pane groups visible bindings under **Local**, **Axioms**,
 **Current File**, **Package** and one collapsible row per import. Local stays
 open; the other sections remember their expanded state per editor file,

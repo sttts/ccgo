@@ -1722,6 +1722,12 @@ Status markers appear only in Monaco's right-hand overview, with orange for
 actual goals and red for errors. Clicking one opens its source or dependency
 goal; the left margin retains line numbers and folding controls.
 
+The toolbar's question-mark arrows navigate to the previous or next open goal,
+wrapping at the ends of the current file. They also open the first unfinished
+proof of an incomplete dependency. Each icon contains both a question mark and
+a direction arrow, separate from the plain history arrows. The controls are
+disabled while checking or when no goals remain.
+
 The left pane provides Monaco's command palette, find and replace,
 folding, completion, hover, go to definition and document symbols. The
 right pane shows the current type, visible bindings, navigable goals

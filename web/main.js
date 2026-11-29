@@ -235,13 +235,14 @@ function pending() {
     if (model) monaco.editor.setModelMarkers(model, "ccgo", []);
   }
   $("complete-button").disabled = true;
-  $("next-goal-button").disabled = true;
+  setGoalNavigation(false);
   if (document.body.dataset.service !== "error")
     status("checking", ready ? "Checking…" : "Starting language service…");
 }
 
 function fatal(error) {
   ready = false;
+  setGoalNavigation(false);
   checkedRanges = [];
   checkedLines = [];
   checkedDecorations.clear();
@@ -385,6 +386,55 @@ function focusRange(range) {
   if (uri) openLocation({ uri: uri.toString(), range });
 }
 
+function setGoalNavigation(enabled) {
+  for (const button of $("goal-navigation").querySelectorAll("button"))
+    button.disabled = !enabled;
+}
+
+function goalTargets() {
+  if (!inspection) return [];
+
+  // Deduplicate dependency goals already present in the current file.
+  const targets = new Map();
+  const add = (range, target) => {
+    const key = JSON.stringify([
+      monaco.Uri.parse(target.uri).toString(),
+      target.range,
+    ]);
+    if (!targets.has(key)) targets.set(key, { range, target });
+  };
+  for (const goal of inspection.goals)
+    add(goal.range, { uri: inspection.uri, range: goal.range });
+  for (const diagnostic of diagnostics) {
+    if (!incompleteDependency(diagnostic)) continue;
+    const origin = diagnostic.relatedInformation.find(
+      (related) => related.code === "hole",
+    );
+    add(diagnostic.range, origin.location);
+  }
+  return [...targets.values()].sort(
+    (a, b) =>
+      a.range.start.line - b.range.start.line ||
+      a.range.start.character - b.range.start.character,
+  );
+}
+
+function jumpGoal(direction) {
+  const targets = goalTargets();
+  if (!model || !targets.length) return;
+  const offset = model.getOffsetAt(editor.getPosition());
+  const position = ({ range }) =>
+    model.getOffsetAt({
+      lineNumber: range.start.line + 1,
+      column: range.start.character + 1,
+    });
+  const destination =
+    direction < 0
+      ? (targets.findLast((goal) => position(goal) < offset) ?? targets.at(-1))
+      : (targets.find((goal) => position(goal) > offset) ?? targets[0]);
+  openLocation(destination.target);
+}
+
 function listButton(kind, symbol, text, detail, range) {
   const button = document.createElement("button");
   button.className = `${kind}-item`;
@@ -436,7 +486,7 @@ function renderInspection() {
   );
   contextView.render(uri.toString(), value.contextGroups);
   $("goal-count").textContent = value.goals.length;
-  $("next-goal-button").disabled = !value.goals.length;
+  setGoalNavigation(goalTargets().length > 0);
   $("goal-list").replaceChildren(
     ...value.goals.map((goal) => {
       const button = listButton(
@@ -825,6 +875,11 @@ monaco.languages.registerDocumentSymbolProvider("ccgo", {
 });
 
 editor.addAction({
+  id: "ccgo.previousGoal",
+  label: "ccgo: Previous open goal",
+  run: () => $("previous-goal-button").click(),
+});
+editor.addAction({
   id: "ccgo.nextGoal",
   label: "ccgo: Next open goal",
   run: () => $("next-goal-button").click(),
@@ -1179,19 +1234,8 @@ $("complete-button").onclick = () => {
   editor.focus();
   editor.trigger("ccgo", "editor.action.triggerSuggest", {});
 };
-$("next-goal-button").onclick = () => {
-  if (!inspection?.goals.length) return;
-  const offset = model.getOffsetAt(editor.getPosition());
-  const goal =
-    inspection.goals.find(
-      (goal) =>
-        model.getOffsetAt({
-          lineNumber: goal.range.start.line + 1,
-          column: goal.range.start.character + 1,
-        }) > offset,
-    ) || inspection.goals[0];
-  focusRange(goal.range);
-};
+$("previous-goal-button").onclick = () => jumpGoal(-1);
+$("next-goal-button").onclick = () => jumpGoal(1);
 $("help-button").onclick = () => $("help-dialog").showModal();
 $("close-help").onclick = () => $("help-dialog").close();
 $("retry-button").onclick = restartService;

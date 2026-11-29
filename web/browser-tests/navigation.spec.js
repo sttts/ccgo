@@ -23,20 +23,20 @@ test("nested dependency links load directly without opening the parent proof", a
 });
 
 test("cursor movement replaces the address while tab changes preserve browser back and forward", async ({ page }) => {
-  await page.goto("./#file=tutorial.ccgo&line=20&column=1");
-  await position(page, "tutorial.ccgo", 20, 1);
+  await page.goto("./#file=tutorial.ccgo&line=1&column=1");
+  await position(page, "tutorial.ccgo", 1, 1);
   const entries = await page.evaluate(() => history.length);
   const input = page.getByRole("textbox", { name: "ccgo source editor", exact: true });
   await input.press("ArrowDown");
   await input.press("ArrowRight");
-  await position(page, "tutorial.ccgo", 21, 2);
-  await expect(page).toHaveURL(/file=tutorial.ccgo&line=21&column=2/);
+  await position(page, "tutorial.ccgo", 2, 2);
+  await expect(page).toHaveURL(/file=tutorial.ccgo&line=2&column=2/);
   expect(await page.evaluate(() => history.length)).toBe(entries);
   await page.getByRole("tab", { name: "riemann.ccgo", exact: true }).click();
   await expect(page).toHaveURL(/file=riemann\/riemann.ccgo&line=1&column=1/);
   expect(await page.evaluate(() => history.length)).toBe(entries + 1);
   await page.goBack();
-  await position(page, "tutorial.ccgo", 21, 2);
+  await position(page, "tutorial.ccgo", 2, 2);
   await page.goForward();
   await position(page, "riemann.ccgo", 1, 1);
 });
@@ -56,9 +56,9 @@ test("pasting a fragment in an open IDE participates in the same navigation hist
 test("the URL takes precedence over saved editor state and unavailable files explain how to load them", async ({ page }) => {
   await page.goto("./#file=riemann.ccgo&line=40&column=12");
   await position(page, "riemann.ccgo", 40, 12);
-  await page.evaluate(() => { history.replaceState(history.state, "", "#file=tutorial.ccgo&line=26&column=3"); });
+  await page.evaluate(() => { history.replaceState(history.state, "", "#file=tutorial.ccgo&line=1&column=3"); });
   await page.reload();
-  await position(page, "tutorial.ccgo", 26, 3);
+  await position(page, "tutorial.ccgo", 1, 3);
   await page.evaluate(() => { window.location.hash = "file=missing.ccgo&line=5"; });
   await expect(page.locator("#link-banner")).toBeVisible();
   await expect(page.locator("#link-message")).toContainText('"missing.ccgo" is not in this workspace');
