@@ -15,42 +15,112 @@ func ModusPonens(P, Q Prop, pq Implies(P, Q), p P) Q {
     return pq(p)
 }
 
-// Now give P and Q actual meanings.
+// Programmers call this Apply. Logicians call it modus ponens.
+const Apply = ModusPonens
+
+// Start with ordinary Go. Read the result type just after the parameter list.
+func PackOne(x int) [1]int { return [1]int{x} }
+
+type PairOfInts struct {
+    First  int
+    Second int
+}
+
+func PackTwo(p PairOfInts) [2]int { return [2]int{p.First, p.Second} }
+
+// PackOne(7) returns [1]int{7}.
+// PackTwo(PairOfInts{First: 7, Second: 9}) returns [2]int{7, 9}.
+// Both arrays contain ints. Their lengths, 1 and 2, are part of their types.
+
+// Now write a ccgo type with two ways to build a pack. Read each row of a sum
+// as: constructor name, payload type, then -> followed by the result type.
+type Pack(T Type; n int) sum {
+    One T -> Pack(T, 1)
+    Two struct {
+        First  T
+        Second T
+    } -> Pack(T, 2)
+}
+
+// At T = int, the One row takes an int and builds a Pack(int, 1).
+// The Two row takes a pair of ints and builds a Pack(int, 2).
+// In (T Type; n int), the semicolon separates two jobs:
+//   T is a parameter. Both rows keep the element type T you chose.
+//   n is an index. Each row says which length its result has.
+const twoInts Pack(int, 2) = Pack(int, 2){Two: {First: 7, Second: 9}}
+
+// Now let the result depend on the value in a field.
 func Double(n int) int { return 2 * n }
 
-// A quarter k witnesses that the number is 2 * (2 * k).
-type MultipleOfFour(; n int) = Prop sum {
-    FourTimes struct { Quarter int } -> MultipleOfFour(Double(Double(Quarter)))
+// Read (; n int) the same way: zero parameters on the left, one index on
+// the right. IsMultipleOfFour(12) names the proposition about the number 12.
+// 'Prop sum' lists the ways to build a proof. Here there is just one.
+type IsMultipleOfFour(; n int) = Prop sum {
+    FourTimes struct { Quarter int } -> IsMultipleOfFour(Double(Double(Quarter)))
 }
 
-// A half h witnesses that the number is 2 * h.
-type Even(; n int) = Prop sum {
-    Twice struct { Half int } -> Even(Double(Half))
+// Follow the arrow with Quarter = 3. Its right-hand side becomes
+// IsMultipleOfFour(Double(Double(3))), which computes to IsMultipleOfFour(12).
+const P Prop = IsMultipleOfFour(12)
+const twelveByFour P = IsMultipleOfFour(12){FourTimes: {Quarter: 3}}
+
+// Try Quarter: 2 above. The constructor now proves IsMultipleOfFour(8),
+// while the declaration asks for IsMultipleOfFour(12). Undo to continue.
+
+// Same syntax for evenness. With Half = 6, Twice builds a proof of IsEven(12).
+type IsEven(; n int) = Prop sum {
+    Twice struct { Half int } -> IsEven(Double(Half))
 }
+
+const Q Prop = IsEven(12)
 
 // If k is a quarter of n, then doubling k gives a half of the same n.
-func FourImpliesEven(n int) Implies(MultipleOfFour(n), Even(n)) {
-    return func(p MultipleOfFour(n)) Even(n) {
+func MultipleOfFourImpliesEven(n int) Implies(IsMultipleOfFour(n), IsEven(n)) {
+    return func(p IsMultipleOfFour(n)) IsEven(n) {
         switch p {
-        case MultipleOfFour(n){FourTimes: {Quarter: k}}:
-            return Even(n){Twice: {Half: Double(k)}}
+        case IsMultipleOfFour(n){FourTimes: {Quarter: k}}:
+            return IsEven(n){Twice: {Half: Double(k)}}
         }
     }
 }
 
-// P says "12 is divisible by four". Give 3 as evidence: 2 * (2 * 3) = 12.
-// Try changing 3 to 2 below. That would give evidence about 8 instead of 12.
-const P Prop = MultipleOfFour(12)
-const Q Prop = Even(12)
-const twelveByFour P = MultipleOfFour(12){FourTimes: {Quarter: 3}}
-
 // Q says "12 is even". Select twelveIsEven and press Shift+Enter.
 // The result contains the half computed by the proof: 6.
-const twelveIsEven Q = ModusPonens(P, Q, FourImpliesEven(12), twelveByFour)
+const twelveIsEven Q = Apply(P, Q, MultipleOfFourImpliesEven(12), twelveByFour)
 
-// Your turn: transitivity of implication.
-// Given P implies Q and Q implies R, show that P implies R.
-// Click the ? to see the goal. Starting with p, how can you reach R?
-func Transitivity(P, Q, R Prop, pq Implies(P, Q), qr Implies(Q, R), p P) R {
+// Exercises. Click a ? to see the expected type and the names in scope.
+
+// 1. Return what you have.
+// A caller already gave you evidence that 12 is even. Return that evidence.
+func KeepEven(p IsEven(12)) IsEven(12) {
     return ?
 }
+
+// 2. Pick the right proof.
+// P and Q can be any propositions. Which parameter has the required type?
+func PickProof(P, Q Prop, p P, q Q) P {
+    return ?
+}
+
+// 3. Make one call.
+// You need evidence for Q. Which function can produce it, and what does it take?
+func ApplyImplication(P, Q Prop, pq Implies(P, Q), p P) Q {
+    return ?
+}
+
+// 4. Connect two calls.
+// First produce evidence for Q and name it q. Then use q to reach R.
+func Chain(P, Q, R Prop, pq Implies(P, Q), qr Implies(Q, R), p P) R {
+    var q Q = ?
+    return ?
+}
+
+// 5. Prove transitivity.
+// This time the caller gives you only the two implications. Return a function
+// they can call later with their proof of P. Start with func(p P) R { ... }.
+func Transitivity(P, Q, R Prop, pq Implies(P, Q), qr Implies(Q, R)) Implies(P, R) {
+    return ?
+}
+
+// One last question. Can you run MultipleOfFourImpliesEven backwards?
+// If you know a number is even, must it be divisible by four? Try 6.
