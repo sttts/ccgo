@@ -481,7 +481,7 @@ test("orange question circles open every goal and disappear when the file is com
     const style = getComputedStyle(node, "::after");
     return { content: style.content, color: style.color, background: style.backgroundColor, radius: style.borderRadius };
   });
-  expect(appearance).toEqual({ content: '"?"', color: "rgb(255, 255, 255)", background: "rgb(162, 103, 16)", radius: "50%" });
+  expect(appearance).toEqual({ content: '"?"', color: "rgb(0, 0, 0)", background: "rgb(162, 103, 16)", radius: "50%" });
   await expect(circles.first()).toHaveCSS("display", "flex");
   await expect(circles.first()).toHaveCSS("align-items", "center");
   const circle = await circles.first().boundingBox();
@@ -504,7 +504,7 @@ test("orange question circles open every goal and disappear when the file is com
   await expect.poll(() => circles.first().evaluate(node => getComputedStyle(node, "::after").backgroundColor))
     .toBe("rgb(245, 188, 100)");
   expect(await circles.first().evaluate(node => getComputedStyle(node, "::after").color))
-    .toBe("rgb(255, 255, 255)");
+    .toBe("rgb(0, 0, 0)");
 
   const input = page.getByRole("textbox", { name: "ccgo source editor", exact: true });
   await input.press("ControlOrMeta+A");
