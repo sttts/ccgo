@@ -254,6 +254,9 @@ body[data-explorer="false"] .workspace {
   white-space: nowrap;
   font-size: inherit;
 }
+.explorer-file.module-file {
+  color: var(--muted);
+}
 .explorer-file:hover,
 .explorer-file[aria-selected="true"] {
   background: var(--accent-soft);

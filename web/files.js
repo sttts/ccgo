@@ -193,6 +193,7 @@ export class FileNavigation {
       const doc = workspace.documents[item.id];
       const button = document.createElement("button");
       button.className = "explorer-file";
+      button.classList.toggle("module-file", doc.filename.split("/").at(-1) === "ccgo.mod");
       button.textContent = item.label;
       button.setAttribute("aria-label", item.label);
       button.dataset.documentId = doc.id;
