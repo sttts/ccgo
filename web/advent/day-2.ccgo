@@ -1,126 +1,97 @@
 // Advent of Proofs · Day 2
 // What does a function call prove?
+// Modus ponens as a function call
 //
 // Day 1: https://www.linkedin.com/posts/stefanschimanski_i-did-a-thing-on-sunday-my-bubble-is-share-7532904900968710145-ayPZ/
 
 package advent
 
-// Fix a number. P could mean "it is divisible by four" and Q "it is even".
-// A proof of "P implies Q" takes evidence for P and returns evidence for Q.
-type Implies(P, Q Prop) func(P) Q
-
-// p is the evidence we have. pq is the implication we are given.
-// The return type asks for Q. Calling pq with p gives exactly that.
-func ModusPonens(P, Q Prop, pq Implies(P, Q), p P) Q {
-    return pq(p)
+// Example 1. In Go, if f takes a string and x is a string, you can call f(x).
+func Call(f func(string) int, x string) int {
+    return f(x)
 }
 
-// Programmers call this Apply. Logicians call it modus ponens.
-const Apply = ModusPonens
-
-// Start with ordinary Go. Read the result type just after the parameter list.
-func PackOne(x int) [1]int { return [1]int{x} }
-
-type PairOfInts struct {
-    First  int
-    Second int
+// Now let P and Q be statements. Read p P as “p proves P”. A proof of
+// “if P, then Q” is a function f that takes a proof of P and returns a proof of Q.
+func Apply(P, Q Type, f func(P) Q, p P) Q {
+    return f(p)
 }
 
-func PackTwo(p PairOfInts) [2]int { return [2]int{p.First, p.Second} }
+//     f proves P → Q       p proves P
+//     ───────────────────────────────
+//              f(p) proves Q
+const ModusPonens = Apply
 
-// PackOne(7) returns [1]int{7}.
-// PackTwo(PairOfInts{First: 7, Second: 9}) returns [2]int{7, 9}.
-// Both arrays contain ints. Their lengths, 1 and 2, are part of their types.
-
-// Now write a ccgo type with two ways to build a pack. Read each row of a sum
-// as: constructor name, payload type, then -> followed by the result type.
-type Pack(T Type; n int) sum {
-    One T -> Pack(T, 1)
-    Two struct {
-        First  T
-        Second T
-    } -> Pack(T, 2)
+// Example 2. LE(a, b) means “a ≤ b” for integers a and b.
+// Suppose you have proofs of 2 ≤ 5 and 5 ≤ 9. Transitivity joins them at 5.
+func TwoLeNine(
+    LE func(int, int) Type,
+    transitive func(a, b, c int) func(LE(a, b)) func(LE(b, c)) LE(a, c),
+    twoLeFive LE(2, 5), fiveLeNine LE(5, 9),
+) LE(2, 9) {
+    var chain = transitive(2, 5, 9)
+    var proveTwoLeNine = chain(twoLeFive)
+    return proveTwoLeNine(fiveLeNine)
 }
 
-// At T = int, the One row takes an int and builds a Pack(int, 1).
-// The Two row takes a pair of ints and builds a Pack(int, 2).
-// In (T Type; n int), the semicolon separates two jobs:
-//   T is a parameter. Both rows keep the element type T you chose.
-//   n is an index. Each row says which length its result has.
-const twoInts Pack(int, 2) = Pack(int, 2){Two: {First: 7, Second: 9}}
+// Your turn. Fill each ? with a ccgo expression.
 
-// Now let the result depend on the value in a field.
-func Double(n int) int { return 2 * n }
+// Propositional logic (P, Q and R)
 
-// Read (; n int) the same way: zero parameters on the left, one index on
-// the right. IsMultipleOfFour(12) names the proposition about the number 12.
-// 'Prop sum' lists the ways to build a proof. Here there is just one.
-type IsMultipleOfFour(; n int) = Prop sum {
-    FourTimes struct { Quarter int } -> IsMultipleOfFour(Double(Double(Quarter)))
-}
-
-// Follow the arrow with Quarter = 3. Its right-hand side becomes
-// IsMultipleOfFour(Double(Double(3))), which computes to IsMultipleOfFour(12).
-const P Prop = IsMultipleOfFour(12)
-const twelveByFour P = IsMultipleOfFour(12){FourTimes: {Quarter: 3}}
-
-// Try Quarter: 2 above. The constructor now proves IsMultipleOfFour(8),
-// while the declaration asks for IsMultipleOfFour(12). Undo to continue.
-
-// Same syntax for evenness. With Half = 6, Twice builds a proof of IsEven(12).
-type IsEven(; n int) = Prop sum {
-    Twice struct { Half int } -> IsEven(Double(Half))
-}
-
-const Q Prop = IsEven(12)
-
-// If k is a quarter of n, then doubling k gives a half of the same n.
-func MultipleOfFourImpliesEven(n int) Implies(IsMultipleOfFour(n), IsEven(n)) {
-    return func(p IsMultipleOfFour(n)) IsEven(n) {
-        switch p {
-        case IsMultipleOfFour(n){FourTimes: {Quarter: k}}:
-            return IsEven(n){Twice: {Half: Double(k)}}
-        }
-    }
-}
-
-// Q says "12 is even". Select twelveIsEven and press Shift+Enter.
-// The result contains the half computed by the proof: 6.
-const twelveIsEven Q = Apply(P, Q, MultipleOfFourImpliesEven(12), twelveByFour)
-
-// Exercises. Click a ? to see the expected type and the names in scope.
-
-// 1. Return what you have.
-// A caller already gave you evidence that 12 is even. Return that evidence.
-func KeepEven(p IsEven(12)) IsEven(12) {
+// 1. Return the proof you already have.
+func KeepProof(P Type, p P) P {
     return ?
 }
 
-// 2. Pick the right proof.
-// P and Q can be any propositions. Which parameter has the required type?
-func PickProof(P, Q Prop, p P, q Q) P {
+// 2. You have a proof of P and a proof of Q. Which one proves P?
+func PickProof(P, Q Type, p P, q Q) P {
     return ?
 }
 
-// 3. Make one call.
-// You need evidence for Q. Which function can produce it, and what does it take?
-func ApplyImplication(P, Q Prop, pq Implies(P, Q), p P) Q {
+// 3. Use a proof of P and a rule from P to Q to build a proof of Q.
+func ApplyImplication(P, Q Type, p P, pq func(P) Q) Q {
     return ?
 }
 
-// 4. Connect two calls.
-// First produce evidence for Q and name it q. Then use q to reach R.
-func Chain(P, Q, R Prop, pq Implies(P, Q), qr Implies(Q, R), p P) R {
+// 4. Transitivity of implication. Start with a proof of P. Which two calls get you to R?
+func Chain(P, Q, R Type, pq func(P) Q, qr func(Q) R, p P) R {
     var q Q = ?
     return ?
 }
 
-// 5. Prove transitivity.
-// This time the caller gives you only the two implications. Return a function
-// they can call later with their proof of P. Start with func(p P) R { ... }.
-func Transitivity(P, Q, R Prop, pq Implies(P, Q), qr Implies(Q, R)) Implies(P, R) {
+// 5. This time the caller will supply the proof of P later. Return a function
+// that accepts that proof and produces a proof of R.
+func Transitivity(P, Q, R Type, pq func(P) Q, qr func(Q) R) func(P) R {
     return ?
 }
 
-// One last question. Can you run MultipleOfFourImpliesEven backwards?
-// If you know a number is even, must it be divisible by four? Try 6.
+// Integer order (LE)
+
+// 6. You know both 4 ≤ 9 and 5 ≤ 9. Which one can you pass to proveTwoLeNine?
+func CompleteAtFive(
+    LE func(int, int) Type,
+    proveTwoLeNine func(LE(5, 9)) LE(2, 9),
+    fourLeNine LE(4, 9), fiveLeNine LE(5, 9),
+) LE(2, 9) {
+    return ?
+}
+
+// 7. Use 2 ≤ 9 now. Return a function that can accept a proof of 9 ≤ 12 later.
+func ContinueFromNine(
+    LE func(int, int) Type,
+    transitive func(a, b, c int) func(LE(a, b)) func(LE(b, c)) LE(a, c),
+    twoLeNine LE(2, 9),
+) func(LE(9, 12)) LE(2, 12) {
+    var chain = transitive(2, 9, 12)
+    return ?
+}
+
+// 8. Start at any integer x. Use x ≤ 5, 5 ≤ 9 and 9 ≤ 12 to prove x ≤ 12.
+func ExtendToTwelve(
+    LE func(int, int) Type,
+    transitive func(a, b, c int) func(LE(a, b)) func(LE(b, c)) LE(a, c),
+    x int, xLeFive LE(x, 5), fiveLeNine LE(5, 9), nineLeTwelve LE(9, 12),
+) LE(x, 12) {
+    var xLeNine LE(x, 9) = ?
+    return ?
+}
