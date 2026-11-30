@@ -1,0 +1,40 @@
+// A gap as a dependent pair
+// The first field holds a distance C. The second field depends on that value.
+// Choosing 3 as the distance makes the required proof LE(0, 3).
+package material
+
+// LE(a, b) means “a ≤ b” for integers a and b. The rule fromGap lets us
+// conclude a ≤ a + c whenever we have a proof that 0 ≤ c.
+type Gap(LE func(int, int) Type) struct {
+    C           int
+    Nonnegative LE(0, C)
+}
+
+// The witness is the distance C. A switch statement returns it from the function.
+func Distance(LE func(int, int) Type, gap Gap(LE)) int {
+    switch gap {
+    case {C: c}: return c
+    }
+}
+
+// Suppose we already know 0 ≤ 3 and 0 ≤ 4.
+func Premises(
+    LE func(int, int) Type,
+    fromGap func(a, c int, nonnegative LE(0, c)) LE(a, a + c),
+    zeroLeThree LE(0, 3), zeroLeFour LE(0, 4),
+) (LE(2, 5), LE(5, 9)) {
+    // A switch expression yields the same witness directly.
+    var first = Gap(LE){C: 3, Nonnegative: zeroLeThree}
+    var three = switch first {
+    case {C: c}: c
+    }
+    var twoLeFive = fromGap(2, three, first.Nonnegative)
+
+    // Here Distance extracts 4. The result type computes to LE(5, 9).
+    var second = Gap(LE){C: 4, Nonnegative: zeroLeFour}
+    var fiveLeNine = fromGap(5, Distance(LE, second), second.Nonnegative)
+    return twoLeFive, fiveLeNine
+}
+
+// Change C from 3 to 2 in first. What proof does Nonnegative now require?
+// Given a proof of 0 ≤ 0, which gap lets you prove x ≤ x for any integer x?

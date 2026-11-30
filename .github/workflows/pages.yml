@@ -27,6 +27,21 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Type-check all tracked ccgo sources
+        shell: bash
+        run: |
+          go build -o "$RUNNER_TEMP/iccgo" ./cmd/iccgo
+          git ls-files -z -- '*.ccgo' > "$RUNNER_TEMP/ccgo-sources"
+          status=0
+          while IFS= read -r -d '' file; do
+            options=()
+            # Gallery tutorials and Advent lessons open as individual files.
+            case "${file%/*}" in
+              web|web/advent) options=(-standalone) ;;
+            esac
+            "$RUNNER_TEMP/iccgo" -check "${options[@]}" "$file" || status=1
+          done < "$RUNNER_TEMP/ccgo-sources"
+          exit "$status"
       - run: go test -race ./...
       - name: Check Lean Go through the WASM runtime
         run: env -i PATH="$PATH" GOCACHE="$(go env GOCACHE)" GOPATH="$(go env GOPATH)" GOOS=js GOARCH=wasm go test -exec="$(go env GOROOT)/lib/wasm/go_js_wasm_exec" ./core ./tactic ./typecheck -run 'ContextualGoals|LeanGo|Registry'

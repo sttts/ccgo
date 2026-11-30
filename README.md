@@ -396,6 +396,10 @@ answer = 42 : int
 > :quit
 ```
 
+To check a lesson and report its number of open goals, run
+`go run ./cmd/iccgo -check -standalone web/advent/day-2.ccgo`.
+For files in a ccgo module, omit `-standalone` to resolve sibling declarations and local imports.
+
 The parser, checker, functional core, interpreter, REPL, language server and
 Web IDE are implemented. ccgo is an independent language with pure,
 terminating computation. Local assignments and loops elaborate to immutable
