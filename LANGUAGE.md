@@ -1884,7 +1884,7 @@ dependency, even when the current file contains no holes. Diagnostics link to
 open goals in the dependency, including through transitive imports. Missing or
 invalid dependencies receive red error markers. Editing a dependency
 and returning to its importer checks the updated project snapshot.
-Project edits persist in browser storage; Download saves the current file.
+Project edits persist in browser storage; Download saves the selected file or folder.
 
 The context pane has separate groups for Local, Axioms, Current File,
 Package and each import. Local always remains open. Other groups start
@@ -1913,16 +1913,20 @@ the containing module; folders without one can hold independent source files.
 Module configuration can be opened, edited and validated in the editor.
 Existing filenames are rejected rather than overwritten.
 
-The Explorer displays one directory tree under `workspace`, with bundled examples under `examples`,
+The Explorer displays one directory tree, with bundled examples under `examples`,
 including both source files of the import example. Opening an example reuses
 its saved document or project, retaining edits. Identical copies of the old
 import demo are merged; projects with different edits remain separate.
-Compact file actions in the Explorer header create, open and download files
-or open a project folder. Checking runs automatically, with no Check button.
-Every directory offers a ZIP download of its current files and subdirectories,
-including manifests. The root exports the entire workspace. A file's minus
-action asks for confirmation with its full path, closes its tab and removes it
-from browser storage. Deleted bundled files are not recreated on reload.
+The tree has a single file-or-folder selection. Compact actions in the Explorer
+header create files or folders, open local files or a project folder, and
+download or delete the selection. Checking runs automatically, with no Check button.
+Download exports a file or a ZIP of the selected directory's current files and
+subdirectories, including manifests and empty folders. Clicking the Explorer
+heading selects the root for a complete export. Delete asks for confirmation
+with the full path, closes a deleted file's tab and removes the entry from
+browser storage. Empty folders can be deleted; nonempty folders and the root
+cannot. Empty folders persist after deleting their last file or reloading.
+Deleted bundled files and folders are not recreated on reload.
 Explorer folders and groups can be collapsed with a click or the arrow keys.
 Their state survives tab changes and reloads, even around the active file.
 Definition and proof jumps reveal the destination's ancestor folders.

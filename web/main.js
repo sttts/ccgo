@@ -6,7 +6,7 @@ import { ExampleUpdate } from "./example-update.js";
 import { Workspace } from "./workspace.mjs";
 import { Navigation, locationFragment, resolveFragment } from "./navigation.mjs";
 import { FileNavigation } from "./files.js";
-import { workspaceTree, treeFolders, documentNode, documentModule, folderEntries, createTreeFile } from "./tree.mjs";
+import { workspaceTree, treeFolders, documentNode, documentModule, folderEntries, createTreeFile, createTreeFolder, removeTreeFolder } from "./tree.mjs";
 import { zipArchive, downloadBlob } from "./zip.mjs";
 import { defaultExample, examples, retiredExamples } from "./examples.js";
 import { editorRange, protocolPosition, RevisionQueue } from "./protocol.mjs";
@@ -123,7 +123,7 @@ const fileNavigation = new FileNavigation(
     } catch {}
   },
   $("tabs-scrollbar"),
-  { download: downloadFolder, remove: deleteFile },
+  updateFileActions,
 );
 
 const exampleUpdate = new ExampleUpdate(workspace, editor, applyExampleUpdate);
@@ -133,7 +133,6 @@ $("compare-example-button").onclick = () => {
 };
 renderFiles();
 $("filename").textContent = filename || "No file open";
-$("download-button").disabled = !model;
 $("commands-button").disabled = !model;
 applyTheme();
 if (workspace.document?.view) editor.restoreViewState(workspace.document.view);
@@ -1258,6 +1257,21 @@ function renderFiles() {
   renderExampleNotice();
 }
 
+function updateFileActions(item) {
+  const folder = !!item.children, path = "/" + item.path;
+  $("explorer-selection").textContent = `${folder ? "Folder" : "File"}: ${path}`;
+  $("explorer-selection").title = path;
+  $("workspace-root-button").setAttribute("aria-pressed", String(item.key === "workspace"));
+  $("download-button").title = folder ? `Download folder as ZIP: ${path}` : `Download file: ${path}`;
+  const deletable = !folder || (item.key !== "workspace" && !item.children.length);
+  $("delete-file-button").disabled = !deletable;
+  $("delete-file-button").title = deletable ? `Delete ${folder ? "empty folder" : "file"}: ${path}`
+    : item.key === "workspace" ? "The root folder cannot be deleted" : "Only empty folders can be deleted";
+  const destination = "/" + fileNavigation.selectedFolder.path;
+  $("new-button").title = `New file in ${destination}`;
+  $("new-folder-button").title = `New folder in ${destination}`;
+}
+
 function renderExampleNotice() {
   const state = workspace.exampleState();
   $("example-banner").hidden = !state?.changed;
@@ -1297,11 +1311,10 @@ function useModel(doc, selection) {
   else if (model)
     editor.setPosition(model.getPositionAt(startOffset(model.getValue())));
   if (selection && model) applySelection(selection);
-  $("download-button").disabled = !model;
   $("commands-button").disabled = !model;
   $("evaluate-button").disabled = true;
   updateCursor(editor.getPosition());
-  fileNavigation.selectDocument(workspace, doc?.id);
+  fileNavigation.selectDocument(doc?.id);
   renderFiles();
 }
 
@@ -1450,44 +1463,64 @@ $("link-dismiss-button").onclick = () => {
   showLinkError(null);
   navigation.capture();
 };
-let newFileFolders = [];
+let newFileFolders = [], newEntryKind = "file";
 function updateNewFilePath() {
   const target = newFileFolders.find(folder => folder.key === $("new-file-folder").value);
   let name = $("new-filename").value.trim();
-  if (name && !name.endsWith(".ccgo") && name.split("/").at(-1) !== "ccgo.mod") name += ".ccgo";
+  if (name && newEntryKind === "file" && !name.endsWith(".ccgo") && name.split("/").at(-1) !== "ccgo.mod") name += ".ccgo";
+  if (name && newEntryKind === "folder") name += "/";
   $("new-file-path").textContent = "/" + (target?.path ? target.path + "/" : "") + name;
 }
 $("new-file-folder").onchange = updateNewFilePath;
 $("new-filename").oninput = updateNewFilePath;
-$("new-button").onclick = () => {
+function openNewEntry(kind) {
   loadRequest++;
+  newEntryKind = kind;
+  const isFolder = kind === "folder", target = fileNavigation.selectedFolder;
   newFileFolders = treeFolders(workspaceTree(workspace));
   $("new-file-folder").replaceChildren(...newFileFolders.map(folder => new Option((folder.path || "/") + (folder.path ? "/" : ""), folder.key)));
-  $("new-file-folder").value = fileNavigation.selectedFolder.key;
-  $("new-filename").value = suggestFilename(workspace.projects[fileNavigation.selectedFolder.projectId]?.files ?? {});
+  $("new-file-folder").value = target.key;
+  const names = Object.fromEntries(target.children.map(item => [item.label, ""]));
+  let name = "new-folder";
+  for (let i = 2; Object.hasOwn(names, name); i++) name = `new-folder-${i}`;
+  $("new-filename").value = isFolder ? name : suggestFilename(names);
+  $("new-filename").placeholder = isFolder ? "new-folder" : "untitled.ccgo";
+  $("new-file-heading").textContent = isFolder ? "New folder" : "New file";
+  $("new-entry-label").textContent = isFolder ? "Folder name" : "Filename";
+  $("create-entry-button").textContent = isFolder ? "Create folder" : "Create file";
   $("new-file-error").textContent = "";
-  $("new-file-context").textContent = "Choose the folder for your file. Use / in the filename to create subfolders.";
+  $("new-file-context").textContent = `Choose the parent folder. Use / in the ${isFolder ? "folder name" : "filename"} to create subfolders.`;
   updateNewFilePath();
   $("new-file-dialog").showModal();
   $("new-filename").select();
-};
+}
+$("new-button").onclick = () => openNewEntry("file");
+$("new-folder-button").onclick = () => openNewEntry("folder");
 $("cancel-new-file").onclick = () => $("new-file-dialog").close();
 $("new-file-form").onsubmit = event => {
   event.preventDefault();
   try {
     syncSource();
     const folder = newFileFolders.find(folder => folder.key === $("new-file-folder").value);
-    const id = createTreeFile(workspace, folder, $("new-filename").value.trim());
-    fileNavigation.reveal(workspace, workspace.documents[id]);
-    activateDocument(id, [3, 1, 3, 1]);
-    $("new-file-dialog").close();
-    editor.focus();
+    const name = $("new-filename").value.trim();
+    if (newEntryKind === "folder") {
+      const key = createTreeFolder(workspace, folder, name), root = workspaceTree(workspace);
+      fileNavigation.revealPath(root, treeFolders(root).find(item => item.key === key).path);
+      renderFiles();
+      $("new-file-dialog").close();
+      fileNavigation.select(key, true);
+    } else {
+      const id = createTreeFile(workspace, folder, name);
+      fileNavigation.reveal(workspace, workspace.documents[id]);
+      activateDocument(id, [3, 1, 3, 1]);
+      $("new-file-dialog").close();
+      editor.focus();
+    }
     persist();
   } catch (error) { $("new-file-error").textContent = error.message; }
 };
 
 function downloadFolder(folder) {
-  syncSource();
   try { downloadBlob(zipArchive(folderEntries(workspace, folder)), `${folder.label}.zip`); }
   catch (error) { $("save-status").textContent = error.message; }
 }
@@ -1540,9 +1573,23 @@ $("file-input").onchange = async () => {
   $("file-input").value = "";
 };
 $("download-button").onclick = () => {
-  if (!model) return;
-  downloadBlob(new Blob([model.getValue()], { type: "text/plain;charset=utf-8" }), filename.split("/").at(-1));
+  syncSource();
+  const item = fileNavigation.selectedItem;
+  if (item.children) downloadFolder(item);
+  else downloadBlob(new Blob([workspace.source(item.id)], { type: "text/plain;charset=utf-8" }), item.label);
 };
+$("delete-file-button").onclick = () => {
+  const item = fileNavigation.selectedItem;
+  if (!item.children) deleteFile(item);
+  else if (item.key !== "workspace" && !item.children.length && confirm(`Delete empty folder /${item.path}?`)) {
+    const parent = treeFolders(fileNavigation.root).find(folder => folder.children.includes(item));
+    removeTreeFolder(workspace, item);
+    fileNavigation.select(parent.key);
+    renderFiles();
+    persist();
+  }
+};
+$("workspace-root-button").onclick = () => fileNavigation.selectRoot();
 $("theme-button").onclick = () => {
   dark = !dark;
   applyTheme();

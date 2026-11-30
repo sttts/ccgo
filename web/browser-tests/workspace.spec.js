@@ -19,8 +19,19 @@ async function download(page, name = "Download") {
   return event;
 }
 
+async function selectPath(page, path) {
+  if (path === "/") return page.getByRole("button", { name: "Select root folder", exact: true }).click();
+  const parts = path.split("/");
+  for (let i = 1; i < parts.length; i++) {
+    const folder = page.locator(`#file-tree [data-tree-path=${JSON.stringify(parts.slice(0, i).join("/"))}]`);
+    if (await folder.getAttribute("aria-expanded") !== "true") await folder.click();
+  }
+  await page.locator(`#file-tree [data-tree-path=${JSON.stringify(path)}]`).click();
+}
+
 async function archive(page, folder) {
-  const file = await download(page, `Download folder ${folder}`);
+  await selectPath(page, folder);
+  const file = await download(page);
   const entries = JSON.parse(execFileSync("python3", ["-c", "import zipfile,json,sys; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; print(json.dumps({n:z.read(n).decode('utf-8') for n in z.namelist()}))", await file.path()], { encoding: "utf8" }));
   return { file, entries };
 }
@@ -28,7 +39,8 @@ async function archive(page, folder) {
 test("one tree exposes editable module files and validates their configuration", async ({ page }, testInfo) => {
   await page.goto("./");
   await expect(page.locator("#check-status")).toHaveText(tutorialStatus);
-  await expect(page.getByRole("treeitem", { name: "workspace", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("treeitem", { name: "workspace", exact: true })).toHaveCount(0);
+  await expect(page.locator('#file-tree button:not([role="treeitem"])')).toHaveCount(0);
   await expect(page.getByRole("treeitem", { name: /^(Files|Examples)$/ })).toHaveCount(0);
   const imports = moduleFolder(page, "imports");
   await imports.getByRole("treeitem", { name: "ccgo.mod", exact: true }).click();
@@ -57,6 +69,33 @@ test("one tree exposes editable module files and validates their configuration",
   await expect(page.locator("#check-status")).toHaveText("1 incomplete dependency");
 });
 
+test("one selection drives toolbar actions without an extra root level or inline buttons", async ({ page }, testInfo) => {
+  await page.goto("./");
+  await expect(page.locator("#check-status")).toHaveText(tutorialStatus);
+  const selected = page.locator('#file-tree [aria-selected="true"]');
+  await expect(selected).toHaveCount(1);
+  const imports = page.locator('#file-tree [data-tree-path="examples/imports"]');
+  await selectPath(page, "examples/imports");
+  await expect(selected).toHaveCount(1);
+  await expect(selected).toHaveAttribute("data-tree-path", "examples/imports");
+  await expect(page.getByRole("button", { name: "Delete", exact: true })).toBeDisabled();
+  await imports.press("ArrowRight");
+  await imports.press("ArrowRight");
+  await expect(selected).toHaveAttribute("data-tree-path", "examples/imports/logic");
+  await page.locator(":focus").press("ArrowLeft");
+  await page.locator(":focus").press("ArrowDown");
+  await expect(selected).toHaveCount(1);
+  await expect(selected).toHaveAttribute("data-tree-path", "examples/imports/ccgo.mod");
+  await expect(page.locator("#filename")).toHaveText("tutorial.ccgo");
+  await expect(page.getByRole("button", { name: "Delete", exact: true })).toBeEnabled();
+  const file = await download(page);
+  expect(await readFile(await file.path(), "utf8")).toBe("module example.com/proofs\n");
+  const tree = await page.locator("#file-tree").boundingBox();
+  const top = await page.locator('#file-tree > details > summary').first().boundingBox();
+  expect(top.x - tree.x).toBeLessThan(12);
+  await page.screenshot({ path: testInfo.outputPath("explorer-selection.png") });
+});
+
 test("new files show their exact folder and can extend examples or live at the root", async ({ page }, testInfo) => {
   await page.goto("./#file=riemann/riemann.ccgo");
   await page.getByRole("tab", { name: "tutorial.ccgo", exact: true }).click();
@@ -67,8 +106,7 @@ test("new files show their exact folder and can extend examples or live at the r
   await page.getByRole("button", { name: "Create file", exact: true }).click();
   await expect(page.locator("#filename")).toHaveText("test.ccgo");
   await page.keyboard.insertText("const answer = 42\n");
-  const root = moduleFolder(page, "workspace");
-  await expect(root.locator(':scope > [role="group"] > .tree-file-row').getByRole("treeitem", { name: "test.ccgo", exact: true })).toBeVisible();
+  await expect(page.locator('#file-tree > .explorer-file').filter({ hasText: /^test\.ccgo$/ })).toBeVisible();
   await page.getByRole("treeitem", { name: "riemann", exact: true }).click();
   await page.getByRole("button", { name: "New file", exact: true }).click();
   await expect(page.getByLabel("Folder", { exact: true })).toHaveValue("example:riemann");
@@ -80,6 +118,51 @@ test("new files show their exact folder and can extend examples or live at the r
   await page.reload();
   await expect(moduleFolder(page, "riemann").getByRole("treeitem", { name: "extra.ccgo", exact: true })).toBeVisible();
   await expect(page.getByRole("treeitem", { name: "test.ccgo", exact: true })).toBeVisible();
+});
+
+test("new folders use the selection, survive empty reloads and can be deleted when empty", async ({ page }) => {
+  await page.goto("./");
+  await expect(page.locator("#check-status")).toHaveText(tutorialStatus);
+  await selectPath(page, "examples/imports/logic");
+  await page.getByRole("button", { name: "New folder", exact: true }).click();
+  await expect(page.getByLabel("Folder", { exact: true })).toHaveValue("example:imports:logic");
+  await page.getByLabel("Folder name", { exact: true }).fill("practice/empty");
+  await expect(page.locator("#new-file-path")).toHaveText("/examples/imports/logic/practice/empty/");
+  await page.getByRole("button", { name: "Create folder", exact: true }).click();
+  await expect(page.locator('#file-tree [aria-selected="true"]')).toHaveAttribute("data-tree-path", "examples/imports/logic/practice/empty");
+  await expect(page.locator("#filename")).toHaveText("tutorial.ccgo");
+  await page.getByRole("button", { name: "New folder", exact: true }).click();
+  await expect(page.getByLabel("Folder", { exact: true })).toHaveValue("example:imports:logic/practice/empty");
+  await page.getByLabel("Folder name", { exact: true }).fill("child");
+  await page.getByRole("button", { name: "Create folder", exact: true }).click();
+  await page.reload();
+  const zip = await archive(page, "examples/imports/logic/practice");
+  expect(zip.entries).toEqual({ "practice/": "", "practice/empty/": "", "practice/empty/child/": "" });
+  await selectPath(page, "examples/imports/logic/practice/empty");
+  const remove = page.getByRole("button", { name: "Delete", exact: true });
+  await expect(remove).toBeDisabled();
+  await selectPath(page, "examples/imports/logic/practice/empty/child");
+  await expect(remove).toBeEnabled();
+  page.once("dialog", dialog => dialog.dismiss());
+  await remove.click();
+  await expect(page.getByRole("treeitem", { name: "child", exact: true })).toBeVisible();
+  page.once("dialog", async dialog => { expect(dialog.message()).toContain("/examples/imports/logic/practice/empty/child"); await dialog.accept(); });
+  await remove.click();
+  await expect(page.getByRole("treeitem", { name: "child", exact: true })).toHaveCount(0);
+  await expect(remove).toBeEnabled();
+  await create(page, "examples/imports/logic/practice/empty/", "temporary");
+  page.once("dialog", dialog => dialog.accept());
+  await remove.click();
+  await page.reload();
+  await selectPath(page, "examples/imports/logic/practice/empty");
+  await expect(page.getByRole("treeitem", { name: "child", exact: true })).toHaveCount(0);
+  await expect(remove).toBeEnabled();
+  page.once("dialog", dialog => dialog.accept());
+  await remove.click();
+  await page.reload();
+  await expect(page.getByRole("treeitem", { name: "empty", exact: true })).toHaveCount(0);
+  await selectPath(page, "/");
+  await expect(remove).toBeDisabled();
 });
 
 test("every folder exports its latest text and subfolders as a valid ZIP", async ({ page }) => {
@@ -100,12 +183,13 @@ test("every folder exports its latest text and subfolders as a valid ZIP", async
   expect(root.entries["workspace/examples/tutorial/tutorial.ccgo"]).toContain("WELCOME TO CCGO");
 });
 
-test("minus deletes the named file only after confirmation and preserves other editor contents", async ({ page }) => {
+test("the toolbar deletes the selected file only after confirmation and preserves other editor contents", async ({ page }) => {
   await page.goto("./");
   await create(page, "/", "temporary");
   await page.keyboard.insertText("const answer = 42\n");
   await page.getByRole("tab", { name: "tutorial.ccgo", exact: true }).click();
-  const remove = page.getByRole("button", { name: "Delete file temporary.ccgo", exact: true });
+  await selectPath(page, "temporary.ccgo");
+  const remove = page.getByRole("button", { name: "Delete", exact: true });
   page.once("dialog", async dialog => { expect(dialog.message()).toContain("temporary.ccgo"); await dialog.dismiss(); });
   await remove.click();
   await expect(page.getByRole("treeitem", { name: "temporary.ccgo", exact: true })).toBeVisible();
@@ -113,6 +197,7 @@ test("minus deletes the named file only after confirmation and preserves other e
   await remove.click();
   await expect(page.getByRole("treeitem", { name: "temporary.ccgo", exact: true })).toHaveCount(0);
   await expect(page.getByRole("tab", { name: "temporary.ccgo", exact: true })).toHaveCount(0);
+  await page.getByRole("tab", { name: "tutorial.ccgo", exact: true }).click();
   const file = await download(page);
   expect(await readFile(await file.path(), "utf8")).toBe(await readFile(new URL("../tutorial.ccgo", import.meta.url), "utf8"));
   await page.reload();
@@ -121,7 +206,7 @@ test("minus deletes the named file only after confirmation and preserves other e
   for (const filename of ["tutorial.ccgo", "riemann.ccgo"])
     await page.getByRole("button", { name: `Close ${filename}`, exact: true }).click();
   page.once("dialog", dialog => dialog.accept());
-  await page.getByRole("button", { name: "Delete file last.ccgo", exact: true }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.locator("#check-status")).toHaveText("Open or create a file");
   await expect(page.getByRole("tab")).toHaveCount(0);
   await page.reload();
@@ -132,10 +217,14 @@ test("deleted bundled files stay deleted after reload and folder actions fit a m
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("./");
   if (!(await page.locator("#explorer").isVisible())) await page.getByRole("button", { name: "Files", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Download folder examples/riemann", exact: true })).toBeVisible();
+  await selectPath(page, "examples/riemann");
+  await expect(page.getByRole("button", { name: "Download", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Delete", exact: true })).toBeDisabled();
+  expect(await page.locator("#explorer-selection").evaluate(node => node.clientHeight >= node.scrollHeight)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("workspace-mobile.png") });
+  await selectPath(page, "examples/tutorial/tutorial.ccgo");
   page.once("dialog", dialog => dialog.accept());
-  await page.getByRole("button", { name: "Delete file examples/tutorial/tutorial.ccgo", exact: true }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.locator("#filename")).toHaveText("riemann.ccgo");
   await page.reload();
   await expect(page.getByRole("treeitem", { name: "tutorial.ccgo", exact: true })).toHaveCount(0);
@@ -166,12 +255,14 @@ test("a root ccgo.mod connects ordinary files and deleting a dependency rechecks
   await page.getByRole("button", { name: "Keep copy and restore original", exact: true }).click();
   await page.getByRole("tab", { name: "main.ccgo", exact: true }).click();
   await expect(page.locator("#check-status")).toHaveText("Checked");
+  await selectPath(page, "logic/identity.ccgo");
   page.once("dialog", dialog => dialog.accept());
-  await page.getByRole("button", { name: "Delete file logic/identity.ccgo", exact: true }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("tab", { name: "main.ccgo", exact: true }).click();
   await expect(page.locator("#problem-count")).toHaveText(/^[1-9]\d*$/);
   const file = await download(page);
   expect(await readFile(await file.path(), "utf8")).toBe(source);
   await page.reload();
-  await expect(page.getByRole("button", { name: "Delete file logic/identity.ccgo", exact: true })).toHaveCount(0);
+  await expect(page.locator('#file-tree [data-tree-path="logic/identity.ccgo"]')).toHaveCount(0);
   await expect(page.locator("#problem-count")).toHaveText(/^[1-9]\d*$/);
 });

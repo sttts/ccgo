@@ -21,8 +21,8 @@ for (const edited of [false, true]) {
     const gallery = page.getByRole("treeitem", { name: "examples", exact: true }).locator("..");
     await expect(gallery.getByTitle("identity.ccgo", { exact: true })).toHaveCount(0);
     if (edited) {
-      const files = page.getByRole("treeitem", { name: "workspace", exact: true }).locator("..");
-      await expect(files.locator(':scope > [role="group"] > .tree-file-row').getByRole("treeitem", { name: "identity.ccgo", exact: true })).toBeVisible();
+      const files = page.locator("#file-tree");
+      await expect(files.locator(':scope > .explorer-file').filter({ hasText: /^identity\.ccgo$/ })).toBeVisible();
       const downloadPromise = page.waitForEvent("download");
       await page.getByRole("button", { name: "Download", exact: true }).click();
       const download = await downloadPromise;

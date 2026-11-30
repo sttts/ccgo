@@ -42,10 +42,10 @@ original still support direct comparison and restoration with a copy.
 
 A [Riemann](web/riemann/riemann.ccgo) tab starts beside the tutorial. Its statement
 and supporting definitions are checked; `RiemannProof` has one open goal.
-Supporting files are available in **workspace → examples → riemann** or through F12.
+Supporting files are available in **examples → riemann** or through F12.
 Closing the tab is remembered.
 
-The Explorer has one ordinary directory tree under **workspace**. The **examples**
+The Explorer has one ordinary directory tree. The **examples**
 folder contains both tutorials, the tactic extensions, the import example and
 Riemann. Personal files can live beside them, including inside example folders.
 Each tutorial has its own module folder, keeping the lessons independent even
@@ -63,16 +63,22 @@ previously visited module. A filename may include subdirectories. Existing
 filenames are rejected. New source files inherit an available sibling's package.
 The visible, editable **ccgo.mod** names its containing module. Its contents are
 validated as module configuration rather than parsed as a source program.
-The header's compact icons also provide **Open file**, **Open project** and
-**Download**; hovering shows their names.
+**New folder** creates a folder inside the selected directory; the dialog shows
+its full path. Empty folders remain after reloading or deleting their last file.
+The header's compact icons also provide **Open file**, **Open project**,
+**Download** and **Delete**; hovering shows their names and destinations.
 
-Every directory has a **↓** action to download it as a ZIP, including current
-edits, `ccgo.mod` and all subdirectories. The workspace root exports the whole
-visible tree. Extraction recreates the selected folder and its relative paths.
-The **−** beside a file deletes that file after confirmation showing its path.
-Deletion removes its tab and persists across reloads, including for bundled
-files. Cancel leaves the file in place. Deleting an imported file rechecks its
-dependents; a deleted manifest removes that directory's module boundary.
+Select one file or folder in the tree, then use the header's actions. Only that
+entry is selected; choosing a folder keeps the current editor open. **Download**
+saves the selected file or exports the selected folder as a ZIP, including
+current edits, `ccgo.mod`, subdirectories and empty folders. Click the
+**Explorer** heading to select the root and export the whole tree.
+Extraction recreates the selected folder and its relative paths.
+The trash button **Delete** removes the selected file or empty folder after
+confirmation showing its path. It is disabled for nonempty folders and the root.
+Deletion removes a file's tab and persists across reloads, including for bundled
+files and folders. Cancel leaves the entry in place. Deleting an imported file
+rechecks its dependents; a deleted manifest removes that directory's module boundary.
 
 Files open in separate tabs, including files reached through imports, proof
 goals and F12. Each file retains its edits, undo history, cursor and scroll
@@ -88,7 +94,7 @@ Explorer folders can be collapsed with a click or arrow keys. Their state
 survives cursor movement, tab changes and reloads. Definition and proof jumps
 reveal the destination's folders.
 
-Edits are saved in this browser. **Download** exports the current source file;
+Edits are saved in this browser. **Download** exports the selected source file;
 it does not include inline evaluation results.
 
 ## Checked regions and open goals
@@ -184,8 +190,8 @@ in Problems to jump to the unfinished proof. F12 on the import path opens its
 source file. The message identifies the first goal's file and line.
 Complete the proof to clear the marker; the checker updates automatically.
 Missing packages and invalid proofs produce red errors.
-Try **workspace → examples → imports → main.ccgo** to follow this workflow.
+Try **examples → imports → main.ccgo** to follow this workflow.
 
 If a project or local dependency is missing, **Open project folder** in Problems
 loads the module folder. Project edits persist in this browser;
-**Download** saves the current file.
+**Download** saves the selected file or folder.

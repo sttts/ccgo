@@ -18,16 +18,21 @@ export function suggestFilename(files) {
   return name;
 }
 
-export function sourceFilename(input) {
-  let name = input.trim();
+export function relativePath(input) {
+  const name = input.trim();
   if (
     !name ||
     /[\\\u0000-\u001f\u007f]/.test(name) ||
     name.split("/").some((part) => !part || part === "." || part === "..")
   )
     throw new Error(
-      "Enter a relative filename, for example proofs.ccgo or logic/proofs.ccgo.",
+      "Enter a relative filename or folder path, for example proofs.ccgo or logic/proofs.",
     );
+  return name;
+}
+
+export function sourceFilename(input) {
+  let name = relativePath(input);
   const manifest = name.split("/").at(-1) === "ccgo.mod";
   if (!manifest && !name.endsWith(".ccgo")) name += ".ccgo";
   if (name.split("/").at(-1) === ".ccgo")
