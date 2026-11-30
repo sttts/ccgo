@@ -18,7 +18,7 @@ export function suggestFilename(files) {
   return name;
 }
 
-export function newSourceFile(files, input) {
+export function sourceFilename(input) {
   let name = input.trim();
   if (
     !name ||
@@ -28,9 +28,16 @@ export function newSourceFile(files, input) {
     throw new Error(
       "Enter a relative filename, for example proofs.ccgo or logic/proofs.ccgo.",
     );
-  if (!name.endsWith(".ccgo")) name += ".ccgo";
+  const manifest = name.split("/").at(-1) === "ccgo.mod";
+  if (!manifest && !name.endsWith(".ccgo")) name += ".ccgo";
   if (name.split("/").at(-1) === ".ccgo")
     throw new Error("Enter a filename before .ccgo.");
+  return name;
+}
+
+export function newSourceFile(files, input) {
+  const name = sourceFilename(input);
+  const manifest = name.split("/").at(-1) === "ccgo.mod";
   if (Object.hasOwn(files, name))
     throw new Error(`${name} already exists. Choose a different filename.`);
 
@@ -48,7 +55,7 @@ export function newSourceFile(files, input) {
       break;
     }
   }
-  const source = `package ${packageName}\n\n`;
+  const source = manifest ? "module playground\n" : `package ${packageName}\n\n`;
   const encoder = new TextEncoder();
   const size = Object.values(files).reduce(
     (sum, text) => sum + encoder.encode(text).byteLength,
