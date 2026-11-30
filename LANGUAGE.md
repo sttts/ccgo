@@ -1906,18 +1906,23 @@ Missing projects or local packages offer Open project folder; unsupported
 external imports explain the restriction without offering a download.
 
 New sessions open `tutorial.ccgo` at the beginning; returning sessions
-restore their saved draft or project. **New file** creates a named source
-file in the open project, using an existing sibling's package name when
-available. Without a project it starts a local `playground` module.
-The Explorer retains all drafts and project files.
+restore their saved files. **New file** offers the selected folder as its
+destination and previews the complete path before creation. It uses an existing
+sibling's package name when available. The nearest visible `ccgo.mod` defines
+the containing module; folders without one can hold independent source files.
+Module configuration can be opened, edited and validated in the editor.
 Existing filenames are rejected rather than overwritten.
 
-The Explorer displays all bundled examples from the start under Examples,
+The Explorer displays one directory tree under `workspace`, with bundled examples under `examples`,
 including both source files of the import example. Opening an example reuses
 its saved document or project, retaining edits. Identical copies of the old
 import demo are merged; projects with different edits remain separate.
 Compact file actions in the Explorer header create, open and download files
 or open a project folder. Checking runs automatically, with no Check button.
+Every directory offers a ZIP download of its current files and subdirectories,
+including manifests. The root exports the entire workspace. A file's minus
+action asks for confirmation with its full path, closes its tab and removes it
+from browser storage. Deleted bundled files are not recreated on reload.
 Explorer folders and groups can be collapsed with a click or the arrow keys.
 Their state survives tab changes and reloads, even around the active file.
 Definition and proof jumps reveal the destination's ancestor folders.

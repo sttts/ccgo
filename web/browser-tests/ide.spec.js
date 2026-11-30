@@ -190,8 +190,9 @@ test("the Explorer contains every example once and reopening the import demo pre
     await expect(
       page.getByRole("treeitem", { name: filename, exact: true }),
     ).toHaveCount(1);
-  const gallery = page.getByRole("treeitem", { name: "Examples", exact: true }).locator("..");
-  await expect(gallery.locator(':scope > [role="group"] > .explorer-file')).toHaveText(["tutorial.ccgo", "lean-tutorial.ccgo", "tactic-extensions.ccgo"]);
+  const gallery = page.getByRole("treeitem", { name: "examples", exact: true }).locator("..");
+  for (const name of ["tutorial", "lean-tutorial", "tactic-extensions"])
+    await expect(gallery.getByRole("treeitem", { name, exact: true })).toHaveCount(1);
   for (const name of ["swap", "dependent", "proofs", "errors", "complete"])
     await expect(page.getByRole("treeitem", { name: `${name}.ccgo`, exact: true })).toHaveCount(0);
   await expect(page.locator("select:visible")).toHaveCount(0);
@@ -246,7 +247,7 @@ test("collapsed tree groups and active folders stay closed across tabs and reloa
 }) => {
   await page.goto("./");
   const examples = page.getByRole("treeitem", {
-    name: "Examples",
+    name: "examples",
     exact: true,
   });
   await examples.click();
@@ -293,6 +294,7 @@ test("New file creates persistent source files and preserves the tutorial", asyn
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.locator("#filename")).toHaveText("tutorial.ccgo");
   await page.getByRole("button", { name: "New file", exact: true }).click();
+  await page.getByLabel("Folder", { exact: true }).selectOption("workspace");
   await page.getByLabel("Filename", { exact: true }).fill("my-proof");
   await page.getByRole("button", { name: "Create file", exact: true }).click();
   await expect(page.locator("#filename")).toHaveText("my-proof.ccgo");
@@ -844,7 +846,7 @@ test("each import has a collapsible context row and a direct source opener", asy
   await expect(imported).toHaveCount(1);
   await imported.locator("summary").click();
   await imported
-    .getByRole("button", { name: "Open logic/identity.ccgo", exact: true })
+    .getByRole("button", { name: "Open examples/imports/logic/identity.ccgo", exact: true })
     .click();
   await expect(page.locator("#filename")).toHaveText("logic/identity.ccgo");
   await openFile(page, "main.ccgo");

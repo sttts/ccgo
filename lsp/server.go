@@ -111,7 +111,7 @@ func (s *Server) dispatch(req request, output *[]json.RawMessage) (any, error) {
 		if err != nil {
 			return nil, invalid(err.Error())
 		}
-		if len(module.Filenames()) == 0 {
+		if len(module.Filenames()) == 0 && !params.ValidateOnly {
 			return nil, invalid("project has no .ccgo source files")
 		}
 		root := params.RootURI

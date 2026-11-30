@@ -17,6 +17,8 @@ export class Workspace {
     this.documents = saved?.documents ?? {};
     this.projects = saved?.projects ?? {};
     this.aliases = saved?.aliases ?? {};
+    this.deleted = saved?.deleted ?? {};
+    this.treeNames = saved?.treeNames ?? {};
     this.tabs = [...new Set(saved?.tabs?.filter((id) => this.documents[id]))];
     this.active = saved?.active ?? null;
     this.currentProject = saved?.currentProject ?? null;
@@ -100,12 +102,12 @@ export class Workspace {
   async updateExamples(examples, retiredExamples = {}) {
     let retiredActive = false;
     for (const doc of Object.values(this.documents)) {
-      if (!doc.example || doc.projectId) continue;
+      if (!doc.example) continue;
       const example = examples[doc.example];
       if (example?.files || (!example && !Object.hasOwn(retiredExamples, doc.example)))
         continue;
       const unchanged = await isOriginalExample(
-        doc,
+        { ...doc, source: this.source(doc.id) },
         example?.previousVersions ?? retiredExamples[doc.example],
       );
 
@@ -114,6 +116,7 @@ export class Workspace {
         if (unchanged) {
           retiredActive ||= this.active === doc.id;
           if (this.lastLoose === doc.id) this.lastLoose = null;
+          if (doc.projectId) delete this.projects[doc.projectId].files[doc.filename];
           delete this.documents[doc.id];
         } else {
           doc.example = "";
@@ -121,23 +124,28 @@ export class Workspace {
         }
         continue;
       }
-      if (unchanged || doc.source === example.source) {
-        doc.source = example.source;
+      if (unchanged || this.source(doc.id) === example.source) {
+        this.setSource(doc.id, example.source);
         doc.exampleSource = example.source;
       }
     }
     this.tabs = this.tabs.filter((id) => this.documents[id]);
-    if (retiredActive) {
+    if (retiredActive && !this.deleted["example:tutorial"]) {
       const tutorial = examples.tutorial;
       const id = this.addLoose(tutorial.filename, tutorial.source, "tutorial", "example:tutorial");
       this.open(id);
+    } else if (!this.documents[this.active]) {
+      this.active = this.tabs.at(-1) ?? null;
     }
   }
 
   addExamples(examples) {
-    this.examples = examples;
+    this.examples = Object.fromEntries(Object.entries(examples).map(([key, example]) => [key,
+      example.module ? { ...example, files: { "ccgo.mod": `module ${example.module}\n`, [example.filename]: example.source } } : example,
+    ]));
     for (const [key, example] of Object.entries(examples)) {
       if (!example.files) {
+        if (this.deleted[`example:${key}`]) continue;
         const id = this.addLoose(
           example.filename ?? `${key}.ccgo`,
           example.source,
@@ -146,7 +154,22 @@ export class Workspace {
         );
         const doc = this.documents[id];
         doc.example = key;
-        if (doc.source === example.source) doc.exampleSource ??= example.source;
+        if (this.source(id) === example.source) doc.exampleSource ??= example.source;
+        if (example.module) {
+          const projectId = `module:${key}`, manifestId = `project:${projectId}:ccgo.mod`;
+          const manifestSource = this.examples[key].files["ccgo.mod"];
+          const project = this.projects[projectId] ?? { id: projectId, label: key, example: key, files: {} };
+          project.files[doc.filename] ??= this.source(id);
+          this.examples[key].files = { "ccgo.mod": manifestSource, [doc.filename]: example.source };
+          if (!this.deleted[manifestId]) project.files["ccgo.mod"] ??= manifestSource;
+          this.projects[projectId] = project;
+          doc.projectId = projectId;
+          delete doc.source;
+          if (Object.hasOwn(project.files, "ccgo.mod")) {
+            const manifest = this.documents[this.projectDocument(projectId, "ccgo.mod")];
+            manifest.exampleSource ??= manifestSource;
+          }
+        }
         continue;
       }
 
@@ -162,12 +185,13 @@ export class Workspace {
       const project = candidates[0] ?? {
         id: `example:${key}`,
         label: key,
-        files: { ...example.files },
       };
+      project.files = { ...example.files, ...project.files };
+      for (const name of Object.keys(project.files))
+        if (this.deleted[`project:${project.id}:${name}`]) delete project.files[name];
       project.example = key;
       this.projects[project.id] = project;
       for (const name of Object.keys(project.files)) {
-        if (!name.endsWith(".ccgo")) continue;
         const doc = this.documents[this.projectDocument(project.id, name)];
         if (project.files[name] === example.files[name]) doc.exampleSource ??= example.files[name];
       }
@@ -214,15 +238,27 @@ export class Workspace {
     const project = { id, label, files };
     this.projects[id] = project;
     this.currentProject = id;
-    for (const name of Object.keys(files))
-      if (name.endsWith(".ccgo")) this.projectDocument(id, name);
+    for (const name of Object.keys(files)) this.projectDocument(id, name);
     return project;
   }
 
   projectDocument(projectId, filename) {
+    const existing = Object.values(this.documents).find(doc => doc.projectId === projectId && doc.filename === filename);
+    if (existing) return existing.id;
     const id = `project:${projectId}:${filename}`;
     this.documents[id] ??= { id, filename, projectId, example: "" };
     return id;
+  }
+
+  remove(id) {
+    const doc = this.documents[id];
+    if (!doc) return;
+    this.close(id);
+    if (doc.projectId) delete this.projects[doc.projectId].files[doc.filename];
+    this.deleted[id] = true;
+    delete this.documents[id];
+    delete this.treeNames[id];
+    if (this.lastLoose === id) this.lastLoose = null;
   }
 
   source(id = this.active) {
@@ -259,18 +295,23 @@ export class Workspace {
     return { original, source, base, changed, updated: changed && base !== undefined && base !== original };
   }
 
-  // Copies live outside example projects so they cannot create duplicate declarations.
+  // Copies live at the root, outside the example's source directory.
   applyExample(id, source, keepCopy) {
     const state = this.exampleState(id);
     if (!state) throw new Error("This file is not a bundled example.");
     const doc = this.documents[id];
     let copy = null;
     if (keepCopy) {
-      const stem = doc.filename.split("/").at(-1).replace(/\.ccgo$/, "");
-      let name = `${stem}-copy.ccgo`, suffix = 2;
+      const basename = doc.filename.split("/").at(-1), dot = basename.lastIndexOf(".");
+      const stem = dot > 0 ? basename.slice(0, dot) : basename, extension = dot > 0 ? basename.slice(dot) : "";
+      let name = `${stem}-copy${extension}`, suffix = 2;
       const names = new Set(Object.values(this.documents).map(doc => doc.filename));
-      while (names.has(name)) name = `${stem}-copy-${suffix++}.ccgo`;
-      copy = this.addLoose(name, state.source);
+      while (names.has(name)) name = `${stem}-copy-${suffix++}${extension}`;
+      const rootModule = Object.values(this.documents).some(doc => !doc.projectId && doc.filename === "ccgo.mod");
+      if (rootModule) {
+        const project = this.addProject({ "ccgo.mod": "module copy\n", [name]: state.source }, name.slice(0, name.length - extension.length));
+        copy = this.projectDocument(project.id, name);
+      } else copy = this.addLoose(name, state.source);
       this.tabs.splice(this.tabs.indexOf(id) + 1, 0, copy);
     }
     this.setSource(id, source);
@@ -283,6 +324,8 @@ export class Workspace {
       documents: this.documents,
       projects: this.projects,
       aliases: this.aliases,
+      deleted: this.deleted,
+      treeNames: this.treeNames,
       tabs: this.tabs,
       active: this.active,
       currentProject: this.currentProject,

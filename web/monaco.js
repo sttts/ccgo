@@ -26,6 +26,11 @@ import "monaco-editor/editor/standalone/browser/quickAccess/standaloneGotoSymbol
 
 globalThis.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 
+monaco.languages.register({ id: "ccgo-module", extensions: [".mod"] });
+monaco.languages.setMonarchTokensProvider("ccgo-module", {
+  tokenizer: { root: [[/\bmodule\b/, "keyword"], [/[^\s]+/, "string"]] },
+});
+
 monaco.languages.register({
   id: "ccgo",
   extensions: [".ccgo"],

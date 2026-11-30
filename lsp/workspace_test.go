@@ -77,3 +77,16 @@ func TestWorkspaceValidationPreservesSession(t *testing.T) {
 		t.Fatal("accepted a project without ccgo.mod")
 	}
 }
+
+func TestModuleFileValidationWithoutSources(t *testing.T) {
+	s := open(t, "const draft = 42")
+	config := map[string]any{"files": map[string]string{"ccgo.mod": "module example.com/empty\n"}, "validateOnly": true}
+	result := resultOf[map[string]any](t, invoke(t, s, "ccgo/setWorkspace", config, 2))
+	if result["module"] != "example.com/empty" || s.workspace != nil {
+		t.Fatalf("module validation must work without sources or changing the active workspace: %+v", result)
+	}
+	config["validateOnly"] = false
+	if response := invoke(t, s, "ccgo/setWorkspace", config, 3); response[0]["error"] == nil {
+		t.Fatal("an active source workspace still requires source files")
+	}
+}

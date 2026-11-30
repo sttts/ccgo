@@ -207,18 +207,41 @@ body[data-explorer="false"] .workspace {
   font-size: 0.8125rem;
 }
 .file-tree summary {
+  display: flex;
+  align-items: center;
   padding: 6px 4px;
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.file-tree summary::-webkit-details-marker { display: none; }
+.file-tree summary::before { content: "▸"; margin-right: 4px; }
+.file-tree details[open] > summary::before { content: "▾"; }
+.file-tree [data-selected-folder] > summary { background: var(--accent-soft); }
+.tree-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tree-file-row { display: flex; align-items: center; }
+.tree-action {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  color: var(--muted);
+  background: transparent;
+  font-size: 18px;
+  line-height: 1;
+}
+.tree-action:hover, .tree-action:focus-visible { color: var(--text); background: var(--raised); }
 .file-tree [role="group"] {
   margin-left: 12px;
   border-left: 1px solid var(--border);
   padding-left: 4px;
 }
 .explorer-file {
+  flex: 1;
+  min-width: 0;
   display: block;
   width: 100%;
   padding: 7px 8px;
@@ -865,7 +888,7 @@ dialog::backdrop {
   margin: 16px 0 6px;
   font-size: 0.875rem;
 }
-#new-filename {
+#new-filename, #new-file-folder {
   width: 100%;
   padding: 10px;
   border: 1px solid var(--border);
@@ -874,6 +897,7 @@ dialog::backdrop {
   background: var(--raised);
   font: 0.875rem var(--code-font);
 }
+#new-file-path { overflow-wrap: anywhere; }
 #new-file-error {
   color: var(--error);
 }

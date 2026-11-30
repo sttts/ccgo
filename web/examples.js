@@ -27,6 +27,7 @@ export const retiredExamples = {
 
 export const examples = {
   tutorial: {
+    module: "example.com/ccgo/tutorial",
     filename: "tutorial.ccgo",
     startAtTop: true,
     wordWrap: "on",
@@ -47,6 +48,7 @@ export const examples = {
     ],
   },
   "lean-tutorial": {
+    module: "example.com/ccgo/lean-tutorial",
     filename: "lean-tutorial.ccgo",
     startAtTop: true,
     wordWrap: "on",
@@ -57,6 +59,7 @@ export const examples = {
     ],
   },
   "tactic-extensions": {
+    module: "example.com/ccgo/tactic-extensions",
     filename: "tactic-extensions.ccgo",
     startAtTop: true,
     wordWrap: "on",

@@ -30,7 +30,9 @@ hints and solutions. Returning sessions restore saved files and cursor positions
 A `●` before an example's filename means it differs from the current bundled
 original. A notice above the editor opens **Compare / update**, with a Monaco
 diff and **Keep copy and restore original**. The copy appears separately under
-**Files** and in its own tab; restoring one example never changes other files.
+the workspace root and in its own tab; restoring one example never changes other files.
+If the root has a `ccgo.mod`, the copy gets its own folder and manifest so its
+declarations do not affect the root package.
 The previous original is retained for edited examples. When a newer original
 arrives, **Prepare three-way merge** combines independent edits and retains
 conflicting hunks, including all three versions, for manual resolution. The
@@ -40,21 +42,37 @@ original still support direct comparison and restoration with a copy.
 
 A [Riemann](web/riemann/riemann.ccgo) tab starts beside the tutorial. Its statement
 and supporting definitions are checked; `RiemannProof` has one open goal.
-Supporting files are available in **Examples → riemann** or through F12.
+Supporting files are available in **workspace → examples → riemann** or through F12.
 Closing the tab is remembered.
 
-The Explorer's **Examples** group contains both tutorials, the tactic extensions,
-the cross-package proof example under **imports**, and the Riemann project.
-Examples reuse their saved documents so opening one retains edits. Edited copies
-of retired examples remain available under **Files**.
+The Explorer has one ordinary directory tree under **workspace**. The **examples**
+folder contains both tutorials, the tactic extensions, the import example and
+Riemann. Personal files can live beside them, including inside example folders.
+Each tutorial has its own module folder, keeping the lessons independent even
+when a personal module is created at the workspace root.
+Opening a file retains its edits. Copies and edited retired examples appear at
+the workspace root. A file's bundled origin controls comparison and updating;
+it does not give the file a separate place in the tree.
 
 ## Files and tabs
 
 Use **New file** in the Explorer header to create a named `.ccgo` file.
-With an open project, it joins that project and inherits a sibling's package
-name when available. Otherwise it starts a local `playground` module.
+Choose its **Folder** and filename; **Will create** shows the full destination
+before creation. The selected directory is the default, independently of any
+previously visited module. A filename may include subdirectories. Existing
+filenames are rejected. New source files inherit an available sibling's package.
+The visible, editable **ccgo.mod** names its containing module. Its contents are
+validated as module configuration rather than parsed as a source program.
 The header's compact icons also provide **Open file**, **Open project** and
 **Download**; hovering shows their names.
+
+Every directory has a **↓** action to download it as a ZIP, including current
+edits, `ccgo.mod` and all subdirectories. The workspace root exports the whole
+visible tree. Extraction recreates the selected folder and its relative paths.
+The **−** beside a file deletes that file after confirmation showing its path.
+Deletion removes its tab and persists across reloads, including for bundled
+files. Cancel leaves the file in place. Deleting an imported file rechecks its
+dependents; a deleted manifest removes that directory's module boundary.
 
 Files open in separate tabs, including files reached through imports, proof
 goals and F12. Each file retains its edits, undo history, cursor and scroll
@@ -166,7 +184,7 @@ in Problems to jump to the unfinished proof. F12 on the import path opens its
 source file. The message identifies the first goal's file and line.
 Complete the proof to clear the marker; the checker updates automatically.
 Missing packages and invalid proofs produce red errors.
-Try **Examples → imports → main.ccgo** to follow this workflow.
+Try **workspace → examples → imports → main.ccgo** to follow this workflow.
 
 If a project or local dependency is missing, **Open project folder** in Problems
 loads the module folder. Project edits persist in this browser;
