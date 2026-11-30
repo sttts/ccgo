@@ -1,5 +1,5 @@
 // Small source programs used only by browser regression tests.
-export const tutorialGoalCount = 13;
+export const tutorialGoalCount = 34;
 export const tutorialStatus = `${tutorialGoalCount} open goals`;
 
 export const sources = {

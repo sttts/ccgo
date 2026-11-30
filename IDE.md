@@ -22,10 +22,10 @@ state. Term arguments keep ordinary type inspection and diagnostic underlines.
 ## Tutorial and examples
 
 New sessions open the [complete tutorial](web/tutorial.ccgo) at the beginning.
-It covers dependent functions, propositions, proofs, inductive types, the
-lambda cube, universes and terminating control flow. Practice exercises follow
-complete introductions and include hints and solutions. Returning sessions restore saved
-files and cursor positions.
+It develops products and sums, dependent functions and records, `Type` versus
+`Prop`, proofs, inductive types, the lambda cube, universes and terminating
+control flow. Practice exercises follow complete introductions and include
+hints and solutions. Returning sessions restore saved files and cursor positions.
 
 A `●` before an example's filename means it differs from the current bundled
 original. A notice above the editor opens **Compare / update**, with a Monaco

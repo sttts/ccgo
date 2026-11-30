@@ -12,15 +12,36 @@ func TestTutorial(t *testing.T) {
 		{"int", "n + 1"},
 		{"func(int) int", "func(n int) int { return n + n }"},
 		{"T", "value"},
+		{"Type(0)", "Endomorphism(string)"},
 		{"int", "42"},
 		{"string", `"hello"`},
+		{"Either(int, string)", "Either(int, string){Left: 42}"},
+		{"T", "fallback"},
+		{"T", "x"},
 		{"A", "a"},
 		{"B", "b"},
 		{"A", "a"},
+		{"int", "42"},
+		{"string", `"hello"`},
+		{"[n]T", "values"},
+		{"[2]bool", "[2]bool{true, false}"},
+		{"box.T", "box.Value"},
+		{"int", "42"},
+		{"Type(2)", "Type(1)"},
+		{"P", "p"},
 		{"R", "qr(pq(p))"},
+		{"Q", "AndRight(P, Q, both)"},
 		{"func(func(P) func(P Prop) P) func(P Prop) P", "func(deny Not(P)) False { return deny(p) }"},
+		{"P(x)", "all(x)"},
+		{"R", "some(R, use)"},
 		{"func(P func(bool) Prop, proof P(true)) P(true)", "Refl(bool, true)"},
 		{"func(P func(bool) Prop, proof P(false)) P(false)", "Refl(bool, false)"},
+		{"P", "p"},
+		{"T", "value.Witness"},
+		{"int", "ih + 1"},
+		{"Nat", "Nat{Succ: NatCopyPractice(k)}"},
+		{"T", "x"},
+		{"int", "count"},
 	}
 	source, err := os.ReadFile("../web/tutorial.ccgo")
 	if err != nil {
@@ -28,7 +49,7 @@ func TestTutorial(t *testing.T) {
 	}
 	result := Check("tutorial.ccgo", source)
 	if result.Status != Incomplete || len(result.Diagnostics) != 0 || len(result.Goals) != len(exercises) {
-		t.Fatalf("tutorial must contain %d practice goals and no errors: %s, %+v, goals=%+v", len(exercises), result.Status, result.Diagnostics, result.Goals)
+		t.Fatalf("tutorial must contain %d practice goals and no errors: %s, %+v, goals=%d", len(exercises), result.Status, result.Diagnostics, len(result.Goals))
 	}
 	for _, binding := range result.Bindings {
 		want := Checked
@@ -39,7 +60,12 @@ func TestTutorial(t *testing.T) {
 			t.Errorf("tutorial definition %s: got %s, want %s", binding.Name, binding.Status, want)
 		}
 	}
-	for name, want := range map[string]string{"cubeNumber": "int", "cubeText": "string", "UniverseOrdinary": "Type(0)", "UniversePolymorphic": "Type(1)", "UniverseProof": "Prop", "UniverseLargeProof": "Prop"} {
+	for name, want := range map[string]string{
+		"cubeNumber": "int", "cubeText": "string", "UniverseOrdinary": "Type(0)",
+		"UniversePolymorphic": "Type(1)", "UniverseProof": "Prop", "UniverseLargeProof": "Prop",
+		"Dynamic": "Type(1)", "boolIsData": "Type(0)", "trueIsProposition": "Prop",
+		"TrueData": "Prop", "FalseData": "Prop", "recoveredBoolean": "bool",
+	} {
 		if got := binding(t, result, name).Type; got != want {
 			t.Errorf("tutorial universe or dependency example %s: got %s, want %s", name, got, want)
 		}
@@ -60,6 +86,29 @@ func TestTutorial(t *testing.T) {
 	}
 	completed.Write(source[previous:])
 	checked(t, completed.String())
+}
+
+func TestTutorialRejectedConversions(t *testing.T) {
+	source, err := os.ReadFile("../web/tutorial.ccgo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, example := range []struct{ declaration, code string }{
+		{`const wrongSum Either(int, string) = Either(int, string){Left: 42, Right: "hello"}`, "constructor-arity"},
+		{"const wrongLength [3]int = copiedVector", "type-mismatch"},
+		{"const wrongEvidence TrueData = true", "type-mismatch"},
+		{"func ForbiddenWitness(T Type, P func(T) Prop, proof ExistsData(T, P)) T { return proof.Witness }", "prop-elimination"},
+	} {
+		t.Run(example.code+"/"+strings.Fields(example.declaration)[1], func(t *testing.T) {
+			if !strings.Contains(string(source), "// "+example.declaration+"\n") {
+				t.Fatal("rejected example must be published in the tutorial")
+			}
+			result := Check("tutorial.ccgo", []byte(string(source)+"\n"+example.declaration+"\n"))
+			if result.Status != Invalid || !hasCode(result, example.code) {
+				t.Fatalf("tutorial boundary accepted or wrong diagnostic: %s, %+v", result.Status, result.Diagnostics)
+			}
+		})
+	}
 }
 
 func TestLeanGoTutorial(t *testing.T) {

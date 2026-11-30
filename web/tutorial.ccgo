@@ -56,6 +56,10 @@ const fortyTwo int = Add(40, 2)
 // PRACTICE: a ? is a term still to write, at the expected type.
 // Select it to inspect its type and context. Use the ? arrows to navigate.
 // Worked introductions stay complete; practice repeats familiar forms.
+// This is ccgo's ellipse: ? can stand where a term of any type is expected.
+// Like panic in Go, it lets you sketch a body before implementing it. Here it
+// leaves an explicit obligation: it is neither a proof nor an executable value.
+// A definition containing ? stays incomplete until its goals are solved.
 
 // Exercise 1: fill in an integer literal, just as in answer above.
 const LiteralPractice int = ?
@@ -126,6 +130,8 @@ const branchNo int = Branch(false) // 1 : int
 // -------------------
 // T is a parameter whose value is a type. The next parameter and the
 // result refer to it. This is a dependent function type, also called Pi.
+// Type arguments are values in the same argument list, without Go's [T any].
+// This language has no Go interface constraint hidden behind Type.
 
 func Identity(T Type, value T) T {
     return value
@@ -167,6 +173,10 @@ func Twice(T Type, f Endomorphism(T), value T) T {
 
 const fortyFour int = Twice(int, increment, 42)
 
+// Exercise 5: construct the type of string endomorphisms.
+// Hint: apply Endomorphism to string, just as to int above.
+const TypeConstructorPractice Type = ?
+
 // 6. PRODUCTS AND SUMS
 // --------------------
 // A record contains every field. A sum value chooses one constructor.
@@ -175,15 +185,68 @@ type Unit struct{}
 type Pair(A, B Type) struct { First A; Second B }
 type Either(A, B Type) sum { Left A; Right B }
 const pair Pair(int, string) = Pair(int, string){First: 42, Second: "hello"}
+const numericChoice Either(int, string) = Either(int, string){Left: 42}
 const choice Either(int, string) = Either(int, string){Right: "hello"}
 const firstField int = pair.First
 
-// Exercise 5: supply the integer field of another pair.
+// Pair(int, string) needs an int AND a string; Either(int, string) needs
+// an int OR a string. Left and Right are tags, each with a typed payload.
+// A sum literal selects exactly ONE tag, including its payload. There is no
+// implicit zero value and no access such as choice.Left without matching.
+// Unlike a Go interface or an enum tag, sum describes all alternatives and
+// their payload types together. A switch must cover every possible tag.
+// const wrongSum Either(int, string) = Either(int, string){Left: 42, Right: "hello"}
+func DescribeChoice(value Either(int, string)) string {
+    switch value {
+    case Either(int, string){Left: _}: return "an integer"
+    case Either(int, string){Right: text}: return text
+    }
+}
+const describedChoice string = DescribeChoice(choice) // "hello"
+
+// text exists only inside Right's case, with type string. _ ignores a payload.
+// Try removing the Left case: the checker reports the missing alternative.
+
+// A reusable optional value makes absence explicit, without a nil value.
+// Unit supplies the payload for the None constructor; Some carries a T.
+type Optional(T Type) sum { None Unit; Some T }
+const present Optional(int) = Optional(int){Some: 42}
+const absent Optional(int) = Optional(int){None: Unit{}}
+func GetOr(T Type, item Optional(T), fallback T) T {
+    switch item {
+    case Optional(T){None: _}: return fallback
+    case Optional(T){Some: x}: return x
+    }
+}
+const presentResult int = GetOr(int, present, 0) // 42
+const absentResult int = GetOr(int, absent, 0) // 0
+
+// Exercise 6: supply the integer field of another pair.
 // Hint: the earlier pair uses 42 in its First field.
 const PairPractice Pair(int, string) = Pair(int, string){First: ?, Second: "hello"}
 
-// Exercise 6: supply a string for the already selected Right constructor.
+// Exercise 7: supply a string for the already selected Right constructor.
 const EitherPractice Either(int, string) = Either(int, string){Right: ?}
+
+// Exercise 8: construct the Left alternative, including its integer payload.
+const LeftChoicePractice Either(int, string) = ?
+
+// Exercise 9: repeat GetOr. Inspect each goal's context: x is available
+// only in Some's branch; fallback is available in both.
+func GetOrPractice(T Type, item Optional(T), fallback T) T {
+    switch item {
+    case Optional(T){None: _}: return ?
+    case Optional(T){Some: x}: return ?
+    }
+}
+
+// Unit, the empty product, has one value. The empty sum has NO constructors.
+// An Empty input is impossible, so its switch needs no cases. This function
+// can promise any result type, but calling it first requires such an input.
+type Empty sum {}
+func EmptyElim(T Type, impossible Empty) T {
+    switch impossible {}
+}
 
 // 7. MULTIPLE RESULTS
 // -------------------
@@ -214,12 +277,12 @@ const message string = KeepText(Swap(42, "hello"))
 // Practice the type parameters and multiple results already shown above.
 // These practice functions are unused, so later examples stay checkable.
 
-// Exercise 7: return the argument whose type is A.
+// Exercise 10: return the argument whose type is A.
 func ConstantPractice(A, B Type, a A, b B) A {
     return ?
 }
 
-// Exercise 8: fill each result separately. First B, then A.
+// Exercise 11: fill each result separately. First B, then A.
 func SwapPractice(A, B Type, a A, b B) (B, A) {
     return ?, ?
 }
@@ -230,6 +293,8 @@ func SwapPractice(A, B Type, a A, b B) (B, A) {
 // --------------------------------------
 // Select computes a type from a boolean. Type-level computation uses the
 // same function and switch syntax as ordinary value-level computation.
+// A Go generic parameter chooses a type. Here an ordinary VALUE, such as
+// true or false, may also choose the types of later arguments and results.
 
 func Select(b bool, A, B Type) Type {
     switch b {
@@ -255,11 +320,70 @@ func DependentIdentity(b bool, value Select(b, int, string)) Select(b, int, stri
 const dependentNumber int = DependentIdentity(true, 42)
 const dependentText string = DependentIdentity(false, "hello")
 
+// A dependent result may change its type with its input. The switch refines
+// b, so the checker expects int in one branch and string in the other.
+// This is a Pi type: for EACH input b, produce a value of its specified type.
+func DependentDefault(b bool) Select(b, int, string) {
+    switch b {
+    case true: return 42
+    case false: return "hello"
+    }
+}
+const defaultNumber int = DependentDefault(true)
+const defaultText string = DependentDefault(false)
+
+// Exercise 12: repeat DependentDefault. Click each ? to see its refined type.
+func DependentDefaultPractice(b bool) Select(b, int, string) {
+    switch b {
+    case true: return ?
+    case false: return ?
+    }
+}
+
+// An array length can refer to a parameter, unlike Go's fixed array types.
+// The index n is part of the type, not just a run-time length check.
+type Array(T Type, n int) [n]T
+func KeepVector(T Type, n int, values Array(T, n)) Array(T, n) {
+    return values
+}
+const copiedVector [2]int = KeepVector(int, 2, [2]int{40, 42})
+
+// Rejected: the same data cannot be used at a different length.
+// const wrongLength [3]int = copiedVector
+
+// Exercise 13: preserve both the element type and the length.
+func KeepVectorPractice(T Type, n int, values Array(T, n)) Array(T, n) {
+    return ?
+}
+
 // Later fields depend on earlier fields. Record literals are checked in
 // declaration order, even when keyed fields are written in another order.
 type SizedVector(T Type) struct { N int; Values [N]T }
 const sized SizedVector(int) = SizedVector(int){N: 3, Values: {1, 2, 3}}
 const finalElement int = sized.Values[2]
+
+// This is a Sigma type: package SOME length N together with an array at N.
+// Pi supplies a result for each input; Sigma keeps an input with its result.
+// sized.Values has type [sized.N]int; its length and its data travel together.
+
+// Exercise 14: N fixes the required array length before Values is checked.
+const SizedPractice SizedVector(bool) = SizedVector(bool){N: 2, Values: ?}
+
+// A field can even hold a type that determines the next field's type.
+// This packages the actual type with its value, without a type assertion.
+type Dynamic struct { T Type; Value T }
+const boxedNumber Dynamic = Dynamic{T: int, Value: 42}
+const boxedText Dynamic = Dynamic{T: string, Value: "hello"}
+func Unbox(box Dynamic) box.T {
+    return box.Value
+}
+const unboxedNumber int = Unbox(boxedNumber)
+const unboxedText string = Unbox(boxedText)
+
+// Exercise 15: the result type refers to THIS box's T field.
+func UnboxPractice(box Dynamic) box.T {
+    return ?
+}
 
 // 10. COMPUTATION IS PART OF TYPE CHECKING
 // ----------------------------------------
@@ -268,6 +392,9 @@ const finalElement int = sized.Values[2]
 // in definitional equality. The checker can compute this condition too.
 
 const computedType Select(Add(20, 22) == 42, int, string) = 42
+
+// Exercise 16: the type computes to int before the value is checked.
+const ComputedTypePractice Select(Add(20, 22) == 42, int, string) = ?
 
 // 11. THE LAMBDA CUBE
 // -------------------
@@ -377,6 +504,9 @@ func IdentityAtAnyUniverse(T Type(u), value T) T { return value }
 const smallUniverseIdentity int = IdentityAtAnyUniverse(42)
 const largeUniverseIdentity Type(1) = IdentityAtAnyUniverse(Type(0))
 
+// Exercise 17: provide a universe whose type is Type(2), as above.
+const UniversePractice Type(2) = ?
+
 // 13. FROM PROGRAMS TO PROOFS
 // ---------------------------
 // A type specifies what a value must provide. Read it as a claim, and a
@@ -407,6 +537,19 @@ const truthFromTheorem True = IdentityTheorem
 const truthFromLemma True = IdentityLemma
 const truthFromCorollary True = IdentityCorollary
 
+// bool : Type has two distinguishable data values, true and false.
+// True : Prop is a proposition; truth : True is evidence for it.
+// An expression such as answer == 42 computes a bool. It does not supply a
+// proof of a proposition about answer. Chapter 16 introduces Equal for that.
+const boolIsData Type = bool
+const trueIsProposition Prop = True
+const booleanTest bool = answer == 42
+
+// Exercise 18: repeat IdentityProof, now reading the type as implication.
+func IdentityProofPractice(P Prop, p P) P {
+    return ?
+}
+
 // All four keywords also accept by { ... } to construct their body with
 // tactics. The Lean Go tutorial shows that spelling, including func ... by.
 
@@ -430,7 +573,7 @@ type UniverseLargeProof func(U Type(2), P Prop, proof P) P
 const proofFunctionUniverse Prop = UniverseProof
 const largeProofFunctionUniverse Prop = UniverseLargeProof
 
-// Exercise 9: use the proof of P, then the implication to Q, then to R.
+// Exercise 19: use the proof of P, then the implication to Q, then to R.
 func ComposePractice(P, Q, R Prop, pq Implies(P, Q), qr Implies(Q, R), p P) R {
     return ?
 }
@@ -463,6 +606,11 @@ func AndComm(P, Q Prop, pair And(P, Q)) And(Q, P) {
     return pair(And(Q, P), func(p P, q Q) And(Q, P) {
         return AndIntro(Q, P, q, p)
     })
+}
+
+// Exercise 20: use the already defined AndRight to obtain the proof of Q.
+func AndRightPractice(P, Q Prop, both And(P, Q)) Q {
+    return ?
 }
 
 // 15. DISJUNCTION, FALSEHOOD AND NEGATION
@@ -500,7 +648,7 @@ func FromFalse(P Prop, impossible False) P {
     return impossible(P)
 }
 
-// Exercise 10: prove P implies NOT NOT P.
+// Exercise 21: prove P implies NOT NOT P.
 // Given p : P, return a function taking deny : Not(P). Apply deny to p.
 func DoubleNegationPractice(P Prop, p P) Not(Not(P)) {
     return ?
@@ -571,6 +719,28 @@ const everyBooleanReflexive ∀(bool, func(b bool) Prop { return Equal(bool, b, 
     func(b bool) Equal(bool, b, b) { return Refl(bool, b) }
 const someBooleanTrue ∃(bool, func(b bool) Prop { return Equal(bool, b, true) }) = TrueWitness()
 
+// Use a universal proof by applying it to the particular value you want.
+func ForAllUse(T Type, P func(T) Prop, all ForAll(T, P), x T) P(x) {
+    return all(x)
+}
+
+// Use an existential proof by choosing a proposition R and explaining how
+// ANY suitable witness and its proof establish R. The witness stays within
+// the proof: Exists cannot choose R = int to extract computational data.
+func ExistsUse(T Type, P func(T) Prop, R Prop, some Exists(T, P), use func(x T, proof P(x)) R) R {
+    return some(R, use)
+}
+
+// Exercise 22: specialize a universal proof to x.
+func ForAllUsePractice(T Type, P func(T) Prop, all ForAll(T, P), x T) P(x) {
+    return ?
+}
+
+// Exercise 23: feed the witness and its evidence to use, as in ExistsUse.
+func ExistsUsePractice(T Type, P func(T) Prop, R Prop, some Exists(T, P), use func(x T, proof P(x)) R) R {
+    return ?
+}
+
 // 17. A SMALL THEORY OF BOOLEANS
 // ------------------------------
 // We can now state laws about actual data and prove them for ALL inputs.
@@ -623,7 +793,7 @@ func DeMorgan(a, b bool) Equal(bool, BoolNot(BoolAnd(a, b)), BoolOr(BoolNot(a), 
     }
 }
 
-// Exercise 11: prove b AND true = b. Inspect how each branch's goal reduces.
+// Exercise 24: prove b AND true = b. Inspect how each branch's goal reduces.
 // Use Refl with the boolean value fixed by the branch.
 func AndTruePractice(b bool) Equal(bool, BoolAnd(b, true), b) {
     switch b {
@@ -632,13 +802,81 @@ func AndTruePractice(b bool) Equal(bool, BoolAnd(b, true), b) {
     }
 }
 
-// 18. PROOF IRRELEVANCE AND THE BOUNDARY OF COMPUTATION
-// -----------------------------------------------------
+// 18. TYPE VERSUS PROP: DATA, EVIDENCE AND COMPUTATION
+// ---------------------------------------------------
+// The same struct and sum shapes can describe data or logical evidence.
+// = Prop explicitly makes a record or sum into a proposition.
+//
+//   Data in Type                 Evidence in Prop
+//   Pair(A, B): both values       AndData(P, Q): both proofs (P ∧ Q)
+//   Either(A, B): one choice      OrData(P, Q): one proof (P ∨ Q)
+//   SizedVector: length + array   ExistsData: witness + proof (∃ x, P(x))
+//
+// The following are direct record/sum encodings, alongside the earlier
+// Church encodings made from functions. They need no additional logic syntax.
+type TrueData = Prop struct{}
+type FalseData = Prop sum {}
+type AndData(P, Q Prop) = Prop struct { Left P; Right Q }
+type OrData(P, Q Prop) = Prop sum { Left P; Right Q }
+type ExistsData(T Type, P func(T) Prop) = Prop struct { Witness T; Proof P(Witness) }
+const truthByConstructor TrueData = TrueData{}
+func AndDataLeft(P, Q Prop, both AndData(P, Q)) P { return both.Left }
+func ExistsDataIntro(T Type, P func(T) Prop, x T, proof P(x)) ExistsData(T, P) {
+    return ExistsData(T, P){Witness: x, Proof: proof}
+}
+
+// Matching a proof of a disjunction can construct another proof. Both cases
+// must establish the same claim, here Q ∨ P. The payloads are local proofs.
+func OrDataComm(P, Q Prop, either OrData(P, Q)) OrData(Q, P) {
+    switch either {
+    case OrData(P, Q){Left: p}: return OrData(Q, P){Right: p}
+    case OrData(P, Q){Right: q}: return OrData(Q, P){Left: q}
+    }
+}
+
 // Any two proofs of the SAME proposition are definitionally equal.
 // This does not identify different propositions or different data values.
-// Proofs in Prop are evidence; they cannot generally be inspected to
-// choose ordinary computational data. The design permits proof erasure.
-// Functions and type-level computation must be pure and terminating.
+// Consequently evidence for property(p) also has type property(q).
+func ProofIrrelevance(P Prop, p, q P, property func(P) Prop, evidence property(p)) property(q) {
+    return evidence
+}
+
+// A boolean calculation is not a proof term of TrueData.
+// const wrongEvidence TrueData = true
+// One cannot inspect an OrData proof to choose an ordinary bool either.
+// Such a discriminator would distinguish proofs that Prop identifies.
+// Extracting ExistsData.Witness as ordinary data is rejected too:
+// func ForbiddenWitness(T Type, P func(T) Prop, proof ExistsData(T, P)) T { return proof.Witness }
+
+// When computation needs the witness, use an ordinary DATA record instead.
+// It may contain a proof field while retaining its computational witness.
+// Its field dependency is the same Sigma pattern as SizedVector and Dynamic.
+type Certified(T Type, P func(T) Prop) struct { Witness T; Proof P(Witness) }
+func CertifiedWitness(T Type, P func(T) Prop, value Certified(T, P)) T {
+    return value.Witness
+}
+type IsTrue(b bool) = Equal(bool, b, true)
+const certifiedTrue Certified(bool, IsTrue) = Certified(bool, IsTrue){Witness: true, Proof: Refl(bool, true)}
+const recoveredBoolean bool = CertifiedWitness(bool, IsTrue, certifiedTrue)
+const existenceProof ExistsData(bool, IsTrue) = ExistsDataIntro(bool, IsTrue, true, Refl(bool, true))
+
+// certifiedTrue and existenceProof both include evidence of b = true.
+// The former provides usable data; the latter establishes an existence claim.
+
+// Exercise 25: choose the Left proof alternative, as in OrDataComm.
+func OrDataPractice(P, Q Prop, p P) OrData(P, Q) {
+    return OrData(P, Q){Left: ?}
+}
+
+// Exercise 26: extract a witness from the ordinary record, as above.
+func CertifiedWitnessPractice(T Type, P func(T) Prop, value Certified(T, P)) T {
+    return ?
+}
+
+// This boundary lets an implementation erase proofs after checking them.
+// Empty and eligible singleton propositions, including indexed equality,
+// support larger elimination; general disjunctions and existentials do not.
+// Purity and termination keep a diverging program from posing as a proof.
 // The next chapter uses inductive data and checked structural recursion.
 
 // 19. INDUCTION AND INDEXED DATA
@@ -678,6 +916,29 @@ func NatAddDirect(n rec Nat, m Nat) Nat {
     switch n {
     case Nat{Zero: _}: return m
     case Nat{Succ: k}: return Nat{Succ: NatAddDirect(k, m)}
+    }
+}
+
+// The same recursor can compute ordinary integers. Here the recursive result
+// is a count, so the successor step increments ih rather than constructing Nat.
+func NatToInt(n Nat) int {
+    return Nat.Rec(func(Nat) Type { return int }, 0,
+        func(k Nat, ih int) int { return ih + 1 }, n)
+}
+const naturalAsInt int = NatToInt(two) // 2
+
+// Exercise 27: repeat the successor step. ih is the already computed count.
+func NatToIntPractice(n Nat) int {
+    return Nat.Rec(func(Nat) Type { return int }, 0,
+        func(k Nat, ih int) int { return ? }, n)
+}
+
+// Exercise 28: copy a natural number by structural recursion. In Succ's
+// branch k is smaller than n. Construct Succ around a recursive copy of k.
+func NatCopyPractice(n rec Nat) Nat {
+    switch n {
+    case Nat{Zero: _}: return zero
+    case Nat{Succ: k}: return ?
     }
 }
 
@@ -743,18 +1004,13 @@ func VectorTail(T Type, n Nat, v Vec(T, Nat{Succ: n})) Vec(T, n) {
 const vectorHead int = VectorHead(int, zero, singleVector)
 const vectorTail Vec(int, zero) = VectorTail(int, zero, singleVector)
 
-// Propositional products and sums use an explicit = Prop annotation.
-// Local proof assumptions can be used to construct other proofs.
-type AndData(P, Q Prop) = Prop struct { Left P; Right Q }
-type OrData(P, Q Prop) = Prop sum { Left P; Right Q }
-type ExistsData(T Type, P func(T) Prop) = Prop struct { Witness T; Proof P(Witness) }
-func AndDataLeft(P, Q Prop, both AndData(P, Q)) P { return both.Left }
-func ExistsDataIntro(T Type, P func(T) Prop, x T, proof P(x)) ExistsData(T, P) {
-    return ExistsData(T, P){Witness: x, Proof: proof}
+// Exercise 29: return the stored head, as in VectorHead. The successor index
+// already rules out Nil: no run-time empty-vector test is needed.
+func VectorHeadPractice(T Type, n Nat, v Vec(T, Nat{Succ: n})) T {
+    switch v {
+    case Vec(T, Nat{Succ: n}){Cons: {Head: x, Tail: _}}: return ?
+    }
 }
-// Extracting ExistsData.Witness as ordinary data is rejected. Such an
-// existential is eliminated into Prop. Empty and eligible singleton
-// propositions, including indexed equality, support larger elimination.
 
 // 20. FUNCTIONAL EXPRESSIONS AND IMPERATIVE SURFACE
 // -------------------------------------------------
@@ -827,6 +1083,19 @@ func NaturalCount(rest Nat) int {
     }
 }
 const countedTwo Equal(int, NaturalCount(two), 2) = Refl(int, 2)
+
+// Exercise 30: rest decreases in the supplied Succ branch. Return the
+// accumulated count when the loop reaches Zero, as in NaturalCount.
+func NaturalCountPractice(rest Nat) int {
+    var count = 0
+    for {
+        switch rest {
+        case Nat{Zero: _}: return ?
+        case Nat{Succ: k}: rest = k; count++
+        }
+    }
+}
+
 // continue runs the post statement before the next iteration. break leaves
 // the nearest loop or switch, as in Go. Block-local names do not escape.
 // A loop with an unchanged or growing rest is rejected. General integer loops
@@ -865,14 +1134,32 @@ const countedTwo Equal(int, NaturalCount(two), 2) = Refl(int, 2)
 // 2. AddOnePractice: n + 1
 // 3. DoublePractice: func(n int) int { return n + n }
 // 4. IdentityPractice: value
-// 5. PairPractice: 42
-// 6. EitherPractice: "hello"
-// 7. ConstantPractice: a
-// 8. SwapPractice: b, a
-// 9. ComposePractice: qr(pq(p))
-// 10. DoubleNegationPractice:
-//     func(deny Not(P)) False { return deny(p) }
-// 11. AndTruePractice: Refl(bool, true) and Refl(bool, false)
+// 5. TypeConstructorPractice: Endomorphism(string)
+// 6. PairPractice: 42
+// 7. EitherPractice: "hello"
+// 8. LeftChoicePractice: Either(int, string){Left: 42}
+// 9. GetOrPractice: fallback in None, x in Some
+// 10. ConstantPractice: a
+// 11. SwapPractice: b, a
+// 12. DependentDefaultPractice: 42 in true, "hello" in false
+// 13. KeepVectorPractice: values
+// 14. SizedPractice: [2]bool{true, false}
+// 15. UnboxPractice: box.Value
+// 16. ComputedTypePractice: 42
+// 17. UniversePractice: Type(1)
+// 18. IdentityProofPractice: p
+// 19. ComposePractice: qr(pq(p))
+// 20. AndRightPractice: AndRight(P, Q, both)
+// 21. DoubleNegationPractice: func(deny Not(P)) False { return deny(p) }
+// 22. ForAllUsePractice: all(x)
+// 23. ExistsUsePractice: some(R, use)
+// 24. AndTruePractice: Refl(bool, true) and Refl(bool, false)
+// 25. OrDataPractice: p
+// 26. CertifiedWitnessPractice: value.Witness
+// 27. NatToIntPractice: ih + 1
+// 28. NatCopyPractice: Nat{Succ: NatCopyPractice(k)}
+// 29. VectorHeadPractice: x
+// 30. NaturalCountPractice: count
 // Fill every goal to turn this entire tutorial into a checked program.
 
 // CONTINUE WITH LEAN GO

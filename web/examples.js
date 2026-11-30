@@ -33,6 +33,7 @@ export const examples = {
 
     // Recognize untouched older tutorials when migrating browser drafts.
     previousVersions: [
+      "1dd45d5cadc895526ba6bd3ef731125397d893e81f116d5631a644b9e371c909",
       "f99530ba26c47502cf131d0750c651b8d8828f68860c53619dde2df915588c52",
       "9ee0bf0f6f291de408468f41a204ec3a12015311471846792c9319d70bc84caf",
       "ec1a3cca5219e4f6546230464600477135eec4c4b54032065496ddf28ae2c223",
