@@ -1,3 +1,4 @@
+import adventDay2 from "./advent/day-2.ccgo?raw";
 import tutorial from "./tutorial.ccgo?raw";
 import leanTutorial from "./lean-tutorial.ccgo?raw";
 import tacticExtensions from "./tactic-extensions.ccgo?raw";
@@ -60,6 +61,14 @@ export const examples = {
     startAtTop: true,
     wordWrap: "on",
     source: tacticExtensions,
+  },
+  advent: {
+    files: {
+      "ccgo.mod": "module example.com/advent\n",
+      "day-2.ccgo": adventDay2,
+    },
+    startAtTop: true,
+    wordWrap: "on",
   },
   riemann: {
     files: riemannFiles,

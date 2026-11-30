@@ -1,0 +1,56 @@
+// Advent of Proofs · Day 2
+// What does a function call prove?
+//
+// Day 1: https://www.linkedin.com/posts/stefanschimanski_i-did-a-thing-on-sunday-my-bubble-is-share-7532904900968710145-ayPZ/
+
+package advent
+
+// Fix a number. P could mean "it is divisible by four" and Q "it is even".
+// A proof of "P implies Q" takes evidence for P and returns evidence for Q.
+type Implies(P, Q Prop) func(P) Q
+
+// p is the evidence we have. pq is the implication we are given.
+// The return type asks for Q. Calling pq with p gives exactly that.
+func ModusPonens(P, Q Prop, pq Implies(P, Q), p P) Q {
+    return pq(p)
+}
+
+// Now give P and Q actual meanings.
+func Double(n int) int { return 2 * n }
+
+// A quarter k witnesses that the number is 2 * (2 * k).
+type MultipleOfFour(; n int) = Prop sum {
+    FourTimes struct { Quarter int } -> MultipleOfFour(Double(Double(Quarter)))
+}
+
+// A half h witnesses that the number is 2 * h.
+type Even(; n int) = Prop sum {
+    Twice struct { Half int } -> Even(Double(Half))
+}
+
+// If k is a quarter of n, then doubling k gives a half of the same n.
+func FourImpliesEven(n int) Implies(MultipleOfFour(n), Even(n)) {
+    return func(p MultipleOfFour(n)) Even(n) {
+        switch p {
+        case MultipleOfFour(n){FourTimes: {Quarter: k}}:
+            return Even(n){Twice: {Half: Double(k)}}
+        }
+    }
+}
+
+// P says "12 is divisible by four". Give 3 as evidence: 2 * (2 * 3) = 12.
+// Try changing 3 to 2 below. That would give evidence about 8 instead of 12.
+const P Prop = MultipleOfFour(12)
+const Q Prop = Even(12)
+const twelveByFour P = MultipleOfFour(12){FourTimes: {Quarter: 3}}
+
+// Q says "12 is even". Select twelveIsEven and press Shift+Enter.
+// The result contains the half computed by the proof: 6.
+const twelveIsEven Q = ModusPonens(P, Q, FourImpliesEven(12), twelveByFour)
+
+// Your turn: transitivity of implication.
+// Given P implies Q and Q implies R, show that P implies R.
+// Click the ? to see the goal. Starting with p, how can you reach R?
+func Transitivity(P, Q, R Prop, pq Implies(P, Q), qr Implies(Q, R), p P) R {
+    return ?
+}
