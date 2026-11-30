@@ -238,6 +238,29 @@ test("edited examples retain their previous original across updates and reloads"
   assert.equal(restored.documents[copy].example, "");
 });
 
+test("updated lessons gain companion files and keep exercise answers on reload", () => {
+  const old = { files: { "day-2.ccgo": "package advent\nconst answer int = ?\n" } };
+  const current = {
+    files: {
+      "day-2.ccgo": "package advent\nconst half int = ?\n",
+      "parity/parity.ccgo": "package parity\n",
+    },
+  };
+  const answer = "package advent\nconst answer int = 42\n";
+
+  for (const edit of [undefined, answer]) {
+    const workspace = new Workspace(null, null, tutorial);
+    workspace.addExamples({ advent: old });
+    workspace.open(workspace.projectDocument("example:advent", "day-2.ccgo"));
+    if (edit) workspace.update(edit);
+    const restored = new Workspace(workspace.snapshot(), null, tutorial);
+    restored.addExamples({ advent: current });
+    assert.equal(restored.source(), edit ?? current.files["day-2.ccgo"]);
+    assert.equal(restored.exampleState().updated, Boolean(edit));
+    assert.equal(restored.project.files["parity/parity.ccgo"], current.files["parity/parity.ccgo"]);
+  }
+});
+
 test("restoring a project example affects one file and saves copies outside its package", () => {
   const workspace = new Workspace(null, null, tutorial);
   workspace.addExamples(examples);

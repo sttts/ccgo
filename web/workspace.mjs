@@ -193,7 +193,10 @@ export class Workspace {
       this.projects[project.id] = project;
       for (const name of Object.keys(project.files)) {
         const doc = this.documents[this.projectDocument(project.id, name)];
-        if (project.files[name] === example.files[name]) doc.exampleSource ??= example.files[name];
+        const original = example.files[name];
+        if (original === undefined) continue;
+        if (project.files[name] === doc.exampleSource) project.files[name] = original;
+        if (project.files[name] === original) doc.exampleSource = original;
       }
 
       // Introduce the companion tab once; retain later tab closes and the active editor.
