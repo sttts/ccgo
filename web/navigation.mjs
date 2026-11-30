@@ -1,4 +1,5 @@
 export function documentPath(workspace, doc) {
+  if (doc.example && workspace.examples?.[doc.example]?.module) return doc.filename;
   if (doc.projectId) {
     const project = workspace.projects[doc.projectId];
     return `${project.example || `projects/${project.id}`}/${doc.filename}`;

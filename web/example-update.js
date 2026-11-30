@@ -39,7 +39,7 @@ export class ExampleUpdate {
     $("example-dialog-title").textContent = `Compare example · ${this.workspace.documents[id].filename}`;
     $("example-dialog-description").textContent = state.base === undefined
       ? "The earlier original for this copy is unavailable. Compare with the current original, or keep a copy and restore it. Other files are unchanged."
-      : "Compare your file with the bundled original. A merge uses the previous original as its base. Only this file is updated; copies are saved separately at the workspace root.";
+      : "Compare your file with the bundled original. A merge uses the previous original as its base. Only this file is updated; copies are saved separately in the workspace.";
     $("example-keep-copy").checked = true;
     const choices = [["current", "Your version → current original"]];
     if (state.base !== undefined) choices.push(["local", "Previous original → your version"], ["incoming", "Previous original → current original"]);

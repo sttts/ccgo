@@ -97,7 +97,7 @@ test("every folder exports its latest text and subfolders as a valid ZIP", async
   const root = await archive(page, "/");
   expect(root.entries["workspace/examples/imports/logic/extra.ccgo"]).toBe(entries["imports/logic/extra.ccgo"]);
   expect(root.entries["workspace/examples/riemann/ccgo.mod"]).toBeDefined();
-  expect(root.entries["workspace/examples/tutorial.ccgo"]).toContain("WELCOME TO CCGO");
+  expect(root.entries["workspace/examples/tutorial/tutorial.ccgo"]).toContain("WELCOME TO CCGO");
 });
 
 test("minus deletes the named file only after confirmation and preserves other editor contents", async ({ page }) => {
@@ -135,7 +135,7 @@ test("deleted bundled files stay deleted after reload and folder actions fit a m
   await expect(page.getByRole("button", { name: "Download folder examples/riemann", exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("workspace-mobile.png") });
   page.once("dialog", dialog => dialog.accept());
-  await page.getByRole("button", { name: "Delete file examples/tutorial.ccgo", exact: true }).click();
+  await page.getByRole("button", { name: "Delete file examples/tutorial/tutorial.ccgo", exact: true }).click();
   await expect(page.locator("#filename")).toHaveText("riemann.ccgo");
   await page.reload();
   await expect(page.getByRole("treeitem", { name: "tutorial.ccgo", exact: true })).toHaveCount(0);
@@ -158,6 +158,14 @@ test("a root ccgo.mod connects ordinary files and deleting a dependency rechecks
   await input(page).press("ArrowUp");
   await input(page).press("Shift+Enter");
   await expect(page.locator(".evaluation-output")).toContainText("42");
+  await page.getByRole("tab", { name: "tutorial.ccgo", exact: true }).click();
+  await expect(page.locator("#check-status")).toHaveText(tutorialStatus);
+  await input(page).press("ControlOrMeta+Home");
+  await page.keyboard.insertText("// personal notes\n");
+  await page.getByRole("button", { name: "Compare / update", exact: true }).click();
+  await page.getByRole("button", { name: "Keep copy and restore original", exact: true }).click();
+  await page.getByRole("tab", { name: "main.ccgo", exact: true }).click();
+  await expect(page.locator("#check-status")).toHaveText("Checked");
   page.once("dialog", dialog => dialog.accept());
   await page.getByRole("button", { name: "Delete file logic/identity.ccgo", exact: true }).click();
   await expect(page.locator("#problem-count")).toHaveText(/^[1-9]\d*$/);

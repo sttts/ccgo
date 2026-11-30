@@ -191,7 +191,8 @@ test("the Explorer contains every example once and reopening the import demo pre
       page.getByRole("treeitem", { name: filename, exact: true }),
     ).toHaveCount(1);
   const gallery = page.getByRole("treeitem", { name: "examples", exact: true }).locator("..");
-  await expect(gallery.locator(':scope > [role="group"] > .tree-file-row > .explorer-file')).toHaveText(["lean-tutorial.ccgo", "tactic-extensions.ccgo", "tutorial.ccgo"]);
+  for (const name of ["tutorial", "lean-tutorial", "tactic-extensions"])
+    await expect(gallery.getByRole("treeitem", { name, exact: true })).toHaveCount(1);
   for (const name of ["swap", "dependent", "proofs", "errors", "complete"])
     await expect(page.getByRole("treeitem", { name: `${name}.ccgo`, exact: true })).toHaveCount(0);
   await expect(page.locator("select:visible")).toHaveCount(0);

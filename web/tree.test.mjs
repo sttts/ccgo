@@ -115,3 +115,44 @@ test("display paths stay stable when another same-name file is deleted or a fold
   restored.addExamples(examples);
   assert.equal(documentNode(workspaceTree(restored), second).path, "proof (2).ccgo");
 });
+
+test("tutorial modules preserve edited legacy documents, IDs and independent module boundaries", async () => {
+  const bundled = { ...tutorial, module: "example.com/tutorial" };
+  const workspace = new Workspace(null, null, tutorial);
+  workspace.update("package tutorial\n// my notes\n");
+  workspace.addExamples({ tutorial: bundled });
+  assert.equal(workspace.active, "example:tutorial");
+  assert.equal(workspace.source(), "package tutorial\n// my notes\n");
+  assert.equal(documentNode(workspaceTree(workspace), workspace.active).path, "examples/tutorial/tutorial.ccgo");
+  const rootManifest = createTreeFile(workspace, findFolder(workspace, ""), "ccgo.mod");
+  assert.equal(documentModule(workspace, workspace.active).path, "examples/tutorial");
+  const restored = new Workspace(JSON.parse(JSON.stringify(workspace.snapshot())), null, tutorial);
+  await restored.updateExamples({ tutorial: bundled });
+  restored.addExamples({ tutorial: bundled });
+  assert.equal(restored.source(), "package tutorial\n// my notes\n");
+  restored.remove(rootManifest);
+  assert.equal(restored.source(), "package tutorial\n// my notes\n");
+  const fresh = new Workspace(null, null, tutorial);
+  fresh.addExamples({ tutorial: bundled });
+  const updated = { ...bundled, source: "package tutorial\nconst next = 42\n" };
+  await fresh.updateExamples({ tutorial: updated });
+  fresh.addExamples({ tutorial: updated });
+  assert.equal(fresh.source(), updated.source);
+  const renamed = new Workspace({ documents: {
+    "example:tutorial": { id: "example:tutorial", filename: "my-proof.ccgo", example: "tutorial", source: "package tutorial\n// keep this\n" },
+  }, tabs: ["example:tutorial"], active: "example:tutorial" }, null, tutorial);
+  renamed.addExamples({ tutorial: bundled });
+  assert.equal(renamed.source(), "package tutorial\n// keep this\n");
+  assert.equal(documentNode(workspaceTree(renamed), renamed.active).path, "examples/tutorial/my-proof.ccgo");
+});
+
+test("keeping an example copy does not add its declarations to a workspace-root module", () => {
+  const workspace = setup();
+  createTreeFile(workspace, findFolder(workspace, ""), "ccgo.mod");
+  const main = workspace.addLoose("main.ccgo", "package main\n");
+  workspace.open("example:tutorial");
+  const copy = workspace.applyExample("example:tutorial", tutorial.source, true);
+  assert.ok(workspace.documents[copy].projectId);
+  assert.equal(documentModule(workspace, main).files["tutorial-copy.ccgo"], undefined);
+  assert.equal(workspace.source(copy), tutorial.source);
+});

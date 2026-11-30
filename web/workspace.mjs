@@ -102,12 +102,12 @@ export class Workspace {
   async updateExamples(examples, retiredExamples = {}) {
     let retiredActive = false;
     for (const doc of Object.values(this.documents)) {
-      if (!doc.example || doc.projectId) continue;
+      if (!doc.example) continue;
       const example = examples[doc.example];
       if (example?.files || (!example && !Object.hasOwn(retiredExamples, doc.example)))
         continue;
       const unchanged = await isOriginalExample(
-        doc,
+        { ...doc, source: this.source(doc.id) },
         example?.previousVersions ?? retiredExamples[doc.example],
       );
 
@@ -116,6 +116,7 @@ export class Workspace {
         if (unchanged) {
           retiredActive ||= this.active === doc.id;
           if (this.lastLoose === doc.id) this.lastLoose = null;
+          if (doc.projectId) delete this.projects[doc.projectId].files[doc.filename];
           delete this.documents[doc.id];
         } else {
           doc.example = "";
@@ -123,8 +124,8 @@ export class Workspace {
         }
         continue;
       }
-      if (unchanged || doc.source === example.source) {
-        doc.source = example.source;
+      if (unchanged || this.source(doc.id) === example.source) {
+        this.setSource(doc.id, example.source);
         doc.exampleSource = example.source;
       }
     }
@@ -139,7 +140,9 @@ export class Workspace {
   }
 
   addExamples(examples) {
-    this.examples = examples;
+    this.examples = Object.fromEntries(Object.entries(examples).map(([key, example]) => [key,
+      example.module ? { ...example, files: { "ccgo.mod": `module ${example.module}\n`, [example.filename]: example.source } } : example,
+    ]));
     for (const [key, example] of Object.entries(examples)) {
       if (!example.files) {
         if (this.deleted[`example:${key}`]) continue;
@@ -151,7 +154,22 @@ export class Workspace {
         );
         const doc = this.documents[id];
         doc.example = key;
-        if (doc.source === example.source) doc.exampleSource ??= example.source;
+        if (this.source(id) === example.source) doc.exampleSource ??= example.source;
+        if (example.module) {
+          const projectId = `module:${key}`, manifestId = `project:${projectId}:ccgo.mod`;
+          const manifestSource = this.examples[key].files["ccgo.mod"];
+          const project = this.projects[projectId] ?? { id: projectId, label: key, example: key, files: {} };
+          project.files[doc.filename] ??= this.source(id);
+          this.examples[key].files = { "ccgo.mod": manifestSource, [doc.filename]: example.source };
+          if (!this.deleted[manifestId]) project.files["ccgo.mod"] ??= manifestSource;
+          this.projects[projectId] = project;
+          doc.projectId = projectId;
+          delete doc.source;
+          if (Object.hasOwn(project.files, "ccgo.mod")) {
+            const manifest = this.documents[this.projectDocument(projectId, "ccgo.mod")];
+            manifest.exampleSource ??= manifestSource;
+          }
+        }
         continue;
       }
 
@@ -225,6 +243,8 @@ export class Workspace {
   }
 
   projectDocument(projectId, filename) {
+    const existing = Object.values(this.documents).find(doc => doc.projectId === projectId && doc.filename === filename);
+    if (existing) return existing.id;
     const id = `project:${projectId}:${filename}`;
     this.documents[id] ??= { id, filename, projectId, example: "" };
     return id;
@@ -287,7 +307,11 @@ export class Workspace {
       let name = `${stem}-copy${extension}`, suffix = 2;
       const names = new Set(Object.values(this.documents).map(doc => doc.filename));
       while (names.has(name)) name = `${stem}-copy-${suffix++}${extension}`;
-      copy = this.addLoose(name, state.source);
+      const rootModule = Object.values(this.documents).some(doc => !doc.projectId && doc.filename === "ccgo.mod");
+      if (rootModule) {
+        const project = this.addProject({ "ccgo.mod": "module copy\n", [name]: state.source }, name.slice(0, name.length - extension.length));
+        copy = this.projectDocument(project.id, name);
+      } else copy = this.addLoose(name, state.source);
       this.tabs.splice(this.tabs.indexOf(id) + 1, 0, copy);
     }
     this.setSource(id, source);

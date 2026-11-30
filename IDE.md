@@ -31,6 +31,8 @@ A `●` before an example's filename means it differs from the current bundled
 original. A notice above the editor opens **Compare / update**, with a Monaco
 diff and **Keep copy and restore original**. The copy appears separately under
 the workspace root and in its own tab; restoring one example never changes other files.
+If the root has a `ccgo.mod`, the copy gets its own folder and manifest so its
+declarations do not affect the root package.
 The previous original is retained for edited examples. When a newer original
 arrives, **Prepare three-way merge** combines independent edits and retains
 conflicting hunks, including all three versions, for manual resolution. The
@@ -46,6 +48,8 @@ Closing the tab is remembered.
 The Explorer has one ordinary directory tree under **workspace**. The **examples**
 folder contains both tutorials, the tactic extensions, the import example and
 Riemann. Personal files can live beside them, including inside example folders.
+Each tutorial has its own module folder, keeping the lessons independent even
+when a personal module is created at the workspace root.
 Opening a file retains its edits. Copies and edited retired examples appear at
 the workspace root. A file's bundled origin controls comparison and updating;
 it does not give the file a separate place in the tree.
