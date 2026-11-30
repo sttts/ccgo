@@ -36,7 +36,7 @@ which constructs a term against an expected type.
 `extern tactic` binds one to a statically linked GoCCGo handler. These programs
 construct ordinary checked terms and introduce no axioms. Function argument
 lists retain their fixed Go-style arity. See [TACTICS.md](TACTICS.md) for the
-initial vocabulary, scoped syntax categories, imports, host API and IDE states.
+tactic vocabulary, scoped syntax categories, imports and proof construction.
 
 
 ## 1. Universes
@@ -379,10 +379,8 @@ func Identity(T Type, value T) T {
 }
 ```
 
-For each occurrence, the typechecker records the expected type and the
-local context. Here the expected type is `T`, and the context contains
-`T Type` and `value T`. The IDE displays this information for the
-selected hole next to the source code.
+Each occurrence has an expected type and a local context. Here the expected
+type is `T`, and the context contains `T Type` and `value T`.
 
 Holes may also occur in type expressions. Each `?` is a separate hole;
 completed programs and proofs must have no unsolved holes.
@@ -1611,30 +1609,7 @@ The following constructs are derived from this core:
 | Proofs                  | Ordinary terms                 |
 
 
-## 30. Open Design Decisions
-
-The logical architecture is intentionally small.
-
-Indexed constructor result types (`->`), uniform parameters separated
-from indices (`;`), explicit data universes (`= Prop`), leading implicit
-arguments and symbolic universe inference are implemented. Remaining
-questions include:
-
-- More general implicit arguments and universe constraints.
-- Representation and allocation of recursive sum types.
-- Representation of first-class polymorphic functions.
-- Termination checking and explicit termination proofs.
-- Support for mutual inductive definitions and more general nested induction.
-- Compilation of general well-founded recursion.
-- Runtime representation of dependently sized arrays.
-- Array literals with spread expressions (`...v`).
-
-These are primarily questions of surface syntax, elaboration and
-runtime representation. They should not introduce unnecessary
-primitives into the logical core.
-
-
-## 31. Packages and Modules
+## 30. Packages and Modules
 
 Source files use Go-style package clauses and import declarations.
 
@@ -1653,8 +1628,8 @@ func Keep(n nat.Nat, xs vector.Vector(int, n)) vector.Vector(int, n) {
 ```
 
 Single imports, import groups and explicit aliases use the same syntax
-as Go. Package clauses may be omitted in REPL input and isolated
-examples.
+as Go. A package clause may be omitted for an isolated declaration or
+expression.
 
 A module is identified by a `ccgo.mod` file containing one directive:
 
@@ -1666,16 +1641,16 @@ Package import paths consist of the module path followed by the
 package's relative directory path. The initial `ccgo.mod` format has
 no dependency declarations or additional directives.
 
-The checker resolves local packages from a snapshot of the module's
-`.ccgo` files. Files in each package are checked in filename order, and
-declarations within each file are checked from top to bottom. Each file
+A module consists of its `.ccgo` source files. Files in each package are
+checked in filename order, and declarations within each file are checked
+from top to bottom. Each file
 declares the same package name for that directory. Imports are local to
 their source file; package declarations are shared with subsequent files.
 An omitted import alias uses the imported package's declared name.
 Only identifiers starting with an uppercase letter are exported. Explicit
 aliases, dot imports and blank imports are supported. Import cycles,
-missing packages and imports outside the module produce errors. Resolving
-remote dependencies is not implemented.
+missing packages and imports outside the module are rejected. External
+dependencies are unsupported.
 
 An import is fully checked only when the entire imported package and
 its transitive imports are fully checked. An unused export with an open
@@ -1685,341 +1660,29 @@ still be checked. Unfinished imported definitions remain unavailable
 for reduction until their dependencies are complete.
 
 
-## 32. Development Tools
+## 31. Incomplete Definitions
 
-The implementation is written in Go and built in successive layers:
+Declarations are checked from top to bottom. A local error or open term does
+not prevent independent expressions or later declarations from being checked.
+Each `?` has an expected type and local context; its presence leaves the
+enclosing definition incomplete.
 
-| Component | Location | Responsibility |
-|-----------|----------|----------------|
-| Parser | `./parser` | Source syntax, AST, source ranges and recoverable syntax diagnostics |
-| Typechecker | `./typecheck` | Type-directed Surface-to-Core elaboration, hole goals and source contexts |
-| Kernel | `./core` | Functional terms, independent verification, conversion and evaluation |
-| Language server | `./lsp` | Shared JSON-RPC service for native editors and the browser |
-| Interpreter | `./interpreter` | Evaluation and a Scheme-style interactive REPL |
-| Web IDE | `./web` | Source editing, diagnostics, types, context and open goals |
+An independently checked signature may remain available when its body is
+invalid or unfinished. That body is unavailable for reduction. Definitions
+depending on an incomplete definition remain incomplete; an invalid program
+or an open proof cannot become a completed definition through error recovery.
 
-The parser, checker, interpreter, REPL, language server and Web IDE are
-implemented. Native editors and the browser use the same Go language service;
-the browser runs it as WebAssembly inside a Web Worker.
 
-### Evaluation and the REPL
+## 32. Current Language Limits
 
-Evaluation uses the reduction kernel that checks definitional equality. The
-checker retains elaborated expression values and lexical contexts. The
-interpreter normalizes a complete expression or declaration, returning each
-binding's name, value and type. It rejects holes, unchecked dependencies and
-errors in the selected region; independent checked terms elsewhere still run.
-Selecting a subexpression uses its existing lexical context, including local
-parameters. Reduction is bounded; deep displays can contain `…`.
+Array literals supply every element; indexing requires a statically known
+index within bounds. Array spreads, mutual recursion and general well-founded
+recursion are unsupported.
 
-In the Web IDE, Shift+Enter evaluates the enclosing top-level term or declaration.
-A nonempty selection evaluates that complete expression instead. Hovering over
-a checked term shows a green run arrow in the gutter. Results appear below the
-term using public Monaco view-zone and overlay-widget APIs. They do not alter
-source or downloads. Results remain separate per editor tab and are cleared on
-edits, including cached dependent outputs. Pending requests are tied to a source
-revision, wait for its check, and cannot display a result from an older revision.
-The Play button follows the exact checked cursor or selection target and is
-disabled while its inspection is pending. A result's expand action opens a
-read-only Monaco editor containing indented, syntax-highlighted value and type
-text. The Go formatter preserves literal contents and handles dependent type
-applications without requiring Go-compatible type syntax. Edits also close an
-expanded result so it cannot retain a stale value.
-
-`go run ./cmd/iccgo` starts a Scheme-style REPL with Go-like source syntax.
-Declarations and expressions share a session; multiline input continues until
-its syntax is complete. Invalid or unfinished submissions are not committed to
-the environment. `:context`, `:reset`, `:help` and `:quit` inspect and control the
-session. An optional file argument preloads a checked source file, reading its
-local module snapshot from the nearest `ccgo.mod`; reset preserves this base.
-
-### Current Checker Milestone
-
-`typecheck.Check(filename, source)` checks the CC/CIC fragment used by the
-complete tutorial:
-
-- Concrete and symbolic universes, including impredicative products into `Prop`.
-- Dependent function types with Go-style argument lists and multiple results.
-- Function abstraction, application and leading type/universe argument inference.
-- Transparent type constructors, shared global references and local SSA bindings.
-- Functional `if`/`switch`, local assignments, common branch states and structurally terminating loops.
-- Dependent records, complete record literals, projections and fixed-size arrays.
-- Strictly positive sums, recursive and indexed inductives with uniform parameters.
-- Generated `.Rec` eliminators, computation rules and induction hypotheses.
-- Exhaustive nested patterns, impossible indexed cases and dependent refinement.
-- Direct structural recursion checked on a common decreasing inductive argument.
-- Restricted elimination from `Prop`, including empty and eligible singleton cases.
-- Beta reduction, alpha equivalence, proof irrelevance and exact primitive arithmetic during conversion.
-- Open `?` terms with expected types, contexts and source ranges.
-
-`typecheck.NewModule(files)` accepts module-relative filenames, including
-`ccgo.mod`. `Module.Check(filename, source)` checks a source overlay and
-its local dependency graph. `Module.Update` replaces a dependency for
-the next check. Each check rebuilds the graph from the current snapshot.
-
-The result contains diagnostics, hole goals, expression information and
-visible bindings. States distinguish checked, incomplete, blocked and
-invalid source. `Result.At` and `Result.ContextAt` locate the type and
-context at a source byte offset. Conversion has a per-item resource
-budget; exceeding it does not stop independent later items.
-
-Universe levels are separate from ordinary integer values. Free names in
-`Type(u)` and `Sort(u)` introduce leading implicit level parameters;
-nonnegative constants and constant offsets such as `Type(u + 1)` are
-supported. Recursive constructor payloads are rechecked after the data
-universe is inferred, so recursion cannot bypass a universe bound.
-
-Array literals supply every element; indexing currently requires a
-statically known index within bounds. Array spreads, mutual recursion,
-general well-founded recursion, and remote dependency downloads remain
-subsequent layers. Nested strictly positive containers are accepted, but
-`.Rec` currently generates induction hypotheses for direct recursive
-fields, record components and positive function results, rather than
-traversing arbitrary nested inductives. Unsupported constructs produce
-a diagnostic instead of being accepted as checked.
-
-### Surface and Core
-
-The Go types `parser.Expr` and `parser.Stmt` represent source syntax and spans.
-`core.Term` is a separate sealed interface: imperative AST statements cannot
-implement it. Elaboration preserves source information for diagnostics and
-contexts while producing functional `Let`, dependent `Case`, applications and
-explicit recursive function values. References retain shared closed definitions.
-
-Before a closed definition becomes available to later source, `core.Verify`
-checks it independently. It recomputes types, constructor indices, universe
-bounds, positivity, elimination restrictions and structural descent. Holes,
-unbound variables, unfinished inference and forged annotations are rejected.
-The conversion kernel normalizes only as needed. The interpreter uses an
-explicit value-machine stack; tail calls replace its control expression.
-
-### Checking Incomplete Programs
-
-The typechecker processes source from top to bottom and checks as much
-as possible. A local error does not stop checking independent expressions
-or later declarations. The parser likewise preserves later declarations
-when it can recover their boundaries after a syntax error.
-
-Each diagnostic includes its exact source range and a message. The IDE
-underlines the affected source, as in VS Code, and shows the message on
-hover and in a diagnostics list. Existing valid results remain available
-for the portions of the current source that still check.
-
-The language server translates UTF-8 byte offsets into LSP's UTF-16
-positions so that Unicode text is underlined correctly, including files
-with CRLF line endings.
-
-An independently checked signature may remain visible when its body is
-invalid or unfinished. That body is unavailable for reduction. Results
-depending on an incomplete definition remain incomplete; error recovery
-cannot turn an invalid program or an open proof into a checked one.
-
-For each `?`, the checker records the expected type, the local context
-and the hole's source range. The right pane follows the cursor or
-selected hole and displays its type and context. Unresolved dependencies
-are distinguished from independent errors to avoid cascades of
-misleading diagnostics.
-
-### Static Web IDE
-
-The deployed IDE consists of static HTML, CSS, JavaScript and WebAssembly
-files. Opening its URL starts the editor and language service without
-installing a browser extension, a VS Code extension or a local server.
-The build bundles Monaco, the matching Go runtime support and the checker.
-All assets are served from the same site; checking requires no backend.
-
-The layout follows Coq IDE: program source on the left, type and context
-on the right. A full code editor provides ccgo syntax highlighting,
-line numbers, indentation, bracket matching and closing, folding,
-undo/redo, search and replace, keyboard shortcuts, completion and hover
-information. Diagnostics appear directly in the editor. Language-aware
-features use the Go checker results.
-
-Checking runs in a worker automatically as the program is edited, without
-blocking typing. Results belong to a particular source revision; results from an
-older revision cannot overwrite the current diagnostics or context.
-
-While checking edits to the same file, the inspector retains its previous
-view until the current revision's result arrives. Unchanged context sections
-remain mounted, preserving expansion, focus and scroll position while typing.
-Loading another file clears the previous file's inspection instead.
-
-Green backgrounds mark verified source regions, including closed subterms
-inside incomplete definitions. A line whose code is entirely verified gets a
-green background across the editor width, including valid package clauses;
-comments and whitespace do not prevent this. Holes, errors, unresolved
-dependencies and uses of unfinished definitions are not verified. Independent
-definitions below them can still be green. Editing revokes the enclosing verified region and
-later regions until the next result; earlier completed regions retain green.
-The language service supplies revision-specific `checkedRanges` in UTF-16
-coordinates and zero-based `checkedLines` with each `ccgo/inspect` result.
-Checked parameter regions cover their names, grouped declarations and types,
-with whitespace and separators between adjacent completed regions. Valid
-comments and empty lines are complete independently of their surrounding code.
-Cursor-context ranges do not certify syntax: an unfinished function's prefix,
-body braces and indentation before an unfinished statement remain unshaded.
-Status markers appear only in Monaco's right-hand overview, with orange for
-actual goals and red for errors. Clicking one opens its source or dependency
-goal; the left margin retains line numbers and folding controls.
-
-The toolbar's question-mark arrows navigate to the previous or next open goal,
-stopping at the ends of the current file. They also open the first unfinished
-proof of an incomplete dependency. Each icon contains both a question mark and
-a direction arrow, separate from the plain history arrows. The controls are
-disabled while checking or when no goals remain. Each arrow is grayed out if
-there is no goal in its direction from the cursor, including immediately after
-cursor movement; navigation never wraps around.
-
-The left pane provides Monaco's command palette, find and replace,
-folding, completion, hover, go to definition and document symbols. The
-right pane shows the current type, visible bindings, navigable goals
-and diagnostics. Drafts and the selected theme are stored locally in
-the browser; source files can also be opened and downloaded.
-
-**Open project** accepts a local folder containing `ccgo.mod` and `.ccgo`
-files. The Explorer lists project files alongside the examples and saved
-individual files. Imports resolve entirely in the WASM worker.
-An orange marker in the right-hand overview at an import marks an incomplete
-dependency, even when the current file contains no holes. Diagnostics link to
-open goals in the dependency, including through transitive imports. Missing or
-invalid dependencies receive red error markers. Editing a dependency
-and returning to its importer checks the updated project snapshot.
-Project edits persist in browser storage; Download saves the current file.
-
-The context pane has separate groups for Local, Axioms, Current File,
-Package and each import. Local always remains open. Other groups start
-collapsed and retain their expansion state per editor URI across cursor
-movement, edits, file switches and reloads. Groups contain the bindings
-visible at the cursor; later declarations and shadowed import namespaces
-are not presented as available. Import groups list their source files,
-and clicking a file or binding opens its source location.
-There are currently no axiom declarations: the Axioms group is empty.
-Function parameters, including proof assumptions, belong to Local;
-kernel primitives are not displayed as axioms.
-
-An import's orange marker is reserved for actual open hole goals in its
-dependency graph. Its message distinguishes an already loaded dependency
-with unfinished proofs from an unresolved import. The right-hand marker and
-the explicit Open ? goal action navigate to the original goal. Rechecking
-alone does not fill holes. F12 on an import path opens its source file.
-Missing projects or local packages offer Open project folder; unsupported
-external imports explain the restriction without offering a download.
-
-New sessions open `tutorial.ccgo` at the beginning; returning sessions
-restore their saved files. **New file** offers the selected folder as its
-destination and previews the complete path before creation. It uses an existing
-sibling's package name when available. The nearest visible `ccgo.mod` defines
-the containing module; folders without one can hold independent source files.
-Module configuration can be opened, edited and validated in the editor.
-Existing filenames are rejected rather than overwritten.
-
-The Explorer displays one directory tree under `workspace`, with bundled examples under `examples`,
-including both source files of the import example. Opening an example reuses
-its saved document or project, retaining edits. Identical copies of the old
-import demo are merged; projects with different edits remain separate.
-Compact file actions in the Explorer header create, open and download files
-or open a project folder. Checking runs automatically, with no Check button.
-Every directory offers a ZIP download of its current files and subdirectories,
-including manifests. The root exports the entire workspace. A file's minus
-action asks for confirmation with its full path, closes its tab and removes it
-from browser storage. Deleted bundled files are not recreated on reload.
-Explorer folders and groups can be collapsed with a click or the arrow keys.
-Their state survives tab changes and reloads, even around the active file.
-Definition and proof jumps reveal the destination's ancestor folders.
-
-The Explorer also displays loaded projects and their `.ccgo` source folders
-on the left. Each opened source has its own Monaco model and tab, including
-files reached through proof goals and definition navigation. Models keep
-independent undo histories and cursor/scroll state while switching files.
-Closing a tab removes it from the tab bar while retaining its source in the
-Explorer. Opening multiple individual files is supported. Source text,
-project snapshots, tab order and the active file are saved in browser storage;
-older single-draft storage is migrated without discarding its source.
-
-When the tab strip overflows, a visible horizontal scrollbar and subtle edge
-shadows indicate further tabs. Scrolling does not change the active editor.
-Opening or selecting a file reveals its whole tab, including the close button.
-Overflow updates when the window or Explorer width changes.
-
-Browser Back and Forward, the editor's navigation arrows and Alt+Left/Right
-share one navigation history. Before a jump, the editor records the source
-file and selection; returning restores that location, reopening a closed
-tab when necessary. The history survives reloads in the same browser tab.
-Separate project IDs keep equally named files in different projects distinct.
-The URL fragment names the file and its one-based cursor position, for example
-`#file=riemann/riemann.ccgo&line=40&column=12`. Opening such a URL restores
-that file and position, including in a fresh browser for bundled examples.
-Cursor changes replace the current history entry; tab switches and definition
-jumps create entries. Selections also retain their anchor line and column.
-Personal file links refer to browser-local documents and require the same
-workspace files; source content is not included in the URL.
-The Explorer, tabs and history are implemented using public Monaco APIs and
-standard browser APIs; Monaco is not forked or patched.
-
-The language service also accepts `ccgo/setWorkspace` with
-`{files: {"ccgo.mod": "module ...", "main.ccgo": "..."}, rootUri:
-"file:///workspace/"}`. Open-document edits update the snapshot and
-republish diagnostics for other open documents at their existing versions.
-Diagnostics include LSP `relatedInformation` for dependency origins.
-`ccgo/inspect` also returns `contextGroups` with stable IDs, visible
-bindings and import source locations. The flat `context` remains the
-lexical context used by completion and hover.
-
-The IDE is published at [sttts.github.io/ccgo](https://sttts.github.io/ccgo/).
-The Pages workflow tests the Go packages and browser behavior before
-deploying `dist/` from `main`. Pull requests run the same checks without
-deploying.
-
-To build and preview the static site, use Go 1.25 or later and Node.js
-22.12 or later:
-
-```text
-npm ci
-npm run build
-npm run preview
-```
-
-The preview runs at `http://127.0.0.1:4173/ccgo/`, including the project
-path prefix used on GitHub Pages. Only development needs these tools.
-The generated `dist/` directory can be served by any static host.
-
-Validation commands:
-
-```text
-go test -race ./...
-go vet ./...
-npm test
-npx playwright install --with-deps chromium
-npm run test:browser
-```
-
-Browser tests exercise the built site. On macOS they use installed Google
-Chrome; other platforms use Playwright's Chromium.
-
-### Language Server
-
-`ccgo/evaluate` accepts `textDocument`, `position`, `version` and an optional
-selection `range`. Coordinates use the negotiated UTF-16 encoding. It returns
-`{uri, version, range, values: [{name?, value, type}], error?}`. Evaluation errors
-are ordinary inline results, while obsolete source versions are rejected with
-the same version error as other editor requests. `ccgo/inspect` additionally
-reports `evaluationTargets` with top-level source ranges and checking status.
-The inspection's `evaluable` flag applies to its cursor or optional selection;
-each target additionally reports its own availability. Evaluated values include
-`formattedValue` and `formattedType` strings for the expanded display.
-
-`go run ./cmd/ccgo-lsp` starts the native language server on standard input
-and output using LSP `Content-Length` framing. It supports initialization,
-full document synchronization, diagnostics, completion, hover, go to
-definition and document symbols. Positions use UTF-16, negotiated during
-initialization. No editor-specific server implementation is needed.
-
-The browser uses the same `lsp.Server` over worker messages through
-`./cmd/ccgo-wasm`. `ccgo/inspect` returns the type at the cursor, context,
-all open goals, document status and check timing. `ccgo/check` explicitly
-rechecks the current document. Both accept `textDocument`, `position`
-and an optional `version`; requests for an obsolete version are rejected.
-Published diagnostics likewise carry their document version.
+Nested strictly positive containers are accepted, but `.Rec` supplies induction
+hypotheses for direct recursive fields, record components and positive function
+results. It does not traverse arbitrary nested inductives. Unsupported
+constructs are rejected.
 
 
 ## 33. Design Philosophy

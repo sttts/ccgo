@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Workspace } from "./workspace.mjs";
-import { workspaceTree, treeFolders, documentNode, documentModule, folderEntries, createTreeFile } from "./tree.mjs";
+import { workspaceTree, treeFolders, documentNode, documentModule, folderEntries, createTreeFile, createTreeFolder, removeTreeFolder } from "./tree.mjs";
 
 const tutorial = { filename: "tutorial.ccgo", example: "tutorial", source: "package tutorial\n" };
 const examples = { tutorial, riemann: { files: {
@@ -65,6 +65,53 @@ test("folder exports contain the current text, subdirectories, manifests and eve
   assert.deepEqual(folderEntries(workspace, findFolder(workspace, "examples/riemann/logic")), [
     { name: "logic/", source: "" }, { name: "logic/p.ccgo", source: "package logic\nconst proof int = 42\n" },
   ]);
+});
+
+test("empty folders can be created inside any selected folder, restored, exported and deleted", () => {
+  const workspace = setup();
+  const key = createTreeFolder(workspace, findFolder(workspace, "examples/riemann"), "practice/empty");
+  createTreeFolder(workspace, findFolder(workspace, ""), "notes");
+  assert.throws(() => createTreeFolder(workspace, findFolder(workspace, ""), "notes"), /already exists/);
+  assert.throws(() => createTreeFolder(workspace, findFolder(workspace, "examples/riemann"), "main.ccgo/nested"), /is a file/);
+  assert.throws(() => createTreeFolder(workspace, findFolder(workspace, ""), "../escape"), /relative filename/);
+  const restored = new Workspace(JSON.parse(JSON.stringify(workspace.snapshot())), null, tutorial);
+  restored.addExamples(examples);
+  const empty = findFolder(restored, "examples/riemann/practice/empty");
+  assert.equal(empty.key, key);
+  assert.deepEqual(folderEntries(restored, empty), [{ name: "empty/", source: "" }]);
+  assert.deepEqual(findFolder(restored, "notes").children, []);
+  assert.throws(() => removeTreeFolder(restored, findFolder(restored, "examples/riemann/practice")), /not empty/);
+  assert.throws(() => removeTreeFolder(restored, workspaceTree(restored)), /root cannot/);
+  removeTreeFolder(restored, empty);
+  const again = new Workspace(JSON.parse(JSON.stringify(restored.snapshot())), null, tutorial);
+  again.addExamples(examples);
+  assert.equal(findFolder(again, "examples/riemann/practice/empty"), undefined);
+  assert.deepEqual(findFolder(again, "examples/riemann/practice").children, []);
+});
+
+test("deleting the last file leaves an empty folder; deleting bundled folders persists", () => {
+  const workspace = setup();
+  const file = createTreeFile(workspace, findFolder(workspace, ""), "own/nested/file");
+  workspaceTree(workspace);
+  workspace.remove(file);
+  assert.deepEqual(findFolder(workspace, "own/nested").children, []);
+  removeTreeFolder(workspace, findFolder(workspace, "own/nested"));
+  assert.deepEqual(findFolder(workspace, "own").children, []);
+  const project = workspace.projects["example:riemann"];
+  for (const name of Object.keys(project.files)) workspace.remove(workspace.projectDocument(project.id, name));
+  removeTreeFolder(workspace, findFolder(workspace, "examples/riemann/logic"));
+  removeTreeFolder(workspace, findFolder(workspace, "examples/riemann"));
+  const restored = new Workspace(JSON.parse(JSON.stringify(workspace.snapshot())), null, tutorial);
+  restored.addExamples(examples);
+  assert.equal(findFolder(restored, "examples/riemann"), undefined);
+  assert.deepEqual(findFolder(restored, "own").children, []);
+  restored.remove("example:tutorial");
+  removeTreeFolder(restored, findFolder(restored, "examples"));
+  const again = new Workspace(JSON.parse(JSON.stringify(restored.snapshot())), null, tutorial);
+  again.addExamples(examples);
+  assert.equal(findFolder(again, "examples"), undefined);
+  createTreeFolder(again, workspaceTree(again), "examples/custom");
+  assert.deepEqual(findFolder(again, "examples").children.map(node => node.label), ["custom"]);
 });
 
 test("deleted originals, manifests and custom files stay deleted after reload and can be recreated", () => {

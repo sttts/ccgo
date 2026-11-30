@@ -1,14 +1,15 @@
 import { workspaceTree, treeFolders, documentFolder, documentNode } from "./tree.mjs";
 
 export class FileNavigation {
-  constructor(tree, tabs, open, close, folders, saveFolders, scrollbar, actions) {
+  constructor(tree, tabs, open, close, folders, saveFolders, scrollbar, selectionChanged) {
     this.tree = tree;
     this.tabs = tabs;
     this.open = open;
     this.close = close;
     this.folders = folders;
     this.saveFolders = saveFolders;
-    this.actions = actions;
+    this.selectionChanged = selectionChanged;
+    tree.onclick = event => { if (event.target === tree) this.selectRoot(); };
 
     // Keep overflow hints current without changing the active editor.
     this.updateTabScroll = () => {
@@ -40,7 +41,7 @@ export class FileNavigation {
     );
     tree.onkeydown = (event) => {
       const items = [...tree.querySelectorAll('[role="treeitem"]')].filter(
-        (item) => item.getClientRects().length,
+        (item) => !item.closest('details:not([open]) > [role="group"]'),
       );
       const index = items.indexOf(document.activeElement);
       if (index < 0) return;
@@ -108,16 +109,6 @@ export class FileNavigation {
     this.updateTabScroll();
   }
 
-  action(label, icon, run) {
-    const button = document.createElement("button");
-    button.className = "tree-action";
-    button.setAttribute("aria-label", label);
-    button.title = label;
-    button.textContent = icon;
-    button.onclick = event => { event.preventDefault(); event.stopPropagation(); run(); };
-    return button;
-  }
-
   folder(item, content) {
     const node = document.createElement("details");
     node.open = this.folders[item.key] ?? true;
@@ -126,13 +117,15 @@ export class FileNavigation {
     heading.setAttribute("role", "treeitem");
     heading.setAttribute("aria-label", item.label);
     heading.title = item.path || "/";
+    heading.dataset.treePath = item.path;
     heading.tabIndex = 0;
     const label = document.createElement("span");
     label.className = "tree-label";
     label.textContent = item.label;
-    heading.append(label, this.action(`Download folder ${item.path || "/"}`, "↓", () => this.actions.download(item)));
+    heading.append(label);
+    heading.dataset.selectionKey = item.key;
     heading.setAttribute("aria-expanded", String(node.open));
-    heading.onclick = () => { this.selectedFolderKey = item.key; this.renderSelection(); };
+    heading.onfocus = heading.onclick = () => this.select(item.key);
     node.ontoggle = () => {
       if (!node.isConnected) return;
       this.folders[item.key] = node.open;
@@ -146,41 +139,65 @@ export class FileNavigation {
     return node;
   }
 
+  get selectedItem() {
+    return this.items.get(this.selectedKey) ?? this.root;
+  }
+
   get selectedFolder() {
-    return treeFolders(this.root).find(node => node.key === this.selectedFolderKey) ?? this.root;
+    const item = this.selectedItem;
+    return item.children ? item : documentFolder(this.root, item.id);
+  }
+
+  select(key, focus = false) {
+    this.selectedKey = key;
+    this.renderSelection();
+    if (focus) [...this.tree.querySelectorAll("[data-selection-key]")]
+      .find(node => node.dataset.selectionKey === key)?.focus();
+  }
+
+  selectRoot() {
+    this.select("workspace");
   }
 
   renderSelection() {
-    for (const node of this.tree.querySelectorAll("[data-folder-key]"))
-      node.toggleAttribute("data-selected-folder", node.dataset.folderKey === this.selectedFolder.key);
+    const item = this.selectedItem;
+    for (const node of this.tree.querySelectorAll("[data-selection-key]"))
+      node.setAttribute("aria-selected", String(node.dataset.selectionKey === item.key));
+    this.selectionChanged(item);
   }
 
-  selectDocument(workspace, id) {
-    this.selectedFolderKey = documentFolder(workspaceTree(workspace), id)?.key ?? "workspace";
+  selectDocument(id) {
+    this.selectedKey = id ?? "workspace";
   }
 
   // Reveal ancestors for explicit source jumps; tab switches keep their state.
   reveal(workspace, doc) {
     const root = workspaceTree(workspace), target = documentNode(root, doc.id);
     if (!target) return;
+    this.revealPath(root, target.path);
+  }
+
+  revealPath(root, path) {
     for (const item of treeFolders(root))
-      if (!item.path || target.path.startsWith(item.path + "/")) this.folders[item.key] = true;
+      if (!item.path || path.startsWith(item.path + "/")) this.folders[item.key] = true;
     this.saveFolders(this.folders);
   }
 
   render(workspace) {
     this.root = workspaceTree(workspace);
-    this.selectedFolderKey ??= documentFolder(this.root, workspace.active)?.key ?? "workspace";
+    this.items = new Map([[this.root.key, this.root]]);
+    this.selectedKey ??= workspace.active ?? "workspace";
     const build = item => {
+      this.items.set(item.key, item);
       if (item.children) return this.folder(item, item.children.map(build));
       const doc = workspace.documents[item.id];
-      const row = document.createElement("div");
-      row.className = "tree-file-row";
       const button = document.createElement("button");
       button.className = "explorer-file";
       button.textContent = item.label;
       button.setAttribute("aria-label", item.label);
       button.dataset.documentId = doc.id;
+      button.dataset.treePath = item.path;
+      button.dataset.selectionKey = item.key;
       const indicator = document.createElement("span");
       indicator.className = "example-modified-indicator";
       indicator.title = "Differs from the current original";
@@ -188,14 +205,13 @@ export class FileNavigation {
       button.prepend(indicator);
       button.title = doc.filename;
       button.setAttribute("role", "treeitem");
-      button.setAttribute("aria-selected", String(doc.id === workspace.active));
+      button.onfocus = () => this.select(item.key);
       button.onclick = () => this.open(doc.id);
-      row.append(button, this.action(`Delete file ${item.path}`, "−", () => this.actions.remove(item)));
-      return row;
+      return button;
     };
     const projectLabels = new Map(treeFolders(this.root)
       .filter(node => node.projectId && !node.prefix).map(node => [node.projectId, node.label]));
-    this.tree.replaceChildren(build(this.root));
+    this.tree.replaceChildren(...this.root.children.map(build));
     this.renderSelection();
     this.updateExampleMarkers(workspace);
     const tabs = workspace.tabs.map((id) => {

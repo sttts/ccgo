@@ -19,6 +19,9 @@ export class Workspace {
     this.aliases = saved?.aliases ?? {};
     this.deleted = saved?.deleted ?? {};
     this.treeNames = saved?.treeNames ?? {};
+    this.directories = saved?.directories ?? {};
+    this.deletedExampleFolders = saved?.deletedExampleFolders ?? {};
+    this.hideExamples = saved?.hideExamples ?? false;
     this.tabs = [...new Set(saved?.tabs?.filter((id) => this.documents[id]))];
     this.active = saved?.active ?? null;
     this.currentProject = saved?.currentProject ?? null;
@@ -143,7 +146,9 @@ export class Workspace {
     this.examples = Object.fromEntries(Object.entries(examples).map(([key, example]) => [key,
       example.module ? { ...example, files: { "ccgo.mod": `module ${example.module}\n`, [example.filename]: example.source } } : example,
     ]));
+    if (this.hideExamples) return;
     for (const [key, example] of Object.entries(examples)) {
+      if (this.deletedExampleFolders[key]) continue;
       if (!example.files) {
         if (this.deleted[`example:${key}`]) continue;
         const id = this.addLoose(
@@ -329,6 +334,9 @@ export class Workspace {
       aliases: this.aliases,
       deleted: this.deleted,
       treeNames: this.treeNames,
+      directories: this.directories,
+      deletedExampleFolders: this.deletedExampleFolders,
+      hideExamples: this.hideExamples,
       tabs: this.tabs,
       active: this.active,
       currentProject: this.currentProject,
