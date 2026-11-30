@@ -8,3 +8,11 @@
   editor tabs, navigation history, diagnostics and context panes.
 - Keep Monaco upgrades as dependency updates; ccgo's editor integrations must
   remain separate from the upstream editor implementation.
+
+# Documentation
+
+- Keep `LANGUAGE.md` limited to the language definition: syntax, typing,
+  computation and language limits.
+- Document IDE behavior and controls in `IDE.md`, and implementation details
+  and tool APIs in `IMPLEMENTATION.md`.
+- Keep build and test commands in `README.md`.

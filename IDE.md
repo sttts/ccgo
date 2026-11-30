@@ -6,6 +6,11 @@ The IDE runs directly in your browser, without installation. Edit source on
 the left; inspect types, contexts and open goals on the right. Completion,
 hover and error underlines use the Go checker running as WebAssembly in a
 worker. Checking runs automatically as you type.
+Results belong to a source revision; an older check cannot overwrite newer
+results. While checking edits in the same file, the inspector keeps its
+previous view until current results arrive. Unchanged context sections retain
+their expansion, focus and scroll position. Switching files clears the previous
+file's inspection.
 
 ## Lean Go proof states
 
@@ -195,3 +200,9 @@ Try **examples → imports → main.ccgo** to follow this workflow.
 If a project or local dependency is missing, **Open project folder** in Problems
 loads the module folder. Project edits persist in this browser;
 **Download** saves the selected file or folder.
+
+## Implementation and local development
+
+The [implementation guide](IMPLEMENTATION.md) describes the Go packages,
+typechecker API, interpreter and language-server protocol. See
+[Build and test](README.md#build-and-test) for local builds and browser tests.

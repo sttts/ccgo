@@ -426,6 +426,8 @@ For browser tests, run `npx playwright install --with-deps chromium`, then
 `npm run test:browser`. On macOS the tests use installed Google Chrome.
 Set `CCGO_PREVIEW_PORT` to use a separate preview port when testing a worktree.
 The native language server runs with `go run ./cmd/ccgo-lsp` over stdio.
+See [IMPLEMENTATION.md](IMPLEMENTATION.md) for Go package responsibilities,
+typechecker APIs and the language-server protocol.
 
 ## Advanced: extending Lean Go tactics
 

@@ -1,0 +1,157 @@
+# ccgo implementation and tools
+
+[Language definition](LANGUAGE.md) · [IDE guide](IDE.md) · [Build and test](README.md#build-and-test)
+
+This document describes the Go implementation and its tool interfaces.
+The language's syntax and semantics are defined in [LANGUAGE.md](LANGUAGE.md).
+
+## Go packages
+
+The implementation is written in Go and built in successive layers:
+
+| Component | Location | Responsibility |
+|-----------|----------|----------------|
+| Parser | `./parser` | Source syntax, AST, source ranges and recoverable syntax diagnostics |
+| Typechecker | `./typecheck` | Type-directed Surface-to-Core elaboration, hole goals and source contexts |
+| Kernel | `./core` | Functional terms, independent verification, conversion and evaluation |
+| Language server | `./lsp` | Shared JSON-RPC service for native editors and the browser |
+| Interpreter | `./interpreter` | Evaluation and a Scheme-style interactive REPL |
+| Web IDE | `./web` | Source editing, diagnostics, types, context and open goals |
+
+The parser, checker, interpreter, REPL, language server and Web IDE are
+implemented. Native editors and the browser use the same Go language service;
+the browser runs it as WebAssembly inside a Web Worker.
+
+## Typechecking and verification
+
+`typecheck.Check(filename, source)` elaborates source into the functional core.
+See the [language definition](LANGUAGE.md) for supported constructs and
+[current limits](LANGUAGE.md#32-current-language-limits).
+
+`typecheck.NewModule(files)` accepts module-relative filenames, including
+`ccgo.mod`. `Module.Check(filename, source)` checks a source overlay and
+its local dependency graph. `Module.Update` replaces a dependency for
+the next check. Each check rebuilds the graph from the current snapshot.
+
+The result contains diagnostics, hole goals, expression information and
+visible bindings. States distinguish checked, incomplete, blocked and
+invalid source. `Result.At` and `Result.ContextAt` locate the type and
+context at a source byte offset. Conversion has a per-item resource
+budget; exceeding it does not stop independent later items.
+
+The Go types `parser.Expr` and `parser.Stmt` represent source syntax and spans.
+`core.Term` is a separate sealed interface: imperative AST statements cannot
+implement it. Elaboration preserves source information for diagnostics and
+contexts while producing functional `Let`, dependent `Case`, applications and
+explicit recursive function values. References retain shared closed definitions.
+
+Before a closed definition becomes available to later source, `core.Verify`
+checks it independently. It recomputes types, constructor indices, universe
+bounds, positivity, elimination restrictions and structural descent. Holes,
+unbound variables, unfinished inference and forged annotations are rejected.
+The conversion kernel normalizes only as needed. The interpreter uses an
+explicit value-machine stack; tail calls replace its control expression.
+
+The parser recovers later declarations when it can identify their boundaries
+after a syntax error. Checking proceeds past local errors, retaining independent
+results. Diagnostics include source ranges and messages. Open goals carry their
+expected type, local context and source range. Unresolved dependencies are
+reported separately from independent errors to reduce cascading diagnostics.
+
+## Evaluation and the REPL
+
+Evaluation uses the reduction kernel that checks definitional equality. The
+checker retains elaborated expression values and lexical contexts. The
+interpreter normalizes a complete expression or declaration, returning each
+binding's name, value and type. It rejects holes, unchecked dependencies and
+errors in the selected region; independent checked terms elsewhere still run.
+Selecting a subexpression uses its existing lexical context, including local
+parameters. Reduction is bounded; deep displays can contain `…`.
+
+`go run ./cmd/iccgo` starts a Scheme-style REPL with Go-like source syntax.
+Declarations and expressions share a session; multiline input continues until
+its syntax is complete. Invalid or unfinished submissions are not committed to
+the environment. `:context`, `:reset`, `:help` and `:quit` inspect and control the
+session. An optional file argument preloads a checked source file, reading its
+local module snapshot from the nearest `ccgo.mod`; reset preserves this base.
+
+For inline evaluation, keyboard shortcuts and expanded results, see
+[Evaluate values](IDE.md#evaluate-values).
+
+## Language service
+
+`ccgo/evaluate` accepts `textDocument`, `position`, `version` and an optional
+selection `range`. Coordinates use the negotiated UTF-16 encoding. It returns
+`{uri, version, range, values: [{name?, value, type}], error?}`. Evaluation errors
+are ordinary inline results, while obsolete source versions are rejected with
+the same version error as other editor requests. `ccgo/inspect` additionally
+reports `evaluationTargets` with top-level source ranges and checking status.
+The inspection's `evaluable` flag applies to its cursor or optional selection;
+each target additionally reports its own availability. Evaluated values include
+`formattedValue` and `formattedType` strings for the expanded display.
+
+`go run ./cmd/ccgo-lsp` starts the native language server on standard input
+and output using LSP `Content-Length` framing. It supports initialization,
+full document synchronization, diagnostics, completion, hover, go to
+definition and document symbols. Positions use UTF-16, negotiated during
+initialization. No editor-specific server implementation is needed.
+
+The browser uses the same `lsp.Server` over worker messages through
+`./cmd/ccgo-wasm`. `ccgo/inspect` returns the type at the cursor, context,
+all open goals, document status and check timing. `ccgo/check` explicitly
+rechecks the current document. Both accept `textDocument`, `position`
+and an optional `version`; requests for an obsolete version are rejected.
+Published diagnostics likewise carry their document version.
+
+The language service also accepts `ccgo/setWorkspace` with
+`{files: {"ccgo.mod": "module ...", "main.ccgo": "..."}, rootUri:
+"file:///workspace/"}`. Open-document edits update the snapshot and
+republish diagnostics for other open documents at their existing versions.
+Diagnostics include LSP `relatedInformation` for dependency origins.
+`ccgo/inspect` also returns `contextGroups` with stable IDs, visible
+bindings and import source locations. The flat `context` remains the
+lexical context used by completion and hover.
+
+The server translates source byte offsets into LSP UTF-16 positions, including
+Unicode source with CRLF line endings. Inspection results contain
+revision-specific `checkedRanges` in UTF-16 coordinates and zero-based
+`checkedLines` for verified source regions.
+
+The web frontend uses the published, unmodified `monaco-editor` package and
+public Monaco and browser APIs. Results appear in view zones and overlay
+widgets. Expanded evaluation results use a read-only Monaco editor; formatted
+values and types preserve literal contents and dependent type applications.
+
+## Static site and validation
+
+The site bundles HTML, CSS, JavaScript, the matching Go runtime support and
+the Go checker compiled to WebAssembly. All assets are served from the same
+site. Checking runs in a worker and requires no backend or browser extension.
+The generated `dist/` directory can be served by any static host.
+
+See [Build and test](README.md#build-and-test) for prerequisites, local preview
+and validation commands. GitHub Actions runs the Go, JavaScript and browser
+checks for pull requests. Successful `main` builds deploy to
+[GitHub Pages](https://sttts.github.io/ccgo/); pull requests do not deploy.
+
+## Open implementation and design questions
+
+The logical architecture is intentionally small.
+
+Indexed constructor result types (`->`), uniform parameters separated
+from indices (`;`), explicit data universes (`= Prop`), leading implicit
+arguments and symbolic universe inference are implemented. Remaining
+questions include:
+
+- More general implicit arguments and universe constraints.
+- Representation and allocation of recursive sum types.
+- Representation of first-class polymorphic functions.
+- Termination checking and explicit termination proofs.
+- Support for mutual inductive definitions and more general nested induction.
+- Compilation of general well-founded recursion.
+- Runtime representation of dependently sized arrays.
+- Array literals with spread expressions (`...v`).
+
+These are primarily questions of surface syntax, elaboration and
+runtime representation. They should not introduce unnecessary
+primitives into the logical core.
