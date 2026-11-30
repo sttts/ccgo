@@ -33,12 +33,13 @@ export class ExampleUpdate {
     this.id = id;
     this.state = state;
     this.models = {};
+    const language = this.workspace.documents[id].filename.endsWith(".mod") ? "ccgo-module" : "ccgo";
     for (const key of ["source", "original", "base"])
-      if (state[key] !== undefined) this.models[key] = monaco.editor.createModel(state[key], "ccgo");
+      if (state[key] !== undefined) this.models[key] = monaco.editor.createModel(state[key], language);
     $("example-dialog-title").textContent = `Compare example · ${this.workspace.documents[id].filename}`;
     $("example-dialog-description").textContent = state.base === undefined
       ? "The earlier original for this copy is unavailable. Compare with the current original, or keep a copy and restore it. Other files are unchanged."
-      : "Compare your file with the bundled original. A merge uses the previous original as its base. Only this file is updated; copies are saved separately under Files.";
+      : "Compare your file with the bundled original. A merge uses the previous original as its base. Only this file is updated; copies are saved separately at the workspace root.";
     $("example-keep-copy").checked = true;
     const choices = [["current", "Your version → current original"]];
     if (state.base !== undefined) choices.push(["local", "Previous original → your version"], ["incoming", "Previous original → current original"]);
@@ -67,7 +68,7 @@ export class ExampleUpdate {
   prepareMerge() {
     const result = mergeText(this.state.base, this.state.source, this.state.original);
     if (!this.models.merge) {
-      this.models.merge = monaco.editor.createModel(result.text, "ccgo");
+      this.models.merge = monaco.editor.createModel(result.text, this.models.source.getLanguageId());
       $("example-comparison").append(new Option("Your version → editable merge result", "merge"));
     }
     $("example-comparison").value = "merge";

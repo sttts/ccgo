@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { sources, tutorialStatus } from "./fixtures.mjs";
 
 for (const edited of [false, true]) {
-  test(`retired examples ${edited ? "preserve completed proofs under Files" : "disappear from saved workspaces"}`, async ({ page }) => {
+  test(`retired examples ${edited ? "preserve completed proofs at the workspace root" : "disappear from saved workspaces"}`, async ({ page }) => {
     const source = edited ? sources.identity.replace("return ?", "return value") : sources.identity;
     await page.addInitScript((source) => {
       if (sessionStorage.getItem("retirement-seeded")) return;
@@ -18,11 +18,11 @@ for (const edited of [false, true]) {
     await page.goto("./");
     await expect(page.locator("#filename")).toHaveText(edited ? "identity.ccgo" : "tutorial.ccgo");
     await expect(page.locator("#check-status")).toHaveText(edited ? "Checked" : tutorialStatus);
-    const gallery = page.getByRole("treeitem", { name: "Examples", exact: true }).locator("..");
+    const gallery = page.getByRole("treeitem", { name: "examples", exact: true }).locator("..");
     await expect(gallery.getByTitle("identity.ccgo", { exact: true })).toHaveCount(0);
     if (edited) {
-      const files = page.getByRole("treeitem", { name: "Files", exact: true }).locator("..");
-      await expect(files.getByRole("treeitem", { name: "identity.ccgo", exact: true })).toBeVisible();
+      const files = page.getByRole("treeitem", { name: "workspace", exact: true }).locator("..");
+      await expect(files.locator(':scope > [role="group"] > .tree-file-row').getByRole("treeitem", { name: "identity.ccgo", exact: true })).toBeVisible();
       const downloadPromise = page.waitForEvent("download");
       await page.getByRole("button", { name: "Download", exact: true }).click();
       const download = await downloadPromise;

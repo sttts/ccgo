@@ -351,6 +351,8 @@
           <h2 id="new-file-heading">New file</h2>
         </div>
         <p id="new-file-context"></p>
+        <label for="new-file-folder">Folder</label>
+        <select id="new-file-folder"></select>
         <label for="new-filename">Filename</label>
         <input
           id="new-filename"
@@ -362,6 +364,7 @@
           aria-describedby="new-file-error"
         />
         <p id="new-file-error" role="alert"></p>
+        <p>Will create: <code id="new-file-path"></code></p>
         <p class="muted">
           Files are saved in this browser. Use Download to save the current file
           to your computer.
@@ -460,9 +463,10 @@
       <p>
         New sessions open <code>tutorial.ccgo</code>. Use
         <strong>New file</strong> to name and create your own source file. New
-        files join the current project, or start a local
-        <code>playground</code> module. All examples are already in the Explorer
-        under <strong>Examples</strong>, including the import example's source
+        files go to the folder selected in the dialog, with the full path shown
+        before creation. Every folder offers a ZIP download; the minus button
+        deletes a file after confirmation. All examples are already in the Explorer
+        under <strong>workspace/examples</strong>, including the import example's source
         files. Click a file to open it in a tab. Reopening a file keeps its
         edits.
       </p>
@@ -506,7 +510,7 @@
       <p id="example-compare-labels" class="muted"></p>
       <div id="example-diff-editor"></div>
       <p id="example-merge-status" role="status"></p>
-      <label class="example-copy-option"><input id="example-keep-copy" type="checkbox" checked /> Keep my current version as a separate file under Files</label>
+      <label class="example-copy-option"><input id="example-keep-copy" type="checkbox" checked /> Keep my current version as a separate file at the workspace root</label>
       <div class="dialog-actions">
         <button id="restore-example-button" class="text-button">Restore original</button>
         <button id="apply-example-merge" class="primary-button" hidden>Apply merge</button>
