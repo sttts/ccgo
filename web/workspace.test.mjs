@@ -127,14 +127,14 @@ test("all examples are documents from the start and reopening retains edits", ()
   workspace.addExamples(examples);
   assert.equal(workspace.tabs.length, 1);
   assert.equal(workspace.currentProject, null);
-  assert.equal(Object.keys(workspace.documents).length, 5);
+  assert.equal(Object.keys(workspace.documents).length, 4);
   workspace.open("example:identity");
   workspace.update("var proof int = 42\n");
   workspace.addExamples(examples);
   assert.equal(workspace.source(), "var proof int = 42\n");
   const restored = new Workspace(workspace.snapshot(), null, tutorial);
   restored.addExamples(examples);
-  assert.equal(Object.keys(restored.documents).length, 5);
+  assert.equal(Object.keys(restored.documents).length, 4);
   assert.equal(Object.keys(restored.projects).length, 1);
   assert.equal(restored.source(), "var proof int = 42\n");
 });
@@ -275,18 +275,6 @@ test("old example identities remain restorable without inventing a previous orig
   assert.equal(workspace.exampleState().changed, false);
 });
 
-test("restoring a module file keeps its copy's configuration extension", () => {
-  const workspace = new Workspace(null, null, tutorial);
-  workspace.addExamples(examples);
-  const id = workspace.projectDocument("example:imports", "ccgo.mod");
-  workspace.open(id);
-  workspace.update("module personal\n");
-  const copy = workspace.applyExample(id, examples.imports.files["ccgo.mod"], true);
-  assert.equal(workspace.documents[copy].filename, "ccgo-copy.mod");
-  assert.equal(workspace.source(copy), "module personal\n");
-  assert.equal(workspace.source(), examples.imports.files["ccgo.mod"]);
-});
-
 test("retiring an untouched example removes it and returns to the tutorial", async () => {
   const workspace = new Workspace(null, null, tutorial);
   workspace.addExamples(examples);
@@ -297,17 +285,6 @@ test("retiring an untouched example removes it and returns to the tutorial", asy
   assert.deepEqual(workspace.tabs, ["example:tutorial"]);
   assert.equal(workspace.active, "example:tutorial");
   assert.equal(workspace.lastLoose, "example:tutorial");
-});
-
-test("retiring another example does not recreate a deleted tutorial", async () => {
-  const workspace = new Workspace(null, null, tutorial);
-  workspace.addExamples(examples);
-  workspace.remove("example:tutorial");
-  workspace.open("example:identity");
-  await workspace.updateExamples({ tutorial }, { identity: [] });
-  workspace.addExamples({ tutorial });
-  assert.equal(workspace.documents["example:tutorial"], undefined);
-  assert.equal(workspace.active, null);
 });
 
 test("retired examples with completed proofs become personal documents", async () => {

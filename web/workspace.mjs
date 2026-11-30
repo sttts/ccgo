@@ -17,8 +17,6 @@ export class Workspace {
     this.documents = saved?.documents ?? {};
     this.projects = saved?.projects ?? {};
     this.aliases = saved?.aliases ?? {};
-    this.deleted = saved?.deleted ?? {};
-    this.treeNames = saved?.treeNames ?? {};
     this.tabs = [...new Set(saved?.tabs?.filter((id) => this.documents[id]))];
     this.active = saved?.active ?? null;
     this.currentProject = saved?.currentProject ?? null;
@@ -129,12 +127,10 @@ export class Workspace {
       }
     }
     this.tabs = this.tabs.filter((id) => this.documents[id]);
-    if (retiredActive && !this.deleted["example:tutorial"]) {
+    if (retiredActive) {
       const tutorial = examples.tutorial;
       const id = this.addLoose(tutorial.filename, tutorial.source, "tutorial", "example:tutorial");
       this.open(id);
-    } else if (!this.documents[this.active]) {
-      this.active = this.tabs.at(-1) ?? null;
     }
   }
 
@@ -142,7 +138,6 @@ export class Workspace {
     this.examples = examples;
     for (const [key, example] of Object.entries(examples)) {
       if (!example.files) {
-        if (this.deleted[`example:${key}`]) continue;
         const id = this.addLoose(
           example.filename ?? `${key}.ccgo`,
           example.source,
@@ -167,13 +162,12 @@ export class Workspace {
       const project = candidates[0] ?? {
         id: `example:${key}`,
         label: key,
+        files: { ...example.files },
       };
-      project.files = { ...example.files, ...project.files };
-      for (const name of Object.keys(project.files))
-        if (this.deleted[`project:${project.id}:${name}`]) delete project.files[name];
       project.example = key;
       this.projects[project.id] = project;
       for (const name of Object.keys(project.files)) {
+        if (!name.endsWith(".ccgo")) continue;
         const doc = this.documents[this.projectDocument(project.id, name)];
         if (project.files[name] === example.files[name]) doc.exampleSource ??= example.files[name];
       }
@@ -220,7 +214,8 @@ export class Workspace {
     const project = { id, label, files };
     this.projects[id] = project;
     this.currentProject = id;
-    for (const name of Object.keys(files)) this.projectDocument(id, name);
+    for (const name of Object.keys(files))
+      if (name.endsWith(".ccgo")) this.projectDocument(id, name);
     return project;
   }
 
@@ -228,17 +223,6 @@ export class Workspace {
     const id = `project:${projectId}:${filename}`;
     this.documents[id] ??= { id, filename, projectId, example: "" };
     return id;
-  }
-
-  remove(id) {
-    const doc = this.documents[id];
-    if (!doc) return;
-    this.close(id);
-    if (doc.projectId) delete this.projects[doc.projectId].files[doc.filename];
-    this.deleted[id] = true;
-    delete this.documents[id];
-    delete this.treeNames[id];
-    if (this.lastLoose === id) this.lastLoose = null;
   }
 
   source(id = this.active) {
@@ -275,18 +259,17 @@ export class Workspace {
     return { original, source, base, changed, updated: changed && base !== undefined && base !== original };
   }
 
-  // Copies live at the root, outside the example's source directory.
+  // Copies live outside example projects so they cannot create duplicate declarations.
   applyExample(id, source, keepCopy) {
     const state = this.exampleState(id);
     if (!state) throw new Error("This file is not a bundled example.");
     const doc = this.documents[id];
     let copy = null;
     if (keepCopy) {
-      const basename = doc.filename.split("/").at(-1), dot = basename.lastIndexOf(".");
-      const stem = dot > 0 ? basename.slice(0, dot) : basename, extension = dot > 0 ? basename.slice(dot) : "";
-      let name = `${stem}-copy${extension}`, suffix = 2;
+      const stem = doc.filename.split("/").at(-1).replace(/\.ccgo$/, "");
+      let name = `${stem}-copy.ccgo`, suffix = 2;
       const names = new Set(Object.values(this.documents).map(doc => doc.filename));
-      while (names.has(name)) name = `${stem}-copy-${suffix++}${extension}`;
+      while (names.has(name)) name = `${stem}-copy-${suffix++}.ccgo`;
       copy = this.addLoose(name, state.source);
       this.tabs.splice(this.tabs.indexOf(id) + 1, 0, copy);
     }
@@ -300,8 +283,6 @@ export class Workspace {
       documents: this.documents,
       projects: this.projects,
       aliases: this.aliases,
-      deleted: this.deleted,
-      treeNames: this.treeNames,
       tabs: this.tabs,
       active: this.active,
       currentProject: this.currentProject,

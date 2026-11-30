@@ -6,11 +6,10 @@ import { ExampleUpdate } from "./example-update.js";
 import { Workspace } from "./workspace.mjs";
 import { Navigation, locationFragment, resolveFragment } from "./navigation.mjs";
 import { FileNavigation } from "./files.js";
-import { workspaceTree, treeFolders, documentNode, documentModule, folderEntries, createTreeFile } from "./tree.mjs";
-import { zipArchive, downloadBlob } from "./zip.mjs";
 import { defaultExample, examples, retiredExamples } from "./examples.js";
 import { editorRange, protocolPosition, RevisionQueue } from "./protocol.mjs";
 import {
+  newSourceFile,
   projectRoot,
   readProject,
   suggestFilename,
@@ -39,8 +38,10 @@ if (
   workspace.documents[workspace.documentID(historyLocation.id)]
 )
   workspace.open(historyLocation.id);
-let project = documentModule(workspace, workspace.active);
-let activeFile = project?.filename ?? null;
+let project = workspace.project;
+let activeFile = workspace.document?.projectId
+  ? workspace.document.filename
+  : null;
 let currentExample = documentExample(workspace.document);
 let filename = workspace.document?.filename ?? "";
 const models = new Map();
@@ -123,7 +124,6 @@ const fileNavigation = new FileNavigation(
     } catch {}
   },
   $("tabs-scrollbar"),
-  { download: downloadFolder, remove: deleteFile },
 );
 
 const exampleUpdate = new ExampleUpdate(workspace, editor, applyExampleUpdate);
@@ -280,9 +280,6 @@ function fatal(error) {
 }
 
 async function startService() {
-  project = documentModule(workspace, workspace.active);
-  activeFile = project?.filename ?? null;
-
   // A replaced worker must never update the current editor session.
   const session = ++generation;
   client?.dispose();
@@ -306,7 +303,7 @@ async function startService() {
         contentChanges: [{ text }],
       });
   });
-  if (model && !isModuleFile()) queue.update(model.getVersionId(), model.getValue());
+  if (model) queue.update(model.getVersionId(), model.getValue());
   client = new LanguageClient(
     (method, params) => {
       if (session !== generation) return;
@@ -335,7 +332,7 @@ async function startService() {
   try {
     await client.start();
     if (session !== generation) return;
-    if (activeFile && !isModuleFile()) {
+    if (activeFile) {
       await client.request("ccgo/setWorkspace", {
         files: project.files,
         rootUri: projectURI(project).toString(),
@@ -344,7 +341,6 @@ async function startService() {
     }
     ready = true;
     document.body.dataset.service = "ready";
-    if (isModuleFile()) { await inspectModule(); return; }
     if (!model) {
       inspectorPane.setAttribute("aria-busy", "false");
       status("ready", "Open or create a file");
@@ -389,7 +385,7 @@ async function request(method, position, token, fallback = null, extra = {}) {
 }
 
 async function inspect() {
-  if (!model || isModuleFile()) return;
+  if (!model) return;
   // Cursor movement can make a result obsolete without changing the source.
   const ticket = ++cursorRequest;
   const version = model.getVersionId();
@@ -1112,13 +1108,6 @@ editor.onDidChangeModelContent(({ changes }) => {
   syncSource();
   fileNavigation.updateExampleMarkers(workspace);
   renderExampleNotice();
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(persist, 350);
-  if (isModuleFile()) {
-    clearTimeout(checkTimer);
-    checkTimer = setTimeout(inspectModule, 170);
-    return;
-  }
 
   // Revoke the enclosing verified region and its suffix, keeping earlier proofs.
   const editLine = changes.reduce(
@@ -1138,6 +1127,8 @@ editor.onDidChangeModelContent(({ changes }) => {
   checkTimer = setTimeout(() => {
     if (ready) queue.flush();
   }, 170);
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(persist, 350);
 });
 editor.onDidChangeCursorPosition(({ position }) => {
   updateCursor(position);
@@ -1186,58 +1177,21 @@ function updateCursor(position) {
 }
 
 function syncSource() {
-  if (model) {
-    workspace.update(model.getValue(), editor.saveViewState());
-    if (project && activeFile) project.files[activeFile] = model.getValue();
-  }
+  if (model) workspace.update(model.getValue(), editor.saveViewState());
 }
 
 function projectURI(project, name = "") {
-  return monaco.Uri.file(`/workspace/${project.path ? project.path + "/" : ""}${name}`);
+  return monaco.Uri.file(`/projects/${project.id}/${name}`);
 }
 
 function documentURI(doc) {
-  return monaco.Uri.file(`/workspace/${documentNode(workspaceTree(workspace), doc.id).path}`);
+  return doc.projectId
+    ? projectURI(workspace.projects[doc.projectId], doc.filename)
+    : monaco.Uri.file(`/documents/${doc.id}/${doc.filename}`);
 }
 
 function documentExample(doc) {
   return doc?.example || workspace.projects[doc?.projectId]?.example || "";
-}
-
-function isModuleFile(doc = workspace.document) {
-  return doc?.filename.endsWith(".mod");
-}
-
-async function inspectModule() {
-  if (!ready || !model || !isModuleFile()) return;
-  const current = model, version = model.getVersionId(), session = generation;
-  let message, failed = false;
-  try {
-    const files = { ...project?.files, "ccgo.mod": model.getValue() };
-    const config = await client.request("ccgo/setWorkspace", { files, validateOnly: true });
-    message = `Module ${config.module}. Its name is the prefix used by imports. Dependencies are not declared here yet.`;
-  } catch (error) {
-    message = error.message;
-    failed = true;
-  }
-  if (current !== model || version !== model.getVersionId() || session !== generation) return;
-  pending();
-  diagnostics = [];
-  inspectorPane.setAttribute("aria-busy", "false");
-  $("expected-type").textContent = "Module configuration";
-  $("selection-status").textContent = failed ? "Invalid module" : "Module file";
-  $("type-caption").textContent = message;
-  $("context-list").replaceChildren(empty("A ccgo.mod file names its containing module."));
-  $("context-count").textContent = "0";
-  $("goal-count").textContent = "0";
-  $("problem-count").textContent = failed ? "1" : "0";
-  $("goal-list").replaceChildren(empty("Module files have no proof goals."));
-  $("problem-list").replaceChildren(empty(failed ? message : "No module errors."));
-  monaco.editor.setModelMarkers(model, "ccgo", failed ? [{
-    severity: monaco.MarkerSeverity.Error, message,
-    startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: model.getLineMaxColumn(1),
-  }] : []);
-  status(failed ? "error" : "ready", failed ? "Invalid module" : "Module configuration");
 }
 
 function documentModel(doc) {
@@ -1246,7 +1200,7 @@ function documentModel(doc) {
       doc.id,
       monaco.editor.createModel(
         workspace.source(doc.id),
-        isModuleFile(doc) ? "ccgo-module" : "ccgo",
+        "ccgo",
         documentURI(doc),
       ),
     );
@@ -1282,8 +1236,8 @@ function useModel(doc, selection) {
   clearTimeout(checkTimer);
   clearTimeout(inspectTimer);
   clearTimeout(saveTimer);
-  project = documentModule(workspace, doc?.id);
-  activeFile = project?.filename ?? null;
+  project = workspace.project;
+  activeFile = doc?.projectId ? doc.filename : null;
   currentExample = documentExample(doc);
   model = doc ? documentModel(doc) : null;
   uri = model?.uri;
@@ -1301,7 +1255,6 @@ function useModel(doc, selection) {
   $("commands-button").disabled = !model;
   $("evaluate-button").disabled = true;
   updateCursor(editor.getPosition());
-  fileNavigation.selectDocument(workspace, doc?.id);
   renderFiles();
 }
 
@@ -1424,7 +1377,7 @@ monaco.editor.registerEditorOpener({
   },
 });
 
-async function loadProject(files, ticket, label) {
+async function loadProject(files, ticket) {
   // Validate the folder before replacing any active project or draft.
   await serviceStarted;
   if (ticket !== loadRequest) return;
@@ -1436,8 +1389,7 @@ async function loadProject(files, ticket, label) {
     validateOnly: true,
   });
   if (ticket !== loadRequest) return;
-  if (!config.files?.length) throw new Error("The selected folder has no .ccgo source files.");
-  const added = workspace.addProject(files, label || config.module);
+  const added = workspace.addProject(files, config.module);
   const name = config.files.includes("main.ccgo")
     ? "main.ccgo"
     : config.files[0];
@@ -1450,71 +1402,39 @@ $("link-dismiss-button").onclick = () => {
   showLinkError(null);
   navigation.capture();
 };
-let newFileFolders = [];
-function updateNewFilePath() {
-  const target = newFileFolders.find(folder => folder.key === $("new-file-folder").value);
-  let name = $("new-filename").value.trim();
-  if (name && !name.endsWith(".ccgo") && name.split("/").at(-1) !== "ccgo.mod") name += ".ccgo";
-  $("new-file-path").textContent = "/" + (target?.path ? target.path + "/" : "") + name;
-}
-$("new-file-folder").onchange = updateNewFilePath;
-$("new-filename").oninput = updateNewFilePath;
 $("new-button").onclick = () => {
   loadRequest++;
-  newFileFolders = treeFolders(workspaceTree(workspace));
-  $("new-file-folder").replaceChildren(...newFileFolders.map(folder => new Option((folder.path || "/") + (folder.path ? "/" : ""), folder.key)));
-  $("new-file-folder").value = fileNavigation.selectedFolder.key;
-  $("new-filename").value = suggestFilename(workspace.projects[fileNavigation.selectedFolder.projectId]?.files ?? {});
+  $("new-filename").value = suggestFilename(project?.files ?? {});
   $("new-file-error").textContent = "";
-  $("new-file-context").textContent = "Choose the folder for your file. Use / in the filename to create subfolders.";
-  updateNewFilePath();
+  $("new-file-context").textContent = project
+    ? "Add a file to your current project. Use / for a subdirectory."
+    : "Start your own project in this browser.";
   $("new-file-dialog").showModal();
   $("new-filename").select();
 };
 $("cancel-new-file").onclick = () => $("new-file-dialog").close();
-$("new-file-form").onsubmit = event => {
+$("new-file-form").onsubmit = (event) => {
   event.preventDefault();
   try {
     syncSource();
-    const folder = newFileFolders.find(folder => folder.key === $("new-file-folder").value);
-    const id = createTreeFile(workspace, folder, $("new-filename").value.trim());
-    fileNavigation.reveal(workspace, workspace.documents[id]);
-    activateDocument(id, [3, 1, 3, 1]);
+    const files = project?.files ?? { "ccgo.mod": "module playground\n" };
+    const { name, source } = newSourceFile(files, $("new-filename").value);
+    const target = project ?? workspace.addProject(files, "playground");
+    target.files[name] = source;
+    activateDocument(workspace.projectDocument(target.id, name), [3, 1, 3, 1]);
     $("new-file-dialog").close();
     editor.focus();
     persist();
-  } catch (error) { $("new-file-error").textContent = error.message; }
-};
-
-function downloadFolder(folder) {
-  syncSource();
-  try { downloadBlob(zipArchive(folderEntries(workspace, folder)), `${folder.label}.zip`); }
-  catch (error) { $("save-status").textContent = error.message; }
-}
-
-function deleteFile(item) {
-  if (!confirm(`Delete ${item.path}? This removes the file from this browser. Download it first if you need a copy.`)) return;
-  syncSource();
-  const active = workspace.active === item.id;
-  if (active) { editor.setModel(null); model = null; }
-  workspace.remove(item.id);
-  const oldModel = models.get(item.id);
-  models.delete(item.id);
-  if (active) {
-    activateDocument(workspace.active);
-    if (!workspace.active) restartService();
+  } catch (error) {
+    $("new-file-error").textContent = error.message;
   }
-  else { renderFiles(); restartService(); persist(); }
-  oldModel?.dispose();
-}
-
+};
 $("project-button").onclick = () => $("project-input").click();
 $("project-input").onchange = async () => {
   const ticket = ++loadRequest;
   try {
     if ($("project-input").files.length)
-      await loadProject(await readProject($("project-input").files), ticket,
-        $("project-input").files[0].webkitRelativePath.split("/")[0]);
+      await loadProject(await readProject($("project-input").files), ticket);
   } catch (error) {
     if (ticket === loadRequest) $("save-status").textContent = error.message;
   } finally {
@@ -1541,7 +1461,14 @@ $("file-input").onchange = async () => {
 };
 $("download-button").onclick = () => {
   if (!model) return;
-  downloadBlob(new Blob([model.getValue()], { type: "text/plain;charset=utf-8" }), filename.split("/").at(-1));
+  const url = URL.createObjectURL(
+    new Blob([model.getValue()], { type: "text/plain;charset=utf-8" }),
+  );
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename.split("/").at(-1);
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 $("theme-button").onclick = () => {
   dark = !dark;

@@ -131,16 +131,7 @@ for (const kind of ["file", "project"]) {
         buffer: Buffer.from("package notes\n\nvar answer int = 42\n"),
       });
     } else {
-      await page.addInitScript(() => {
-        if (sessionStorage.getItem("personal-project-seeded")) return;
-        sessionStorage.setItem("personal-project-seeded", "true");
-        const saved = JSON.parse(localStorage.getItem("ccgo.workspace.v2")) ?? { documents: {}, projects: {}, tabs: [] };
-        saved.projects.mine = { id: "mine", label: "mine", files: { "ccgo.mod": "module example.com/mine\n", "main.ccgo": "package main\n" } };
-        localStorage.setItem("ccgo.workspace.v2", JSON.stringify(saved));
-      });
-      await page.reload();
       await page.getByRole("button", { name: "New file", exact: true }).click();
-      await page.getByLabel("Folder", { exact: true }).selectOption({ label: "mine/" });
       await page.getByLabel("Filename", { exact: true }).fill("Überblick.ccgo");
       await page.getByRole("button", { name: "Create file", exact: true }).click();
       await page.keyboard.insertText("var answer int = 42\n");
