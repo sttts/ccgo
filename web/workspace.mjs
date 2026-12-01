@@ -190,7 +190,28 @@ export class Workspace {
       const project = candidates[0] ?? {
         id: `example:${key}`,
         label: key,
+        files: {},
       };
+
+      // Rename saved lesson files before refreshing their bundled sources.
+      for (const [before, after] of Object.entries(example.renamedFiles ?? {})) {
+        const oldId = `project:${project.id}:${before}`;
+        const newId = `project:${project.id}:${after}`;
+        this.aliases[`${key}/${before}`] = newId;
+        if (Object.hasOwn(project.files, after)) continue;
+        if (this.deleted[oldId]) {
+          this.deleted[newId] = true;
+          delete this.deleted[oldId];
+        }
+        if (this.deleted[newId] || !Object.hasOwn(project.files, before)) continue;
+        project.files[after] = project.files[before];
+        delete project.files[before];
+        this.documents[newId] = { ...this.documents[oldId], id: newId, projectId: project.id, filename: after };
+        delete this.documents[oldId];
+        delete this.treeNames[oldId];
+        this.aliases[oldId] = newId;
+      }
+
       project.files = { ...example.files, ...project.files };
       for (const name of Object.keys(project.files))
         if (this.deleted[`project:${project.id}:${name}`]) delete project.files[name];

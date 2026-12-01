@@ -1,4 +1,4 @@
-import adventDay2 from "./advent/day-2.ccgo?raw";
+import adventDec1 from "./advent/dec-1.ccgo?raw";
 import tutorial from "./tutorial.ccgo?raw";
 import leanTutorial from "./lean-tutorial.ccgo?raw";
 import tacticExtensions from "./tactic-extensions.ccgo?raw";
@@ -66,9 +66,10 @@ export const examples = {
     source: tacticExtensions,
   },
   advent: {
+    renamedFiles: { "day-2.ccgo": "dec-1.ccgo" },
     files: {
       "ccgo.mod": "module example.com/advent\n",
-      "day-2.ccgo": adventDay2,
+      "dec-1.ccgo": adventDec1,
     },
     startAtTop: true,
     wordWrap: "on",

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Workspace } from "./workspace.mjs";
+import { locationFragment, resolveFragment } from "./navigation.mjs";
 
 const tutorial = {
   source: "package tutorial\n",
@@ -259,6 +260,39 @@ test("updated lessons gain companion files and keep exercise answers on reload",
     assert.equal(restored.exampleState().updated, Boolean(edit));
     assert.equal(restored.project.files["parity/parity.ccgo"], current.files["parity/parity.ccgo"]);
   }
+});
+
+test("dated lesson links work for new and saved workspaces", () => {
+  const before = "day-2.ccgo", after = "dec-1.ccgo";
+  const old = { advent: { files: { [before]: "// original" } } };
+  const current = { advent: { files: { [after]: "// updated" }, renamedFiles: { [before]: after } } };
+  const oldLink = "#file=advent/day-2.ccgo", newLink = "#file=advent/dec-1.ccgo";
+  const fresh = new Workspace(null, null, tutorial);
+  fresh.addExamples(current);
+  assert.deepEqual(resolveFragment(fresh, oldLink), resolveFragment(fresh, newLink));
+  assert.equal(fresh.source(resolveFragment(fresh, newLink).location.id), "// updated");
+
+  for (const edit of [undefined, "// my proof"]) {
+    const saved = new Workspace(null, null, tutorial);
+    saved.addExamples(old);
+    saved.open(resolveFragment(saved, oldLink).location.id);
+    if (edit) saved.update(edit);
+
+    const restored = new Workspace(saved.snapshot(), null, tutorial);
+    restored.addExamples(current);
+    assert.equal(restored.source(), edit ?? "// updated");
+    assert.equal(restored.document.filename, after);
+    assert.equal(restored.active, resolveFragment(restored, oldLink).location.id);
+    assert.equal(locationFragment(restored, { id: restored.active }), newLink);
+    assert.equal(restored.tabs.includes(restored.active), true);
+    assert.equal(Object.hasOwn(restored.project.files, before), false);
+  }
+
+  const removed = new Workspace(null, null, tutorial);
+  removed.addExamples(old);
+  removed.remove(resolveFragment(removed, oldLink).location.id);
+  removed.addExamples(current);
+  assert.ok(resolveFragment(removed, newLink).error);
 });
 
 test("restoring a project example affects one file and saves copies outside its package", () => {
