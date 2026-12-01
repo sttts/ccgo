@@ -130,7 +130,21 @@ func (d *document) binding(binding typecheck.Binding) Binding {
 	return Binding{Name: binding.Name, Type: binding.Type, Status: string(binding.Status), TypeStatus: string(binding.TypeStatus), Local: binding.Local, Range: location.Range, URI: location.URI}
 }
 
+// The cursor immediately after a hole still inspects that goal.
+func (d *document) goalAt(offset int) *typecheck.Goal {
+	for i := len(d.result.Goals) - 1; i >= 0; i-- {
+		goal := &d.result.Goals[i]
+		if offset >= goal.Span.Start.Offset && offset <= goal.Span.End.Offset {
+			return goal
+		}
+	}
+	return nil
+}
+
 func (d *document) context(offset int) []typecheck.Binding {
+	if goal := d.goalAt(offset); goal != nil {
+		return goal.Context
+	}
 	if state := d.proofCheckpoint(offset); state != nil {
 		info := d.result.At(offset)
 		if info == nil || info.Span.Start.Offset < state.Span.Start.Offset || info.Span.End.Offset > state.Span.End.Offset {
@@ -207,10 +221,9 @@ func (d *document) inspect(offset int) Inspection {
 	for _, goal := range d.result.Goals {
 		context := d.bindings(goal.Context)
 		inspection.Goals = append(inspection.Goals, Goal{Range: d.sourceRange(goal.Span), Expected: goal.Expected, Context: context})
-		if offset >= goal.Span.Start.Offset && offset <= goal.Span.End.Offset {
-			inspection.Selection = &Selection{Range: d.sourceRange(goal.Span), Type: goal.Expected, Status: "incomplete", Goal: true}
-			inspection.Context = context
-		}
+	}
+	if goal := d.goalAt(offset); goal != nil {
+		inspection.Selection = &Selection{Range: d.sourceRange(goal.Span), Type: goal.Expected, Status: "incomplete", Goal: true}
 	}
 	for _, diagnostic := range d.result.Diagnostics {
 		if diagnostic.Severity == "error" {
