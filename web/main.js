@@ -32,16 +32,15 @@ const workspace = new Workspace(
 );
 await workspace.updateExamples(examples, retiredExamples);
 
-// Move tabs for former Day 2 helpers to the standalone lesson.
+// Move tabs for former Advent helpers to the December 1 lesson.
 const advent = workspace.projects["example:advent"];
 if (advent) {
   for (const helper of ["arithmetic.ccgo", "parity/parity.ccgo"]) {
     if (!Object.hasOwn(advent.files, helper)) continue;
     const old = workspace.projectDocument(advent.id, helper);
-    workspace.aliases[old] = workspace.projectDocument(advent.id, "day-2.ccgo");
+    workspace.aliases[old] = workspace.projectDocument(advent.id, "dec-1.ccgo");
     delete workspace.documents[old];
     delete advent.files[helper];
-    advent.files["day-2.ccgo"] = examples.advent.files["day-2.ccgo"];
   }
 }
 workspace.addExamples(examples);
