@@ -16,3 +16,5 @@
 - Document IDE behavior and controls in `IDE.md`, and implementation details
   and tool APIs in `IMPLEMENTATION.md`.
 - Keep build and test commands in `README.md`.
+- For visible UI fixes, embed a screenshot in the PR description showing the
+  corrected case, including the relevant cursor or selection state.
