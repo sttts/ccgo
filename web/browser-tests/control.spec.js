@@ -58,6 +58,47 @@ var later int=42
   await expect(page.getByRole("status", { name: "Evaluation result", exact: true })).toContainText("later = 42 : int");
 });
 
+test("Local retains imperative bindings when the cursor is immediately after a hole", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const source = `func ContinueFromNine(
+    LE func(int, int) Type,
+    transitive func(a, b, c int) func(LE(a, b)) func(LE(b, c)) LE(a, c),
+    twoLeNine LE(2, 9),
+) func(LE(9, 12)) LE(2, 12) {
+    var chain = transitive(2, 9, 12)
+    return ?
+}
+`;
+  await open(page, source);
+  await expect(page.locator("#goal-count")).toHaveText("1");
+  await expect(page.locator("#problem-count")).toHaveText("0");
+  await page.locator("#goal-list").getByRole("button").click();
+  const local = page.locator('[data-context-group="local"]');
+  const chain = local.locator(".context-binding").filter({ hasText: "chain" });
+  await expect(local.locator(".count")).toHaveText("4");
+  await expect(chain.locator(".binding-type")).toHaveText("func(LE(2, 9)) func(LE(9, 12)) LE(2, 12)");
+  await editor(page).press("Control+g");
+  const field = page.locator(".quick-input-widget input");
+  await field.fill(":1:1");
+  await field.press("Enter");
+  await expect(local.locator(".count")).toHaveText("0");
+  await editor(page).press("Control+g");
+  await field.fill(":7:12");
+  await field.press("Enter");
+  await expect(field).not.toBeVisible();
+  await expect(page.locator("#cursor-position")).toHaveText("Ln 7, Col 12");
+  await editor(page).press("ArrowRight");
+  await expect(page.locator("#cursor-position")).toHaveText("Ln 7, Col 13");
+  await expect(chain).toBeVisible();
+  await expect(local.locator(".count")).toHaveText("4");
+  await page.locator(".inspector-scroll").evaluate(node => { node.scrollTop = 0; });
+  await page.screenshot({ path: testInfo.outputPath("local-context-after-hole.png") });
+  await editor(page).press("Control+Space");
+  await expect(page.locator(".suggest-widget")).toContainText("chain");
+  await chain.click();
+  await expect(page.locator("#cursor-position")).toHaveText("Ln 6, Col 9");
+});
+
 test("const values evaluate while local var stays assignable", async ({ page }) => {
   const source = `package constants
 const increment = func(x int) int { return x + 1 }

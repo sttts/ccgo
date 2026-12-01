@@ -16,6 +16,42 @@ func contextGroup(t *testing.T, inspection Inspection, id string) ContextGroup {
 	return ContextGroup{}
 }
 
+func TestLocalContextIncludesImperativeVariables(t *testing.T) {
+	const source = `func ContinueFromNine(
+    LE func(int, int) Type,
+    transitive func(a, b, c int) func(LE(a, b)) func(LE(b, c)) LE(a, c),
+    twoLeNine LE(2, 9),
+) func(LE(9, 12)) LE(2, 12) {
+    var chain = transitive(2, 9, 12)
+    return ?
+}`
+	doc := checkDocument(testURI, source, 1)
+	if len(doc.result.Diagnostics) != 0 || len(doc.result.Goals) != 1 {
+		t.Fatalf("unexpected checking result: %+v", doc.result)
+	}
+	for _, offset := range []int{strings.Index(source, "?"), strings.Index(source, "?") + 1} {
+		inspection := doc.inspect(offset)
+		local := contextGroup(t, inspection, "local")
+		if len(local.Bindings) != 4 || local.Bindings[3].Name != "chain" {
+			t.Fatalf("local variable missing at return hole offset %d: %+v", offset, local)
+		}
+		chain := local.Bindings[3]
+		if chain.Type != "func(LE(2, 9)) func(LE(9, 12)) LE(2, 12)" || !chain.Local || chain.Status != "checked" || chain.Range.Start != doc.position(strings.Index(source, "chain")) {
+			t.Fatalf("incorrect local binding: %+v", chain)
+		}
+		if inspection.Selection == nil || !inspection.Selection.Goal || len(inspection.Context) != len(local.Bindings) || len(inspection.Goals[0].Context) != len(local.Bindings) {
+			t.Fatalf("goal and grouped contexts disagree: %+v", inspection)
+		}
+		found := false
+		for _, item := range doc.completions(offset) {
+			found = found || item.Label == "chain"
+		}
+		if !found {
+			t.Fatal("local variable missing from completion")
+		}
+	}
+}
+
 func TestContextGroupsRespectScopeAndImportOrigins(t *testing.T) {
 	const uri = "file:///workspace/main.ccgo"
 	source := "package demo\nimport library \"example.com/demo/logic\"\nvar Before = 1\nfunc F(T Type, x T) T { return ? }\nvar After = 2\n"
