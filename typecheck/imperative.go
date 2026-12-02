@@ -68,6 +68,10 @@ func (c *checker) sequence(statements []parser.Stmt, span parser.Span, expected 
 		expression := c.infer(node.Value, env)
 		value = tail(env, expected)
 		value.status = combine(expression.status, value.status)
+	case *parser.OutputStmt:
+		expression := c.output(node, env)
+		value = tail(env, expected)
+		value.status = combine(expression.status, value.status)
 	case *parser.ReturnStmt:
 		value = c.values(node.Values, expected, env)
 		if len(rest) > 0 {
@@ -125,6 +129,15 @@ func (c *checker) sequence(statements []parser.Stmt, span parser.Span, expected 
 		value.status = Invalid
 	}
 	c.info(statement, expected, value.status, env)
+	return value
+}
+
+// Output commands inspect a term without introducing a runtime effect or binding.
+func (c *checker) output(node *parser.OutputStmt, env environment) judgment {
+	value := c.infer(node.Value, env)
+	c.info(node, value.typ, value.status, env)
+	c.result.Infos[len(c.result.Infos)-1].value = value.value
+	c.result.Outputs = append(c.result.Outputs, Output{Span: node.Range(), Command: node.Command, Status: value.status})
 	return value
 }
 func wrapLets(bindings []*core.Let, body term) term {

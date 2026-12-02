@@ -67,7 +67,9 @@ func checkSource(filename string, src []byte, env environment, load func(string)
 	for _, item := range file.Items {
 		c.k = &kernel{Remaining: conversionBudget}
 		var state Status
-		if decl, ok := item.(parser.Decl); ok {
+		if output, ok := item.(*parser.OutputStmt); ok {
+			state = c.output(output, env).status
+		} else if decl, ok := item.(parser.Decl); ok {
 			env, state = c.declaration(decl, env)
 		} else if expr, ok := item.(parser.Expr); ok {
 			value := c.infer(expr, env)
@@ -105,6 +107,8 @@ func checkSource(filename string, src []byte, env environment, load func(string)
 	c.result.Bindings = context(env.head)
 	c.result.Infos = slices.DeleteFunc(c.result.Infos, func(info Info) bool { return info.Span.Start.Filename != filename })
 	c.result.ProofStates = slices.DeleteFunc(c.result.ProofStates, func(state ProofState) bool { return state.Span.Start.Filename != filename })
+	c.result.Outputs = slices.DeleteFunc(c.result.Outputs, func(output Output) bool { return output.Span.Start.Filename != filename })
+	slices.SortStableFunc(c.result.Outputs, func(a, b Output) int { return a.Span.Start.Offset - b.Span.Start.Offset })
 	slices.SortStableFunc(c.result.Diagnostics, func(a, b Diagnostic) int { return a.Span.Start.Offset - b.Span.Start.Offset })
 	return c.result, env
 }

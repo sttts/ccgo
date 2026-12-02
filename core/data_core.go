@@ -354,7 +354,32 @@ func (k *Kernel) FormatData(t Term, depth int) string {
 	case *ConstructorValue:
 		return next(t.Type) + "{" + t.Type.Definition.Constructors[t.Constructor].Name + ": " + next(t.Payload) + "}"
 	case *Case:
-		return "switch(" + next(t.Test) + ")"
+		var arms []string
+		testType := k.Reduce(k.TypeOf(t.Test))
+		for i, arm := range t.Arms {
+			if arm.Body == nil {
+				continue
+			}
+			names := make([]string, len(arm.Params))
+			for j, param := range arm.Params {
+				names[j] = param.Name
+				if names[j] == "" {
+					names[j] = "_"
+				}
+			}
+			pattern := next(testType) + "{" + strings.Join(names, ", ") + "}"
+			if testType == Primitive("bool") {
+				pattern = fmt.Sprint(i == 1)
+			} else if data, ok := testType.(*DataType); ok && i < len(data.Definition.Constructors) {
+				payload := "{" + strings.Join(names, ", ") + "}"
+				if !arm.SplitPayload && len(names) == 1 {
+					payload = names[0]
+				}
+				pattern = next(testType) + "{" + data.Definition.Constructors[i].Name + ": " + payload + "}"
+			}
+			arms = append(arms, "case "+pattern+": "+next(arm.Body))
+		}
+		return "switch " + next(t.Test) + " { " + strings.Join(arms, "; ") + " }"
 	case *recursor:
 		return t.Definition.Name + ".Rec"
 	}

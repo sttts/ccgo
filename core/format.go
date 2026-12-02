@@ -26,11 +26,28 @@ func (k *Kernel) Format(t Term, depth int) string {
 		}
 		return strings.Join(items, ", ")
 	}
-	value := k.Reduce(t)
+	value := t
+	if !k.formatTerm {
+		value = k.Reduce(t)
+	}
 	if k.Exhausted {
 		return "…"
 	}
 	switch t := value.(type) {
+	case *Meta:
+		if t.Solution != nil {
+			return next(t.Solution)
+		}
+		return "?"
+	case *GoalReference:
+		if t.Goal.Value != nil {
+			return next(k.Substitute(t.Goal.Value, t.Arguments))
+		}
+		return "?"
+	case *Reference:
+		return t.Name
+	case *Let:
+		return "func() " + next(k.TypeOf(t)) + " { const " + t.Binding.Name + " " + next(t.Binding.Type) + " = " + next(t.Value) + "; return " + next(t.Body) + " }()"
 	case LevelConstant:
 		return fmt.Sprint(int(t))
 	case *LevelPlus:
@@ -91,7 +108,7 @@ func (k *Kernel) Format(t Term, depth int) string {
 			return t.Op.String() + next(t.Args[0])
 		}
 		return "(" + next(t.Args[0]) + " " + t.Op.String() + " " + next(t.Args[1]) + ")"
-	case *Hole, *Meta, *GoalReference, Unknown:
+	case *Hole, Unknown:
 		return "?"
 	case *RecordType, *RecordValue, *FieldProjection, *ArrayType, *ArrayValue, *ArrayProjection, *DataType, *ConstructorValue, *Case, *recursor:
 		return k.FormatData(t, depth)

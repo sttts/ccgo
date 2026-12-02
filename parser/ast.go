@@ -1,5 +1,5 @@
 // Package parser parses ccgo source without resolving names or checking types.
-// Source units may contain declarations and expressions, including open holes.
+// Source units contain declarations, expressions and output commands, including holes.
 package parser
 
 import "go/token"
@@ -37,7 +37,7 @@ type Pattern interface {
 }
 
 // File preserves source order for declarations and REPL-style expressions.
-// Items are declarations or expressions; recovery may also produce Bad nodes.
+// Items are declarations, expressions or output commands; recovery may produce Bad nodes.
 type File struct {
 	Span
 	Package     *Ident
@@ -278,6 +278,13 @@ type ReturnStmt struct {
 	Values []Expr
 }
 
+// OutputStmt requests a term display or normalization in its lexical context.
+type OutputStmt struct {
+	Span
+	Command string
+	Value   Expr
+}
+
 // IfExpr and SwitchExpr are value-producing surface forms, including in types.
 type IfExpr struct {
 	Span
@@ -390,6 +397,7 @@ func (*TacticDecl) declaration()      {}
 func (*DeclStmt) statement()          {}
 func (*ExprStmt) statement()          {}
 func (*ReturnStmt) statement()        {}
+func (*OutputStmt) statement()        {}
 func (*SwitchStmt) statement()        {}
 func (*IfStmt) statement()            {}
 func (*AssignStmt) statement()        {}

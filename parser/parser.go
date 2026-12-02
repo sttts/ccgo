@@ -5,7 +5,7 @@ import (
 	"go/token"
 )
 
-// ParseFile parses a source unit containing declarations and expressions.
+// ParseFile parses declarations, expressions and term/eval output commands.
 // It accepts ? holes, but does not infer their types or check logical soundness.
 func ParseFile(filename string, src []byte) (*File, error) {
 	return parse(filename, src, func(p *parser) *File {
@@ -478,6 +478,9 @@ func (p *parser) block() *Block {
 }
 
 func (p *parser) statement() Stmt {
+	if p.atOutput() {
+		return p.output()
+	}
 	if p.atDeclaration() {
 		decl := p.declaration()
 		return &DeclStmt{Span: decl.Range(), Decl: decl}

@@ -8,6 +8,15 @@ import (
 // Evaluate checks the term, then runs a value machine with an explicit stack.
 // Tail calls replace the current control expression instead of growing Go's stack.
 func Evaluate(term, typ Term, context []Parameter, budget int) (string, error) {
+	return evaluate(term, typ, context, budget, false)
+}
+
+// TermValue evaluates to a value but preserves its function bodies for display.
+func TermValue(term, typ Term, context []Parameter, budget int) (string, error) {
+	return evaluate(term, typ, context, budget, true)
+}
+
+func evaluate(term, typ Term, context []Parameter, budget int, preserve bool) (string, error) {
 	if err := VerifyIn(term, typ, context); err != nil {
 		return "", err
 	}
@@ -16,6 +25,7 @@ func Evaluate(term, typ Term, context []Parameter, budget int) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	m.k.formatTerm = preserve
 	result := m.format(value, 0)
 	if m.k.Exhausted {
 		return "", fmt.Errorf("evaluation exceeded the reduction budget")

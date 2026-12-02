@@ -78,6 +78,12 @@ type Info struct {
 	value     term
 }
 
+type Output struct {
+	Span    parser.Span
+	Command string
+	Status  Status
+}
+
 type Result struct {
 	File        *parser.File
 	Status      Status
@@ -87,6 +93,7 @@ type Result struct {
 	Bindings    []Binding
 	Imports     []Import
 	ProofStates []ProofState
+	Outputs     []Output
 }
 
 // At returns the smallest source information region containing a byte offset.
