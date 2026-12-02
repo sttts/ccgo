@@ -4,6 +4,7 @@ export class EvaluationView {
   constructor(editor) {
     this.editor = editor;
     this.documents = new Map();
+    this.outputRevisions = new Map();
     this.zones = [];
     this.widgets = [];
     this.nextWidget = 0;
@@ -58,19 +59,40 @@ export class EvaluationView {
   finish(key, result) {
     const entries = this.entries();
     if (!entries.delete(key)) return;
+    this.store(result);
+    this.render();
+  }
+
+  store(result) {
     const { start, end } = result.range;
     const line =
       end.line > start.line && end.character === 0 ? end.line : end.line + 1;
-    entries.set(
+    this.entries().set(
       `${start.line}:${start.character}:${end.line}:${end.character}`,
       { line, ...result },
     );
-    this.render();
+  }
+
+  // Cursor movement retains dismissed results; a new revision refreshes commands.
+  outputs(revision, results) {
+    const uri = this.editor.getModel()?.uri.toString();
+    if (this.outputRevisions.get(uri) === revision) return;
+    this.outputRevisions.set(uri, revision);
+    const entries = this.entries();
+    let removed = false;
+    for (const [key, entry] of entries) {
+      if (!entry.command) continue;
+      entries.delete(key);
+      removed = true;
+    }
+    for (const result of results) this.store(result);
+    if (removed || results.length) this.render();
   }
 
   clear() {
     if (this.dialog.open) this.dialog.close();
     this.documents.clear();
+    this.outputRevisions.clear();
     this.render();
   }
 
@@ -136,6 +158,7 @@ export class EvaluationView {
         node.className = `evaluation-output${entry.error ? " error" : ""}`;
         node.setAttribute("role", "status");
         node.setAttribute("aria-label", "Evaluation result");
+        if (entry.command) node.dataset.outputCommand = entry.command;
         const content = document.createElement("div");
         content.className = "evaluation-content";
         if (entry.pending || entry.error) {

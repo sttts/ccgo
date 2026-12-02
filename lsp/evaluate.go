@@ -14,6 +14,7 @@ type Evaluation struct {
 	Range   Range             `json:"range"`
 	Values  []typecheck.Value `json:"values"`
 	Error   string            `json:"error,omitempty"`
+	Command string            `json:"command,omitempty"`
 }
 
 type EvaluationTarget struct {
@@ -45,11 +46,15 @@ func (d *document) evaluate(start, end int) Evaluation {
 		return Evaluation{URI: d.uri, Version: d.version, Range: Range{Start: d.position(start), End: d.position(end)}, Values: []typecheck.Value{}, Error: "Select a complete expression."}
 	}
 	value := interpreter.Evaluate(d.result, start, end)
+	return d.formatEvaluation(value, Range{Start: d.position(start), End: d.position(end)})
+}
+
+func (d *document) formatEvaluation(value interpreter.Evaluation, fallback Range) Evaluation {
 	for i := range value.Values {
 		value.Values[i].FormattedValue = interpreter.Format(value.Values[i].Value)
 		value.Values[i].FormattedType = interpreter.Format(value.Values[i].Type)
 	}
-	result := Evaluation{URI: d.uri, Version: d.version, Values: value.Values, Error: value.Error, Range: Range{Start: d.position(start), End: d.position(end)}}
+	result := Evaluation{URI: d.uri, Version: d.version, Values: value.Values, Error: value.Error, Range: fallback, Command: value.Command}
 	if value.Span.Start.IsValid() {
 		result.Range = d.sourceRange(value.Span)
 	}
@@ -57,6 +62,16 @@ func (d *document) evaluate(start, end int) Evaluation {
 		result.Values = []typecheck.Value{}
 	}
 	return result
+}
+
+func (d *document) outputResults() []Evaluation {
+	if d.outputs == nil {
+		d.outputs = []Evaluation{}
+		for _, value := range interpreter.Outputs(d.result) {
+			d.outputs = append(d.outputs, d.formatEvaluation(value, d.sourceRange(value.Span)))
+		}
+	}
+	return d.outputs
 }
 
 func (d *document) evaluationTargets() []EvaluationTarget {

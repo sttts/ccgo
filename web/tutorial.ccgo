@@ -41,6 +41,10 @@ func Add(x, y int) int {
 
 const fortyTwo int = Add(40, 2)
 
+// eval is an output command: its value and type appear below the command.
+// The command stays in the source; its computed output does not.
+eval fortyTwo
+
 // Try changing 2 to "two". The checker underlines the type mismatch.
 // Independent definitions below it still check. Undo restores the program.
 // A call supplies one argument list: Add(40, 2).
@@ -86,6 +90,12 @@ func MakeAdder(x int) func(int) int {
 }
 
 const alsoFortyTwo int = MakeAdder(40)(2)
+
+// term shows a value without reducing its function body. eval normalizes
+// inside functions too. Compare the outputs: n + (1 + 1), then n + 2.
+// These commands introduce no names and work in the REPL as well.
+term func(n int) int { return n + (1 + 1) }
+eval func(n int) int { return n + (1 + 1) }
 
 // Exercise 3: write a function value that doubles its integer argument.
 // Hint: use the anonymous func form above; its body can add n to itself.

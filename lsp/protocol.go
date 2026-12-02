@@ -82,6 +82,7 @@ type Inspection struct {
 	CheckedRanges     []Range            `json:"checkedRanges"`
 	CheckedLines      []int              `json:"checkedLines"`
 	EvaluationTargets []EvaluationTarget `json:"evaluationTargets"`
+	Outputs           []Evaluation       `json:"outputs"`
 	Evaluable         bool               `json:"evaluable"`
 	ProofState        *ProofState        `json:"proofState,omitempty"`
 }

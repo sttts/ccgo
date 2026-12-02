@@ -60,6 +60,18 @@ reported separately from independent errors to reduce cascading diagnostics.
 
 ## Evaluation and the REPL
 
+The parser represents `term` and `eval` as output-command nodes. Checking
+records their source spans and lexical scopes without adding a logical binding
+or runtime effect. `interpreter.Outputs` executes them in source order using
+the same checked values as manual evaluation. `term` uses `core.TermValue`,
+which runs the verified value machine and preserves function bodies during
+formatting; `eval` uses the ordinary normalizing display. Both cross the
+independent verifier boundary before execution.
+
+Inspection results include revision-specific `outputs`, cached per checked
+document. The frontend renders these with the existing public Monaco view-zone
+and overlay APIs and replaces them after source or dependency changes.
+
 Evaluation uses the reduction kernel that checks definitional equality. The
 checker retains elaborated expression values and lexical contexts. The
 interpreter normalizes a complete expression or declaration, returning each
