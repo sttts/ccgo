@@ -50,6 +50,7 @@ monaco.languages.setMonarchTokensProvider("ccgo", {
   tokenizer: {
     ...language.tokenizer,
     root: [
+      [/^(\s*)(term|eval)(\s+)(?!(?:=|:=|\+\+|--))(?=\S)/, ["", "keyword", ""]],
       [/\?/, "hole"],
       [
         /[a-zA-Z_\u00c0-\uffff][\w\u00c0-\uffff]*/,

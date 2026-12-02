@@ -444,7 +444,7 @@ function evaluateTerm(
   if (!model || !position) return;
   if (evaluationJob) evaluationView.remove(evaluationJob.key);
   const selected = selectionRange(selection);
-  const target = inspection?.evaluationTargets.find(
+  const target = inspection?.evaluationTargets.findLast(
     ({ range }) =>
       range.start.line < position.lineNumber &&
       range.end.line >= position.lineNumber - 1,
@@ -509,6 +509,7 @@ function finishEvaluation(result) {
     range: result.range ?? job.range,
     values: result.values ?? [],
     error: result.error,
+    command: result.command,
   });
 }
 
@@ -530,7 +531,7 @@ editor.onMouseMove(({ target }) => {
     model &&
     queue.checked === model.getVersionId() &&
     !overviewLines.has(line)
-      ? inspection?.evaluationTargets.find(
+      ? inspection?.evaluationTargets.findLast(
           ({ range, evaluable }) =>
             evaluable && range.start.line < line && range.end.line >= line - 1,
         )
@@ -660,6 +661,7 @@ function listButton(kind, symbol, text, detail, range) {
 
 function renderInspection() {
   const value = inspection;
+  evaluationView.outputs(`${generation}:${value.version}`, value.outputs);
   $("evaluate-button").disabled = !value.evaluable;
   displayedInspectionURI = value.uri;
   checkedRanges = value.checkedRanges;

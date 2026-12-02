@@ -208,6 +208,34 @@ those lists or stored in one variable. `_` can discard individual results.
 Each `?` in `return ?, ?` receives its own expected type and context.
 
 
+### Output Commands
+
+`term expression` and `eval expression` are queries that produce a value and
+its type. They introduce no binding and have no runtime side effects.
+
+```go
+func F(x int) int { return 1 + 2 }
+term F
+eval F
+```
+
+`term` evaluates to a value and preserves computation inside its function
+bodies. Here it produces a function with the body `return (1 + 2)`.
+`eval` normalizes inside function bodies as well, producing `return 3`.
+Both commands require a fully checked operand with no unresolved goals or
+unchecked dependencies. Displays may abbreviate large terms.
+
+Commands may occur at the top level or as statements in function bodies.
+They use the lexical context and immutable variable versions at that position.
+Function parameters remain symbolic; commands are not repeated when a function
+is called. A command does not change the function's returned value.
+
+At the start of an item or statement, `term` or `eval` followed by whitespace
+and an expression introduces a command. Both spellings remain ordinary
+identifiers elsewhere. In particular, `term(f)` and `eval(f)` are ordinary
+calls; `term (f)` and `eval (f)` are output commands.
+
+
 ## 5. Type Constructors
 
 Type declarations may abstract over types.

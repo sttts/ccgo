@@ -108,6 +108,7 @@ type Kernel struct {
 	Rigid       bool
 	Definitions map[uint64]Term
 	AssignGoal  func(*GoalReference, Term) bool
+	formatTerm  bool
 }
 
 func (k *Kernel) Step() bool {

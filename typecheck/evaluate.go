@@ -8,7 +8,7 @@ import (
 	"slices"
 )
 
-// Value is the normal form of a checked expression or declaration binding.
+// Value contains a checked expression's displayed value and type.
 type Value struct {
 	Name           string `json:"name,omitempty"`
 	Value          string `json:"value"`
@@ -20,6 +20,13 @@ type Value struct {
 // Evaluate reduces a complete source expression or declaration in its checked
 // lexical context. Errors elsewhere in the document do not prevent evaluation.
 func (r *Result) Evaluate(span parser.Span) ([]Value, error) {
+	preserve := false
+	for _, output := range r.Outputs {
+		if output.Span == span {
+			preserve = output.Command == "term"
+			break
+		}
+	}
 	terms, err := r.evaluationTerms(span)
 	if err != nil {
 		return nil, err
@@ -30,7 +37,11 @@ func (r *Result) Evaluate(span parser.Span) ([]Value, error) {
 		k := &kernel{Remaining: conversionBudget}
 		closed, context := sourceCore(value.value, value.scope)
 		closedType, _ := sourceCore(value.typ, value.scope)
-		evaluated, err := core.Evaluate(closed, closedType, context, 10000000)
+		run := core.Evaluate
+		if preserve {
+			run = core.TermValue
+		}
+		evaluated, err := run(closed, closedType, context, 10000000)
 		if err != nil {
 			return nil, err
 		}

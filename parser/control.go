@@ -2,6 +2,26 @@ package parser
 
 import "go/token"
 
+// Whitespace distinguishes output commands from ordinary term(...) or eval(...) calls.
+func (p *parser) atOutput() bool {
+	start := p.current()
+	if start.kind != token.IDENT || start.text != "term" && start.text != "eval" {
+		return false
+	}
+	next := p.tokens[p.index+1]
+	if start.span.End.Offset == next.span.Start.Offset {
+		return false
+	}
+	return startsType(next.kind) || next.kind == token.INT || next.kind == token.STRING || next.kind == token.CHAR ||
+		next.kind == token.ADD || next.kind == token.SUB || next.kind == token.NOT || next.kind == token.XOR
+}
+
+func (p *parser) output() *OutputStmt {
+	start := p.advance()
+	value := p.expression()
+	return &OutputStmt{Span: Span{Start: start.span.Start, End: value.Range().End}, Command: start.text, Value: value}
+}
+
 func (p *parser) controlExpression() Expr {
 	return p.binary(token.LowestPrec+1, expressionContext{function: true})
 }

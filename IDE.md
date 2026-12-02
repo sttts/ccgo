@@ -156,6 +156,25 @@ workspace; their contents are not embedded in the URL.
 
 ## Evaluate values
 
+Write `term expression` or `eval expression` to keep an output request in the
+source. Results appear automatically below each command when the file opens or
+changes. `term` preserves computation inside function bodies; `eval` normalizes
+them. Both show a value and its type. Commands inside functions use the local
+context at their source position, including the current versions of assigned
+variables. Unknown parameters stay symbolic. Outputs are queries performed
+while inspecting the source; calling a function does not print them again.
+
+```go
+func F(x int) int { return 1 + 2 }
+term F  // Displays a function whose body contains 1 + 2.
+eval F  // Displays a function whose body returns 3.
+```
+
+The commands survive saving and downloading; their output is recomputed.
+Removing a command removes its output. Editing revokes results immediately,
+then the checker refreshes them. An unfinished or invalid command shows an
+inline error while independent commands continue to display their results.
+
 Press **Shift+Enter** in a term or declaration to show its value and type below
 the code. Select a complete expression to evaluate that expression in its local
 context. The green gutter arrow shown on hover and the editor's **▶** button
@@ -164,6 +183,8 @@ They are separate from the source and omitted from downloads. Tabs retain
 their results; editing clears results, including outputs that may depend on
 another edited file. Terms with open goals or unchecked dependencies cannot run.
 The Play button is enabled only for an evaluable term or complete selection.
+On an output command it repeats that command; on an ordinary expression it
+normalizes, like `eval`.
 Use the small **⤢** button beside a result to open its value and type in a larger,
 indented view with syntax highlighting. Escape closes this read-only view.
 
