@@ -1,0 +1,330 @@
+// Advent of Proofs · Dec 2
+// Why is the lambda cube a cube?
+//
+//          System Fw  +-------------------------* CC
+//                    /|                        /|
+//                   / |                       / |
+//     System F     +-------------------------+  |
+//                  |  |                  LP2 |  |
+//                  |  +----------------------|--+ weak LPw
+//                  | / weak Lw               | /
+//                  |/                        |/
+//     START L->    +-------------------------+ LP
+//
+//    UP      POLYMORPHISM      type -> term   (System F)
+//    BACK    TYPE OPERATORS    type -> type   (weak Lw)
+//    RIGHT   DEPENDENT TYPES   term -> type   (LP)
+//
+// Each section highlights one dependency. ccgo can combine the rules and
+// has its own built-in types and universe hierarchy.
+//
+// Click a ? to see the goal type and what you can use to fill it.
+// An eval line shows the computed value and its type. A term line keeps the
+// expressions inside function bodies visible. Both update as you edit.
+// Shift+Enter also evaluates a complete declaration at the cursor.
+
+package advent
+
+// START — Ordinary functions (λ→)
+//
+// Fix a type A and take an argument x of that type. In Barendregt's notation
+// λx:A. x returns its argument. In Go and ccgo, we can take A to be int.
+func KeepInt(x int) int {
+    return x
+}
+
+//      \     ___
+//       \       \       UP — POLYMORPHISM (λ2 / System F)
+//       /\   ___/
+//      /  \ /____
+//
+// Now the caller chooses the type T. For each T, Identity gives us a term
+// of type func(T) T.
+//    λT:*. λx:T. x      (* is Barendregt's sort of types.)
+// Go: func Identity[T any](x T) T { return x }
+// In ccgo the outer function takes the type; the inner one takes the value.
+func Identity(T Type) func(T) T {
+    return func(x T) T {
+        return x
+    }
+}
+
+// Optional detour. Polymorphism lets us encode natural numbers as Church
+// numerals that work at different types. The number 3 applies a step three
+// times to the start value, whatever T is.
+// System F writes the type as ∀T. (T → T) → T → T. In ccgo we choose T
+// from Type(0), written Type.
+type ChurchNat = func(T Type, step func(T) T, start T) T
+
+const churchThree ChurchNat = func(T Type, step func(T) T, start T) T {
+    return step(step(step(start)))
+}
+
+// Read a Church numeral as an int by starting at 0 and adding 1 at each step.
+func ChurchAsInt(n ChurchNat) int {
+    return n(int, func(value int) int {
+        return value + 1
+    }, 0)
+}
+
+const threeAsInt int = ChurchAsInt(churchThree)
+eval threeAsInt
+
+// Church exercise 1. Run n from the given start, then take two more steps.
+func AddTwo(n ChurchNat) ChurchNat {
+    return func(T Type, step func(T) T, start T) T {
+        return ?
+    }
+}
+
+// Solve the exercise, then uncomment the eval line. It should show 5.
+// eval ChurchAsInt(AddTwo(churchThree))
+
+// Church exercise 2. Add any two Church numerals. Use the same step for both
+// and let the second numeral continue from where the first one stopped.
+func AddChurch(m, n ChurchNat) ChurchNat {
+    return func(T Type, step func(T) T, start T) T {
+        return ?
+    }
+}
+
+// The type checker verifies that AddChurch returns a ChurchNat.
+// Solve both exercises, then uncomment the eval line. It should show 8.
+// eval ChurchAsInt(AddChurch(churchThree, AddTwo(churchThree)))
+
+//      \
+//       \   |   |   |   BACK — TYPE OPERATORS (weak λω)
+//       /\  |   |   |
+//      /  \  \_/ \_/
+//
+// Give SelfMap a type T. The result is itself a type, func(T) T.
+//    λT:*. T → T
+// Go: type SelfMap[T any] = func(T) T
+// In the constant declaration below, which call names a type and which
+// supplies a function of that type?
+func SelfMap(T Type) Type {
+    return func(T) T
+}
+
+const keepAnInt SelfMap(int) = Identity(int)
+
+// OneSlot(T) puts one array layer around T. In Go, the same type family
+// can be written as type OneSlot[T any] = [1]T.
+func OneSlot(T Type) Type {
+    return [1]T
+}
+
+const oneLayer OneSlot(int) = [1]int{42}
+
+// Build the Church numerals again, this time at the type level. The definitions
+// below count steps by applying F repeatedly to a starting type T.
+// In λ notation these operators have kind (* → *) → * → *.
+// Go's generic declarations take types such as OneSlot[int] as arguments.
+// The parameter F here takes a type operator such as OneSlot itself.
+func OmegaTwo(F func(Type) Type, T Type) Type {
+    return F(F(T))
+}
+
+func OmegaThree(F func(Type) Type, T Type) Type {
+    return F(F(F(T)))
+}
+
+// Apply F three times and use the resulting type as the start for two more.
+func OmegaFive(F func(Type) Type, T Type) Type {
+    return OmegaTwo(F, OmegaThree(F, T))
+}
+
+// Each application of OneSlot adds one [1]. Two steps give [1][1]int.
+const twoLayers OmegaTwo(OneSlot, int) = [1][1]int{{42}}
+
+// Look at the composition, then see the concrete type it computes.
+term OmegaFive
+
+const fiveLayers Type = OmegaFive(OneSlot, int)
+eval fiveLayers
+
+// Omega exercise. Given a type-level Church numeral n, write its successor.
+// Take one more step after the n steps.
+type OmegaNumeral = func(F func(Type) Type, T Type) Type
+
+func OmegaInc(n OmegaNumeral) OmegaNumeral {
+    return func(F func(Type) Type, T Type) Type {
+        return ?
+    }
+}
+
+// Fill the hole, then uncomment the eval line.
+// The result should have six [1] layers around int.
+// eval OmegaInc(OmegaFive)(OneSlot, int)
+
+//      \    |---\
+//       \   |   |       RIGHT — DEPENDENT TYPES (λP)
+//       /\  |---/
+//      /  \ |
+//
+// LE(a, b) is the statement "a ≤ b". A value p of type LE(a, b) is evidence
+// for that statement. The outer function lets the caller supply LE.
+// With LE fixed, the inner function is the λP example. Replace the 5 in
+// LE(5, 9) with a parameter n. Each n gives us a type, LE(n, 9).
+// In λ notation, λn:int. LE(n, 9) is the predicate "is at most nine".
+func AtMostNine(LE func(int, int) Type) func(int) Type {
+    return func(n int) Type {
+        return LE(n, 9)
+    }
+}
+
+// Go's [9]int uses a constant length. A parameter n in func(n int) cannot
+// appear as the length in a result type [n]int. Likewise, a Go comparison
+// n <= 9 computes a bool; here LE(n, 9) is the statement to be proved.
+
+// Back to the Church numeral 3. Fix int as the type of the start value
+// and of every step's result. The numeral itself needs only ordinary functions.
+type IntNumeral = func(step func(int) int, start int) int
+
+const threeOnInt IntNumeral = func(step func(int) int, start int) int {
+    return step(step(step(start)))
+}
+
+// OneSlot(T) kept the array length at 1 and varied the element type.
+// Here int stays fixed, and the numeral n determines the array length.
+// Starting at 0 and adding 1 counts the steps of a numeral built this way.
+// With threeOnInt the type is [3]int.
+func ArrayForNumeral(n IntNumeral) Type {
+    var length = n(func(value int) int {
+        return value + 1
+    }, 0)
+    return [length]int
+}
+
+const threeSlots ArrayForNumeral(threeOnInt) = [3]int{10, 20, 30}
+eval threeSlots
+
+// We used Identity(int) to pass an integer through unchanged. Give Identity
+// a statement as its type and it passes a proof of that statement through.
+// Read this rule as "for every n, if n ≤ 9, then n ≤ 9".
+func KeepAtMostNine(LE func(int, int) Type, n int) func(LE(n, 9)) LE(n, 9) {
+    return Identity(LE(n, 9))
+}
+
+// First choose 5. The resulting function takes and returns a proof of 5 ≤ 9.
+// Then pass it the proof fiveLeNine. It returns that same proof.
+func PassOnFiveLeNine(LE func(int, int) Type, fiveLeNine LE(5, 9)) LE(5, 9) {
+    var keepProof func(LE(5, 9)) LE(5, 9) = KeepAtMostNine(LE, 5)
+    term keepProof
+    return keepProof(fiveLeNine)
+}
+
+// Choosing 12 gives a function that would need a proof of 12 ≤ 9 as input.
+//
+// Barendregt gives the general pattern for any fixed predicate P in
+// Introduction to generalized type systems (1991), example 2.7(iv), p. 132.
+
+// One corner of Barendregt's cube is one calculus. Every corner allows
+// abstraction of a term over a term. Each of the other three abstractions
+// needs a further product-formation rule. Three independent choices give
+// eight calculi. Polymorphism and type operators together give λω (System Fω).
+// With dependent types as well, we reach λC, the Calculus of Constructions.
+// Go's generic declarations illustrate the first two of these steps.
+// Source: Barendregt, Introduction to generalized type systems (1991),
+// §2, especially example 2.7(iv), and §4 for formulas and derivations.
+// https://doi.org/10.1017/S0956796800020025
+
+//                .-------.
+//          ____ /  .---.  \
+//      _.-'    |  (_____)  |
+//    .'    /    \         /
+//   /  /  /  /   '---.---'\
+//   \  \  \  \____   |    |
+//    '._\__\______)__| () /
+//                    '---'
+//
+//           YOUR TURN
+//
+// Replace each ? with an expression. Read the result type first.
+
+// 1. The input is a proof. Return it.
+func KeepThisBound(LE func(int, int) Type, p LE(5, 9)) LE(5, 9) {
+    return ?
+}
+
+// 2. The caller wants a TYPE. Use SelfMap to name the type of int-to-int functions.
+func IntFunctionType() Type {
+    return ?
+}
+
+// 3. The caller wants a FUNCTION of that type. Specialize Identity.
+func IntFunction() SelfMap(int) {
+    return ?
+}
+
+// 4. Write the statement "n ≤ 12", for whichever n the caller chooses.
+func AtMostTwelve(LE func(int, int) Type, n int) Type {
+    return ?
+}
+
+// 5. Read the given rule as "for every n, if n ≤ 9 then n ≤ 12".
+// First choose the integer. Then supply the proof. Watch how the goal changes.
+func WidenAtFive(
+    LE func(int, int) Type,
+    widen func(n int) func(LE(n, 9)) LE(n, 12),
+    p LE(5, 9),
+) LE(5, 12) {
+    var atFive func(LE(5, 9)) LE(5, 12) = ?
+    return ?
+}
+
+// Final example. How far is it from 2 to 5?
+//
+// This optional challenge is a bit of a stretch. It puts the pieces together.
+// If you can solve the exercises that follow, you've come a long way toward
+// understanding the Calculus of Constructions.
+//
+// The distance from 2 to 5 is 3. Pack 3 together with evidence that 0 ≤ 3.
+// Read Gap as "there is some c together with evidence that 0 ≤ c".
+// The type of the second field mentions the VALUE stored in the first field.
+// This ccgo struct is a dependent pair, also called a Sigma type.
+type Gap(LE func(int, int) Type) struct {
+    C           int
+    Nonnegative LE(0, C)
+}
+
+// A gap has no starting point yet. Starting at 2 with gap 3 takes us to 5.
+// We assume the order rule fromGap: given 0 ≤ c, it proves a ≤ a + c.
+// The rule connects the witness to the endpoints. ccgo checks that 2 + 3 is 5.
+func TwoLeFiveByGap(
+    LE func(int, int) Type,
+    fromGap func(a, c int, nonnegative LE(0, c)) LE(a, a + c),
+    zeroLeThree LE(0, 3),
+) LE(2, 5) {
+    var gap = Gap(LE){C: 3, Nonnegative: zeroLeThree}
+    return fromGap(2, gap.C, gap.Nonnegative)
+}
+
+// 6. You choose 4 as the distance. Which proof belongs beside it?
+func MakeGapOfFour(LE func(int, int) Type, zeroLeThree LE(0, 3), zeroLeFour LE(0, 4)) Gap(LE) {
+    return Gap(LE){C: 4, Nonnegative: ?}
+}
+
+// 7. Someone else packed this gap. Recover the proof for its particular C.
+func ReadGapProof(LE func(int, int) Type, gap Gap(LE)) LE(0, gap.C) {
+    return ?
+}
+
+// 8. Start at 5 and finish at 9. Choose the distance, then use both fields.
+func FiveLeNineByGap(
+    LE func(int, int) Type,
+    fromGap func(a, c int, nonnegative LE(0, c)) LE(a, a + c),
+    zeroLeFour LE(0, 4),
+) LE(5, 9) {
+    var gap = Gap(LE){C: ?, Nonnegative: zeroLeFour}
+    return ?
+}
+
+// One last challenge. The caller picks the type P. Try to fill in the hole.
+// Compare this with Identity. What input did we remove?
+func False(P Type) P {
+    return ?
+}
+
+// Don't despair if you can't solve it. That means we've done our job.
+// We'll come back to this in a follow-up soon.
