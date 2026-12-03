@@ -1,0 +1,245 @@
+// Advent of Proofs · Dec 3
+// What does a switch with zero cases prove?
+//
+// On Dec 1, a function call used an implication. Today we build and use
+// proofs of AND, OR, False and NOT with ordinary types.
+//
+//         AND                          OR
+//     +-----+-----+                 Either(P, Q)
+//     |  P  |  Q  |                  /       \
+//     +-----+-----+               Left(P)  Right(Q)
+//       both fields                 one branch
+//
+// Click a ? to see the goal type and the values in scope.
+// The term and eval commands display their results below the code.
+
+package advent
+
+// PRODUCTS · AND
+//
+// A pair needs a value for each field. Read Pair(P, Q) as "P and Q" when
+// P and Q stand for statements. The fields then hold proofs of both.
+type Pair(P, Q Type) struct {
+    First  P
+    Second Q
+}
+
+const examplePair Pair(int, string) = Pair(int, string){First: 7, Second: "snow"}
+eval examplePair.Second
+
+func FirstOf(P, Q Type, both Pair(P, Q)) P {
+    return both.First
+}
+
+// 1. Build a proof of P AND Q from the two given proofs.
+func MakeAnd(P, Q Type, p P, q Q) Pair(P, Q) {
+    return ?
+}
+
+// 2. Use a proof of P AND Q to get the proof of Q.
+func SecondOf(P, Q Type, both Pair(P, Q)) Q {
+    return ?
+}
+
+// 3. Turn P AND Q into Q AND P by swapping the two proofs.
+func SwapAnd(P, Q Type, both Pair(P, Q)) Pair(Q, P) {
+    return Pair(Q, P){
+        First:  ?,
+        Second: ?,
+    }
+}
+
+// SUMS · OR
+//
+// A sum holds one tagged alternative. Left carries a proof of P, and Right
+// carries a proof of Q. Either one suffices to prove P OR Q.
+type Either(P, Q Type) sum {
+    Left  P
+    Right Q
+}
+
+const oneAlternative Either(int, string) = Either(int, string){Left: 7}
+
+func ChooseLeft(P, Q Type, p P) Either(P, Q) {
+    return Either(P, Q){Left: p}
+}
+
+// Suppose you have P OR Q and want to prove R. Bring one way to get R from P
+// and one way to get R from Q. The switch chooses which function to call.
+func ByCases(
+    P, Q, R Type,
+    either Either(P, Q),
+    fromP func(P) R,
+    fromQ func(Q) R,
+) R {
+    switch either {
+    case Either(P, Q){Left: p}:
+        return fromP(p)
+    case Either(P, Q){Right: q}:
+        return fromQ(q)
+    }
+}
+
+// This prints 8. Change oneAlternative to Right: "snow" to try the other branch.
+eval ByCases(int, string, int, oneAlternative,
+    func(n int) int {
+        return n + 1
+    },
+    func(text string) int {
+        return 0
+    },
+)
+
+// 4. Prove P OR Q using the given proof of Q.
+func ChooseRight(P, Q Type, q Q) Either(P, Q) {
+    return ?
+}
+
+// 5. Turn P OR Q into Q OR P. Preserve the proof carried by each branch.
+func SwapOr(P, Q Type, either Either(P, Q)) Either(Q, P) {
+    switch either {
+    case Either(P, Q){Left: p}:
+        return ?
+    case Either(P, Q){Right: q}:
+        return ?
+    }
+}
+
+// 6. Turn P OR Q into R OR Q. Apply toR in the Left branch and carry the
+// proof of Q through the Right branch.
+func MapLeft(P, Q, R Type, either Either(P, Q), toR func(P) R) Either(R, Q) {
+    switch either {
+    case Either(P, Q){Left: p}:
+        return ?
+    case Either(P, Q){Right: q}:
+        return ?
+    }
+}
+
+// 7. Optional. Turn P AND (Q OR R) into (P AND Q) OR (P AND R).
+// You have P in both branches. Pair it with whichever proof the sum carries.
+func Distribute(
+    P, Q, R Type,
+    both Pair(P, Either(Q, R)),
+) Either(Pair(P, Q), Pair(P, R)) {
+    switch both.Second {
+    case Either(Q, R){Left: q}:
+        return ?
+    case Either(Q, R){Right: r}:
+        return ?
+    }
+}
+
+// 8. Optional. Go the other way. In either branch, keep the proof of P
+// and put the other proof back into the appropriate Q OR R constructor.
+func Factor(
+    P, Q, R Type,
+    either Either(Pair(P, Q), Pair(P, R)),
+) Pair(P, Either(Q, R)) {
+    switch either {
+    case Either(Pair(P, Q), Pair(P, R)){Left: pq}:
+        return ?
+    case Either(Pair(P, Q), Pair(P, R)){Right: pr}:
+        return ?
+    }
+}
+
+// ZERO AND ONE · FALSE AND TRUE
+//
+// There is one way to fill zero fields. The empty product has the single
+// value Unit{}. The empty sum has zero constructors and zero values.
+type Unit struct {}
+type Empty sum {}
+
+eval Unit{}
+
+// Remember the final hole at the end of Dec 2? Its signature asked for
+// a value of every type P the caller might choose. This is ∀ P : Type. P.
+//
+//               empty switch at each P
+//        Empty --------------------------> PolyFalse
+//              <--------------------------
+//                     choose P = Empty
+//
+type PolyFalse = func(P Type) P
+
+// Empty -> PolyFalse. Assume e is an inhabitant of Empty and pick any P.
+// The switch covers all constructors of Empty, and there are zero of them.
+func FromEmpty(e Empty) PolyFalse {
+    return func(P Type) P {
+        switch e {}
+    }
+}
+
+term FromEmpty
+
+// PolyFalse -> Empty. If f can produce a value of any type, choose Empty.
+func ToEmpty(f PolyFalse) Empty {
+    return f(Empty)
+}
+
+term ToEmpty
+
+// The two terms give both directions of the equivalence. In particular,
+// solving the Dec 2 hole would have given us a value of the empty sum.
+
+// 9. Given f, use its type argument to ask for a value of int.
+func IntFromPolyFalse(f PolyFalse) int {
+    return ?
+}
+
+// 10. Extract P from P OR Empty. Right would need a value of Empty,
+// so the checker accepts a switch that covers just Left.
+func DropEmptyBranch(P Type, either Either(P, Empty)) P {
+    switch either {
+    case Either(P, Empty){Left: p}:
+        return ?
+    }
+}
+
+// NEGATION · NOT
+//
+// A proof of NOT P takes a proof of P and derives False from it.
+type Not(P Type) = func(P) Empty
+
+// A proof of P and a refutation of P together give a contradiction.
+// Applying deny to p is the same modus ponens as on Dec 1.
+func Contradiction(P Type, p P, deny Not(P)) Empty {
+    return deny(p)
+}
+
+// 11. Refute P OR Q using the given refutations of P and Q.
+func DenyEither(P, Q Type, denyP Not(P), denyQ Not(Q)) Not(Either(P, Q)) {
+    return func(either Either(P, Q)) Empty {
+        switch either {
+        case Either(P, Q){Left: p}:
+            return ?
+        case Either(P, Q){Right: q}:
+            return ?
+        }
+    }
+}
+
+// 12. Given P -> Q and NOT Q, prove NOT P. Assume p and follow the two
+// function calls that lead to Empty.
+func Contrapose(P, Q Type, toQ func(P) Q, denyQ Not(Q)) Not(P) {
+    return func(p P) Empty {
+        var q Q = ?
+        return ?
+    }
+}
+
+// P -> NOT NOT P. If we have p, any refutation of P leads to a contradiction.
+func DoubleNegIntro(P Type, p P) Not(Not(P)) {
+    return func(deny Not(P)) Empty {
+        return deny(p)
+    }
+}
+
+term DoubleNegIntro
+
+// One last challenge. Go the other way. You know that every refutation of P
+// leads to a contradiction. Can you turn that into a proof of P?
+func DoubleNegElim(P Type, nn Not(Not(P))) P {
+    return ?
+}
