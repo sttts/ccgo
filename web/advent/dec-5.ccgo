@@ -1,0 +1,131 @@
+// Advent of Proofs · Dec 5
+// What does an existence proof return?
+//
+//          ∃ k                         ∀ n
+//   +----------------+           n ──▶ DoubleWithProof ──▶ (2*n, proof)
+//   | 4  | 8 = 4 + 4 |       you pick n                    it picks k
+//   +----------------+
+//   witness + evidence
+//
+// In Dec 3 a pair held two proofs. Here the first field is a number,
+// and the type of the second field depends on that number. This is a
+// dependent pair. ccgo expresses it as a struct.
+// Click a ? to see what the checker expects there.
+
+package advent
+
+// We will prove that 8 is even by giving its half and the equation 8 = 4 + 4.
+// Equal(T, a, b) expresses equality between two values of any type T.
+// The semicolon separates the fixed type parameter T from the indices a, b.
+// The arrow specifies the result type of the constructor Refl. Both indices
+// are its Value, so reflexivity gives a proof that any value equals itself.
+type Equal(T Type; a T, b T) sum {
+    Refl struct { Value T } -> Equal(T, Value, Value)
+}
+
+// EXISTS · THE PROVER PICKS A WITNESS
+// IsEven(n) says ∃ k : int, n = k + k. The Half field is k.
+// Once you choose Half, the checker knows the exact equation it needs.
+// Equal(int, a, b) is the type of a proof that the integers a and b are equal.
+type IsEven(n int) struct {
+    Half     int
+    Equation Equal(int, n, Half + Half)
+}
+
+const eightIsEven IsEven(8) = IsEven(8){
+    Half: 4,
+    Equation: Equal(int, 8, 4 + 4){
+        Refl: {Value: 8},
+    },
+}
+
+// Prints 4. Refl proves 8 = 8, and the checker computes 4 + 4 to 8.
+// Try changing just Half in the example to 5, then change it back.
+eval eightIsEven.Half
+
+// 1. Read the witness out of a proof that 8 is even.
+func HalfOfEight(p IsEven(8)) int {
+    return ?
+}
+
+// 2. Prove that 10 is even. Pick the witness, then check the equation.
+func TenIsEven() IsEven(10) {
+    return IsEven(10){
+        Half:     ?,
+        Equation: ?,
+    }
+}
+
+// 3. Use a proof of evenness to get the equation for its particular witness.
+func EquationOf(n int, p IsEven(n)) Equal(int, n, p.Half + p.Half) {
+    return ?
+}
+
+// FOR ALL · THE CALLER PICKS THE INPUT
+// We want ∀ n : int, ∃ k : int, k = 2*n.
+// A function takes n and returns a dependent pair: a witness k and a
+// proof that k = 2*n. It chooses k = 2*n.
+//
+// ∀ binds n and ∃ binds k. All variables are bound: a closed type.
+// DoubleWithProof is a closed proof term of that type. Its parameter
+// binds n, and its body can construct the witness and proof for any n.
+type DoubleOf(n int) struct {
+    Witness  int
+    Equation Equal(int, Witness, 2 * n)
+}
+
+func DoubleWithProof(n int) DoubleOf(n) {
+    const k = 2 * n
+    return DoubleOf(n){
+        Witness: k,
+        Equation: Equal(int, k, 2 * n){
+            Refl: {Value: k},
+        },
+    }
+}
+
+const doubleOfSeven = DoubleWithProof(7)
+eval doubleOfSeven.Witness
+term DoubleWithProof
+
+// 4. Use the general proof to get twice 9, together with its equation.
+func DoubleOfNine() DoubleOf(9) {
+    return ?
+}
+
+// 5. Given a proof for every n, use it for the particular input 0.
+func UseAtZero(forAll func(n int) DoubleOf(n)) DoubleOf(0) {
+    return ?
+}
+
+// 6. Build a direct proof for n+1. Choose the witness and prove its equation.
+func NextDouble(n int) DoubleOf(n + 1) {
+    return DoubleOf(n + 1){
+        Witness:  ?,
+        Equation: ?,
+    }
+}
+
+// CLIFFHANGER · FOR THE NEXT POST
+// Can you get a witness from double negation?
+//     ¬¬(∃ k : int, Holds(k)) → (∃ k : int, Holds(k))
+//
+// Holds is an arbitrary predicate on integers. For IsEven(8) we knew
+// to pick 4. Here all you get is a proof that "there is no witness"
+// would lead to a contradiction. Which integer do you return?
+// Is this possible for every predicate Holds? We'll return to this
+// question in the next post.
+type ExistsInt(Holds func(int) Type) struct {
+    Witness int
+    Evidence Holds(Witness)
+}
+
+type Empty sum {}
+type Not(P Type) = func(P) Empty
+
+func FindWitness(
+    Holds func(int) Type,
+    nnExists Not(Not(ExistsInt(Holds))),
+) ExistsInt(Holds) {
+    return ?
+}
