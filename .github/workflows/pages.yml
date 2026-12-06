@@ -27,7 +27,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: web/generated/lean-assets
-          key: lean-mathlib-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'web/lean-assets.mjs', 'web/languages.mjs', 'scripts/lean/**') }}
+          key: lean-mathlib-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'web/lean-assets.mjs', 'web/languages.mjs', 'web/lean-check.lean', 'scripts/lean/**') }}
       - name: Install native i386 build dependencies
         if: steps.mathlib-cache.outputs.cache-hit != 'true'
         run: |
@@ -60,6 +60,15 @@ jobs:
       - name: Prepare pinned browser core
         if: steps.mathlib-cache.outputs.cache-hit != 'true'
         run: node web/lean-assets.mjs
+      - name: Compile semantic editor support
+        if: steps.mathlib-cache.outputs.cache-hit != 'true'
+        run: node scripts/lean/build-editor.mjs "$PWD/.cache/lean32/toolchain/bin/lean" web/generated/lean-assets/editor.json
+      - name: Upload semantic editor support
+        uses: actions/upload-artifact@v7
+        with:
+          name: lean-editor
+          path: web/generated/lean-assets/editor.json
+          if-no-files-found: error
       - name: Cache Mathlib sources and Lake build results
         if: steps.mathlib-cache.outputs.cache-hit != 'true'
         id: lake-cache
