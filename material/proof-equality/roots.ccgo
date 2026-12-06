@@ -1,0 +1,99 @@
+// Material for a later Advent of Proofs post: Prop and proof equality.
+// These are Type-valued dependent pairs, so their witnesses remain data.
+package material
+
+type Eq(T Type; a T, b T) sum {
+    Refl struct { Value T } -> Eq(T, Value, Value)
+}
+
+type Impossible sum {}
+
+type RootProof(n int) struct {
+    Witness int
+    Lower Eq(bool, Witness * Witness <= n, true)
+    Upper Eq(bool, n < (Witness + 1) * (Witness + 1), true)
+}
+
+const N = 12345
+
+// TWO PROOFS, SAME NORMAL FORM
+// One witness is an expression that computes; the other is written directly.
+const computed RootProof(N) = RootProof(N){
+    Witness: 100 + 11,
+    Lower: Eq(bool, true, true){Refl: {Value: true}},
+    Upper: Eq(bool, true, true){Refl: {Value: true}},
+}
+
+const direct RootProof(N) = RootProof(N){
+    Witness: 111,
+    Lower: Eq(bool, true, true){Refl: {Value: true}},
+    Upper: Eq(bool, true, true){Refl: {Value: true}},
+}
+
+eval computed
+eval direct
+
+// The entire pairs normalize to the same term.
+const sameProof Eq(RootProof(N), computed, direct) =
+    Eq(RootProof(N), direct, direct){Refl: {Value: direct}}
+
+// 1. Prove the equality the other way around.
+func ReverseSameProof() Eq(RootProof(N), direct, computed) {
+    return ?
+}
+
+// DIFFERENT WITNESSES · A WEAKER STATEMENT
+// Now keep only the lower bound. Unlike a floor square root, this
+// existence claim can have many witnesses.
+type BelowRoot(n int) struct {
+    Witness int
+    Bound Eq(bool, Witness * Witness <= n, true)
+}
+
+func ForgetUpper(n int, p RootProof(n)) BelowRoot(n) {
+    return BelowRoot(n){Witness: p.Witness, Bound: p.Lower}
+}
+
+const first = ForgetUpper(N, direct)
+const other BelowRoot(N) = BelowRoot(N){
+    Witness: 110,
+    Bound: Eq(bool, true, true){Refl: {Value: true}},
+}
+
+eval first.Witness
+eval other.Witness
+
+// 2. Read the lower-bound proof out of a certified floor root.
+func RecoverLower(n int, p RootProof(n)) Eq(bool, p.Witness * p.Witness <= n, true) {
+    return ?
+}
+
+// 3. Optional. Eq pairs have equal witnesses. Matching Refl
+// refines both p and q to the same value.
+func SameWitness(n int, p BelowRoot(n), q BelowRoot(n), eq Eq(BelowRoot(n), p, q)) Eq(int, p.Witness, q.Witness) {
+    switch eq {
+    case Eq(BelowRoot(n), p, q){Refl: {Value: same}}:
+        return ?
+    }
+}
+
+// These two proofs of the weak existence claim have different witnesses.
+// No constructor matches the supposed equality.
+func DifferentRoots(eq Eq(BelowRoot(N), first, other)) Impossible {
+    switch eq {}
+}
+
+// 4. Assume all proofs of the same existence claim are equal.
+// Apply that assumption to our two different witnesses and refute it.
+func RefuteAllProofsEqual(
+    all func(p BelowRoot(N), q BelowRoot(N)) Eq(BelowRoot(N), p, q),
+) Impossible {
+    return ?
+}
+
+// CLIFFHANGER · PROP
+// Can all proofs be equal while the Witness field still distinguishes them?
+// For BelowRoot(N) we've just refuted that.
+func AllProofsEqual(n int, p BelowRoot(n), q BelowRoot(n)) Eq(BelowRoot(n), p, q) {
+    return ?
+}

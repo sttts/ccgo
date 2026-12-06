@@ -15,7 +15,6 @@
 package advent
 
 type StepEnd struct {}
-type Impossible sum {}
 
 // The polymorphic equality from Dec 5, here called Eq. Refl has the
 // same value at both indices. The checker compares them up to computation.
@@ -127,6 +126,9 @@ func Decide(b bool) Decision(b) {
     }
 }
 
+// This is evidence that 111*111 <= 12345, not merely a true boolean.
+eval Decide(111 * 111 <= N)
+
 // Given n alone, compute a candidate and construct both proofs.
 // The local function checks any candidate k; the last line calls
 // it with the candidate produced by BuildSteps and Search.
@@ -148,16 +150,10 @@ func FloorRoot(n int) RootResult(n) {
 const computed = FloorRoot(N)
 eval computed
 eval FloorRoot(200)
-eval FloorRoot(-1)
 
-// The result for -1 is Failed, not a fabricated proof.
-
-// We have not shown that the search always succeeds. Proving that for
-// every nonnegative input with adequate fuel will require induction.
-
-// PROJECT AND COMPUTE
+// NORMALIZE AND PROJECT THE WITNESS
 // The successful branch contains a certified witness. Return it,
-// or -1 if the search failed.
+// or -1 if the search failed. This is projection, not proof erasure.
 func RootWitness(n int, result RootResult(n)) int {
     return switch result {
     case {Found: p}: p.Witness
@@ -165,17 +161,19 @@ func RootWitness(n int, result RootResult(n)) int {
     }
 }
 
-func Extract() int {
+func Project() int {
     return RootWitness(N, computed)
 }
 
-term Extract
-eval Extract
-eval Extract()
+term Project
+eval Project
+eval Project()
 
 // YOUR TURN · RECURSION AND COMPUTATION
 //
 // 1. Count the number of steps, using the recursive result for Rest.
+// After solving, try eval CountSteps(steps) (expected: 7).
+// The type int alone does not guarantee the count is correct.
 func CountSteps(plan rec Steps) int {
     switch plan {
     case Steps{Stop: _}:
@@ -198,7 +196,13 @@ func SmallSearch() Eq(int, Search(41, 0, steps41), 6) {
     return ?
 }
 
-// 4. Compute and certify the floor of sqrt(200).
+// 4. Turn the rejected candidate 112 into an equality proof.
+// A false comparison is evidence too. Which Refl value do we need?
+func RejectedCandidate() Eq(bool, 112 * 112 <= N, false) {
+    return ?
+}
+
+// 5. Compute and certify the floor of sqrt(200).
 // Use Search(200, 0, BuildSteps(200, 1, stop, fuel)) to compute
 // the witness, and prove both bounds.
 func FloorRootOf200() RootProof(200) {
@@ -211,89 +215,18 @@ func FloorRootOf200() RootProof(200) {
 
 // After solving, try: eval FloorRootOf200().Witness
 
-// 5. Extract the witness for 41 and prove it equals 6.
-func ExtractedValue() Eq(int, RootWitness(41, FloorRoot(41)), 6) {
+// 6. Project the witness for 41 and prove it equals 6.
+func ProjectedValue() Eq(int, RootWitness(41, FloorRoot(41)), 6) {
     return ?
 }
 
-// NORMALIZATION · TWO PROOFS, SAME NORMAL FORM
-// We can construct another proof by supplying the witness directly.
-const direct RootProof(N) = RootProof(N){
-    Witness: 111,
-    Lower: Eq(bool, true, true){Refl: {Value: true}},
-    Upper: Eq(bool, true, true){Refl: {Value: true}},
-}
+// CLIFFHANGER · WHEN DOES OUR SEARCH SUCCEED?
+// With ten steps, the largest reachable candidate is 1+2+...+512
+// = 1023. The next square, 1024*1024, is 1048576.
+eval FloorRoot(1048575)
+eval FloorRoot(1048576)
 
-eval direct
-
-// Eq compares the entire proof terms. Refl works because both
-// normalize to the same witness and the same equality proofs.
-const directResult = RootResult(N){Found: direct}
-const sameProof Eq(RootResult(N), computed, directResult) =
-    Eq(RootResult(N), directResult, directResult){Refl: {Value: directResult}}
-
-// 6. Prove the equality the other way around, this time for 41.
-const directSmall = RootResult(41){Found: {
-    Witness: 6,
-    Lower: Eq(bool, true, true){Refl: {Value: true}},
-    Upper: Eq(bool, true, true){Refl: {Value: true}},
-}}
-func ReverseSameProof() Eq(RootResult(41), directSmall, FloorRoot(41)) {
-    return ?
-}
-
-// DIFFERENT WITNESSES · A WEAKER STATEMENT
-// Now keep only the lower bound. Unlike a floor square root, this
-// existence claim can have many witnesses.
-type BelowRoot(n int) struct {
-    Witness int
-    Bound Eq(bool, Witness * Witness <= n, true)
-}
-
-func ForgetUpper(n int, p RootProof(n)) BelowRoot(n) {
-    return BelowRoot(n){Witness: p.Witness, Bound: p.Lower}
-}
-
-const first = ForgetUpper(N, direct)
-const other BelowRoot(N) = BelowRoot(N){
-    Witness: 110,
-    Bound: Eq(bool, true, true){Refl: {Value: true}},
-}
-
-eval first.Witness
-eval other.Witness
-
-// 7. Read the lower-bound proof out of a certified floor root.
-func RecoverLower(n int, p RootProof(n)) Eq(bool, p.Witness * p.Witness <= n, true) {
-    return ?
-}
-
-// 8. Optional. Eq pairs have equal witnesses. Matching Refl
-// refines both p and q to the same value.
-func SameWitness(n int, p BelowRoot(n), q BelowRoot(n), eq Eq(BelowRoot(n), p, q)) Eq(int, p.Witness, q.Witness) {
-    switch eq {
-    case Eq(BelowRoot(n), p, q){Refl: {Value: same}}:
-        return ?
-    }
-}
-
-// These two proofs of the weak existence claim have different witnesses.
-// No constructor matches the supposed equality.
-func DifferentRoots(eq Eq(BelowRoot(N), first, other)) Impossible {
-    switch eq {}
-}
-
-// 9. Assume all proofs of the same existence claim are equal.
-// Apply that assumption to our two different witnesses and refute it.
-func RefuteAllProofsEqual(
-    all func(p BelowRoot(N), q BelowRoot(N)) Eq(BelowRoot(N), p, q),
-) Impossible {
-    return ?
-}
-
-// CLIFFHANGER · FOR THE NEXT POST
-// Can all proofs be equal while the Witness field still distinguishes them?
-// For BelowRoot(N) we've just refuted that.
-func AllProofsEqual(n int, p BelowRoot(n), q BelowRoot(n)) Eq(BelowRoot(n), p, q) {
-    return ?
-}
+// The first search finds 1023. The second returns Failed, even though
+// 1024 is a valid answer. Can we prove that every nonnegative input
+// with adequate search depth has a certified answer?
+// Tomorrow: recursion computes. Induction proves.
