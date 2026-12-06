@@ -1,0 +1,332 @@
+// Advent of Proofs · Dec 7
+// Recursion computes. Induction proves.
+//
+// Yesterday: FloorRoot(1048576) returned Failed even though 1024
+// is a valid root. Ten steps could only reach 1023.
+// Today: prove the dyadic search succeeds with a wide enough start.
+// Rebuild the same mathematical search over inductive naturals.
+//
+// THEOREM: for all n and depth, n < (2^depth)² implies Root(n).
+// ProveRoot(n, depth, adequate) returns a proof, never Failed.
+//
+//    k² <= n < (k + 2*s)²       test (k + s)² <= n
+//                    |
+//          +---------+---------+
+//         YES                  NO
+//     k' = k + s             k' = k
+//          +---------+---------+
+//                    |
+//    k'² <= n < (k' + s)²       halve the candidate width
+//
+// At width 1 we have k² <= n < (k+1)². Done.
+// Click a ? to see what proof the checker expects.
+
+package advent
+
+// NATURAL NUMBERS · BUILD OUR OWN ARITHMETIC
+// We could compute with int yesterday, but for a symbolic n the
+// checker cannot prove n + 0 = n by just trying to evaluate it.
+// Define naturals from their constructors and prove their laws.
+type Nat sum {
+    Zero struct{}
+    Succ Nat
+}
+
+const zero = Nat{Zero: {}}
+
+func Succ(n Nat) Nat {
+    return Nat{Succ: n}
+}
+
+const one = Succ(zero)
+const two = Succ(one)
+const three = Succ(two)
+const four = Succ(three)
+const five = Succ(four)
+
+func NatToInt(n rec Nat) int {
+    return switch n {
+    case {Zero: _}: 0
+    case {Succ: p}: 1 + NatToInt(p)
+    }
+}
+
+// A recursive program, not an assumed arithmetic law.
+func Add(a rec Nat, b Nat) Nat {
+    return switch a {
+    case {Zero: _}: b
+    case {Succ: p}: Succ(Add(p, b))
+    }
+}
+
+eval NatToInt(Add(two, three))
+
+// YOUR TURN · COMPUTATION
+// 1. A recursive computation: compute 2*a using Succ.
+// After solving, try eval NatToInt(TwiceNat(five)) (expected: 10).
+// A Nat result need not be the right number just because it checks.
+func TwiceNat(a rec Nat) Nat {
+    switch a {
+    case {Zero: _}: return zero
+    case {Succ: p}: return ?
+    }
+}
+
+func Mul(a rec Nat, b Nat) Nat {
+    return switch a {
+    case {Zero: _}: zero
+    case {Succ: p}: Add(b, Mul(p, b))
+    }
+}
+
+func Square(a Nat) Nat {
+    return Mul(a, a)
+}
+
+// Compare two naturals by stripping one successor from each.
+// LE returns true exactly when a <= b.
+func LE(a rec Nat, b Nat) bool {
+    return switch a {
+    case {Zero: _}: true
+    case {Succ: p}:
+        switch b {
+        case {Zero: _}: false
+        case {Succ: q}: LE(p, q)
+        }
+    }
+}
+
+eval LE(Square(two), five)
+
+// INDUCTION · THE ASSOCIATIVITY OF ADDITION
+// Eq7 is the same generic equality as yesterday (fresh name so
+// this file can be checked on its own).
+type Eq7(T Type; a T, b T) sum {
+    Refl struct { Value T } -> Eq7(T, Value, Value)
+}
+
+// Equal inputs give equal outputs. Matching Refl identifies a and b.
+func Cong(A Type, B Type, f func(A) B, a A, b A, eq Eq7(A, a, b)) Eq7(B, f(a), f(b)) {
+    switch eq {
+    case {Refl: {Value: v}}:
+        return Eq7(B, f(v), f(v)){Refl: {Value: f(v)}}
+    }
+}
+
+// YOUR TURN · COMPUTATION VS. INDUCTION
+// 2. The left zero law needs no induction. Add(zero, a) reduces
+// to a even when a is a variable. Complete its proof.
+func AddZeroLeft(a Nat) Eq7(Nat, Add(zero, a), a) {
+    return ?
+}
+
+// 3. The right zero law is different: Add(a, zero) cannot reduce
+// while a is unknown. A Refl proof alone will not check.
+// In the Succ branch, first obtain the induction hypothesis,
+// then apply Cong to Succ. Same recursion, now returning a proof.
+func AddZeroRight(a rec Nat) Eq7(Nat, Add(a, zero), a) {
+    switch a {
+    case {Zero: _}: return ?
+    case {Succ: p}:
+        const ih = ?
+        return ?
+    }
+}
+
+//   (a + b) + c = a + (b + c)   FOR EVERY a,b,c
+//
+// At a = 0, both sides compute to b + c.
+// At a = Succ(p), both sides are the successor of the corresponding
+// expression for p. The recursive call proves those expressions
+// equal. Cong applies Succ to both sides of that proof.
+//
+// Recursion on a builds an equality proof: structural induction.
+func AddAssoc(a rec Nat, b Nat, c Nat) Eq7(Nat, Add(Add(a, b), c), Add(a, Add(b, c))) {
+    switch a {
+    case {Zero: _}:
+        return Eq7(Nat, Add(b, c), Add(b, c)){Refl: {Value: Add(b, c)}}
+    case {Succ: p}:
+        const ih = AddAssoc(p, b, c)
+        return Cong(Nat, Nat, Succ, Add(Add(p, b), c), Add(p, Add(b, c)), ih)
+    }
+}
+
+// YOUR TURN · REUSE THE INDUCTION
+// 4. The equality we need in the accepted branch of Narrow.
+func RegroupStep(k, s Nat) Eq7(Nat, Add(Add(k, s), s), Add(k, Add(s, s))) {
+    return ?
+}
+
+// THE SEARCH · TURN EACH DECISION INTO EVIDENCE
+// A boolean answer is not yet an equality proof. Decide7 computes
+// an equality for the actual answer, just as in yesterday's lesson.
+type Decision7(b bool) sum {
+    Yes Eq7(bool, b, true)
+    No Eq7(bool, b, false)
+}
+
+func Decide7(b bool) Decision7(b) {
+    return switch b {
+    case true: Decision7(b){Yes: Eq7(bool, true, true){Refl: {Value: true}}}
+    case false: Decision7(b){No: Eq7(bool, false, false){Refl: {Value: false}}}
+    }
+}
+
+// k² <= n < (k + width)². width measures candidate values,
+// not the distance between the squared bounds on the n-axis.
+// On naturals, failing the test (k + width)² <= n means exactly
+// n < (k + width)². Encode this as LE(..., n) = false, so the
+// failed comparison itself supplies the strict upper bound.
+type Interval(n, k, width Nat) struct {
+    Lower Eq7(bool, LE(Square(k), n), true)
+    Upper Eq7(bool, LE(Square(Add(k, width)), n), false)
+}
+
+// The result contains the new candidate and its smaller interval.
+type Narrowed(n, width Nat) struct {
+    Candidate Nat
+    Bounds Interval(n, Candidate, width)
+}
+
+// If a = b, a proof that n < b² is also a proof that n < a².
+// In the Refl branch the types coincide.
+func MoveUpper(n, a, b Nat,
+    same Eq7(Nat, a, b),
+    upper Eq7(bool, LE(Square(b), n), false),
+) Eq7(bool, LE(Square(a), n), false) {
+    switch same {
+    case {Refl: {Value: v}}:
+        return upper
+    }
+}
+
+// YOUR TURN · REWRITE A BOUND
+// 5. Reuse that equality to transport the old upper bound.
+func PreserveUpper(n, k, s Nat,
+    old Eq7(bool, LE(Square(Add(k, Add(s, s))), n), false),
+) Eq7(bool, LE(Square(Add(Add(k, s), s)), n), false) {
+    return ?
+}
+
+// ONE STEP · THE INVARIANT
+// We arrive with width s+s and leave with width s.
+// The test decides whether to keep k or to advance to k+s.
+//
+// NO:  keep the old lower proof, take the new upper proof.
+// YES: take the new lower proof, keep the old upper proof...
+//      after rewriting (k+s)+s = k+(s+s) using AddAssoc.
+//
+// No extra arithmetic laws are needed: we rewrite the input of Square.
+func Narrow(n, k, s Nat, before Interval(n, k, Add(s, s))) Narrowed(n, s) {
+    const candidate = Add(k, s)
+    return switch Decide7(LE(Square(candidate), n)) {
+    case {No: upper}:
+        Narrowed(n, s){Candidate: k, Bounds: {Lower: before.Lower, Upper: upper}}
+    case {Yes: lower}:
+        Narrowed(n, s){Candidate: candidate, Bounds: {
+            Lower: lower,
+            Upper: MoveUpper(n, Add(candidate, s), Add(k, Add(s, s)), AddAssoc(k, s, s), before.Upper),
+        }}
+    }
+}
+
+// ALL STEPS · THE INDUCTIVE SEARCH
+// Represent the descending plan implicitly by the number of steps:
+//   depth = 3: width 8 -> 4 -> 2 -> 1 (steps 4,2,1)
+//   depth = 2: width 4 -> 2 -> 1     (steps 2,1)
+// This is the same dyadic search strategy as Dec 6, now over Nat.
+// We do not re-prove yesterday's primitive-int BuildSteps generator.
+func Pow2(depth rec Nat) Nat {
+    return switch depth {
+    case {Zero: _}: one
+    case {Succ: d}: Add(Pow2(d), Pow2(d))
+    }
+}
+
+// Width one is the complete integer square-root specification.
+type Root(n Nat) struct {
+    Witness Nat
+    Bounds Interval(n, Witness, one)
+}
+
+// YOUR TURN · THE BASE CASE
+// 6. Prove the width-one base case (no search steps remain).
+func LastInterval(n, k Nat, before Interval(n, k, one)) Root(n) {
+    return ?
+}
+
+// For every n, starting candidate k, and depth, if the initial
+// interval is correct, the result is a certified floor square root.
+// The induction hypothesis works for EVERY candidate k, so we
+// may apply it to the new candidate after a successful test.
+// Base: depth = 0, so width = 1 and we already have the answer.
+// Step: Narrow constructs the smaller invariant; recurse with it.
+// The local function binds the dependent pair once before recursing.
+func SearchRoot(n, k Nat, depth rec Nat, bounds Interval(n, k, Pow2(depth))) Root(n) {
+    return switch depth {
+    case {Zero: _}: Root(n){Witness: k, Bounds: bounds}
+    case {Succ: d}:
+        func(narrowed Narrowed(n, Pow2(d))) Root(n) {
+            return SearchRoot(n, narrowed.Candidate, d, narrowed.Bounds)
+        }(Narrow(n, k, Pow2(d), bounds))
+    }
+}
+
+// Start from zero. Its square is zero, so the lower proof is Refl.
+// Enough fuel is the hypothesis n < (2^depth)². There is no Failed
+// case in the return type. The induction really constructs the proof
+// and its witness, rather than checking a chosen answer at the end.
+func ProveRoot(n, depth Nat,
+    adequate Eq7(bool, LE(Square(Pow2(depth)), n), false),
+) Root(n) {
+    return SearchRoot(n, zero, depth, Interval(n, zero, Pow2(depth)){
+        Lower: Eq7(bool, true, true){Refl: {Value: true}},
+        Upper: adequate,
+    })
+}
+
+// EXAMPLES · APPLY THE GENERAL THEOREM
+// We use small unary naturals for the playground. The theorem itself
+// has variables n and depth: it is not restricted to these examples.
+// n=13, width=4: 0 -> 2 -> 3. 9 <= 13 < 16.
+const thirteen = Add(Square(three), four)
+const adequate13 Eq7(bool, LE(Square(Pow2(two)), thirteen), false) =
+    Eq7(bool, false, false){Refl: {Value: false}}
+const root13 = ProveRoot(thirteen, two, adequate13)
+eval NatToInt(root13.Witness)
+
+// n=5, width=4: 0 -> 2 -> 2. The test with 3 fails.
+// The return value is still a certified root, not a failure.
+const adequate5 Eq7(bool, LE(Square(Pow2(two)), five), false) =
+    Eq7(bool, false, false){Refl: {Value: false}}
+const root5 = ProveRoot(five, two, adequate5)
+eval NatToInt(root5.Witness)
+
+// Try changing the depth for root5 from two to one. The proof
+// adequate5 no longer matches: 5 < 4 is not true.
+// Our new theorem cannot be called with an insufficient budget.
+
+// YOUR TURN · APPLY THE THEOREM
+// 7. Apply the general theorem to n=2 and depth=1, so 2^depth=2.
+// Supply the concrete proof that 4 is too large. This is not a
+// proof of the answer: the theorem finds and certifies its witness.
+func RootOfTwo() Root(two) {
+    return ProveRoot(two, one, ?)
+}
+
+// 8. The theorem includes the case n=0 and no search steps.
+func RootOfZero() Root(zero) {
+    return ?
+}
+
+// In Lean, library arithmetic laws can automate the algebraic step:
+//
+//   import Mathlib.Tactic
+//   example (k s : Nat) : ((k + s) + s)^2 = (k + (s + s))^2 := by
+//     ring
+//
+// Mathlib's ring tactic constructs a checked proof of the equality.
+// It does not replace the induction on the search itself.
+//
+// Next: Root(n) contains a witness and two proofs. Can we keep the
+// witness in a compiled program and erase the proofs?
