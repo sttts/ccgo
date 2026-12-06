@@ -3,10 +3,11 @@ Copyright (c) 2025 Lean FRO. All rights reserved.
 Released under Apache 2.0 license as described in web/LEAN-LICENSE.txt.
 Position-query glue adapted from Lean.Shell in the pinned browser runtime.
 -/
-import Lean
+import Lean.Elab.Frontend
 import Lean.Server.Completion
 import Lean.Server.InfoUtils
 import Lean.Widget.InteractiveGoal
+import Lean.Widget.InteractiveDiagnostic
 
 open Lean
 namespace CCGo.Editor
