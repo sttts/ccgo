@@ -86,7 +86,7 @@ private def checkedTerms (tree : Elab.InfoTree) (declarations : Array Syntax.Ran
         let type ← Meta.inferType ti.expr
         if !(← closedExpr ti.expr) || !(← closedExpr type) then return false
         if let some expected := ti.expectedType? then
-          if !(← closedExpr expected) || !(← Meta.isDefEq type expected) then return false
+          if !(← Meta.isDefEq type expected) || !(← closedExpr expected) then return false
         return true
       catch _ => pure false
     complete := complete && good
