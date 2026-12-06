@@ -1,0 +1,271 @@
+// Advent of Proofs · Dec 6
+// Our calculus computes
+//
+//          N = 12345              find floor(sqrt(N))
+//
+//    grow:   1 -> 2 -> 4 -> 8 -> 16 -> 32 -> 64 -> 128 (too large)
+//    step    64   32   16    8    4    2    1
+//    try     64   96  112  104  108  110  111
+//    keep    64   96   96  104  108  110  111
+//                       ✗                    ✓
+//
+// Prove that 111*111 <= N and N < 112*112.
+// The proof itself computes the witness. Click a ? to see the goal type.
+
+package advent
+
+type Unit struct {}
+type Empty sum {}
+
+// The polymorphic equality from Dec 5. Refl has the same value at both
+// indices. The checker compares those indices up to computation.
+type Equal(T Type; a T, b T) sum {
+    Refl struct { Value T } -> Equal(T, Value, Value)
+}
+
+// BUILD THE SEARCH PLAN
+// A search plan is an inductive list of step sizes. More contains a
+// step and the remaining steps. Stop is the end of the list.
+type Steps sum {
+    Stop Unit
+    More struct {
+        Step int
+        Rest Steps
+    }
+}
+
+const stop = Steps{Stop: Unit{}}
+
+func ConsStep(step int, rest Steps) Steps {
+    return Steps{More: {Step: step, Rest: rest}}
+}
+
+// Start at 1 and double until the square exceeds n. Each accepted
+// step is prepended, so the generated list is in descending order.
+//
+// ccgo requires a structurally decreasing argument for recursion.
+// Fuel supplies an independent finite budget for the doubling loop.
+type Fuel sum {
+    Zero Unit
+    More Fuel
+}
+
+const noFuel = Fuel{Zero: Unit{}}
+
+func NextFuel(rest Fuel) Fuel {
+    return Fuel{More: rest}
+}
+
+func BuildSteps(n, step int, plan Steps, fuel rec Fuel) Steps {
+    return switch fuel {
+    case Fuel{Zero: _}: plan
+    case Fuel{More: rest}:
+        if step * step > n {
+            plan
+        } else {
+            BuildSteps(n, 2 * step, ConsStep(step, plan), rest)
+        }
+    }
+}
+
+// Ten available iterations are enough for this example. The loop
+// stops earlier, when step = 128 and its square exceeds N.
+const fuel = NextFuel(NextFuel(NextFuel(NextFuel(NextFuel(
+    NextFuel(NextFuel(NextFuel(NextFuel(NextFuel(noFuel))))))))))
+
+const N = 12345
+const steps = BuildSteps(N, 1, stop, fuel)
+eval steps
+
+// SEARCH · COMPUTE THE INTEGER SQUARE ROOT
+// Begin at zero. Try adding each step, starting at the largest.
+// Keep the new candidate if its square does not exceed n.
+//
+// The rec marker identifies the recursive argument. Both recursive
+// calls receive Rest, a structurally smaller part of the original list.
+// Eventually we reach Stop.
+func Search(n, base int, steps rec Steps) int {
+    return switch steps {
+    case Steps{Stop: _}: base
+    case Steps{More: {Step: s, Rest: rest}}:
+        if (base + s) * (base + s) <= n {
+            Search(n, base + s, rest)
+        } else {
+            Search(n, base, rest)
+        }
+    }
+}
+
+// Put the two recursive functions together. For nonnegative n and
+// enough fuel, this computes the integer square root.
+func ISqrt(n int) int {
+    return Search(n, 0, BuildSteps(n, 1, stop, fuel))
+}
+
+// BuildSteps produced the powers 64,32,16,8,4,2,1.
+eval ISqrt(N)
+
+// THE PROOF · CERTIFY BOTH BOUNDS
+// FloorRoot(n) says that k*k <= n < (k+1)*(k+1).
+// Equal(bool, comparison, true) is a proof that the comparison
+// computes to true. A plain bool field would not establish that.
+type FloorRoot(n int) struct {
+    Witness int
+    Lower Equal(bool, Witness * Witness <= n, true)
+    Upper Equal(bool, n < (Witness + 1) * (Witness + 1), true)
+}
+
+// Computing a candidate k is not yet a proof. Given n and k, the
+// following function packages the witness and the two required proofs.
+func ProveFloorRoot(n, k int,
+    lower Equal(bool, k * k <= n, true),
+    upper Equal(bool, n < (k + 1) * (k + 1), true),
+) FloorRoot(n) {
+    return FloorRoot(n){Witness: k, Lower: lower, Upper: upper}
+}
+
+// For our particular N, ISqrt computes the witness. The checker
+// evaluates both comparisons; each Refl proves the corresponding bound.
+const computed = ProveFloorRoot(N, ISqrt(N),
+    Equal(bool, true, true){Refl: {Value: true}},
+    Equal(bool, true, true){Refl: {Value: true}},
+)
+eval computed
+eval computed.Witness
+
+// Try reducing fuel to NextFuel(noFuel). The search still terminates,
+// but the checker rejects the upper-bound proof.
+//
+// We haven't proved that ISqrt works for EVERY nonnegative n. Can we
+// construct the two proofs from n alone, with an adequate search budget?
+// That is a general correctness theorem, not just a computation.
+// We'll need induction to establish it.
+
+// PROJECT AND COMPUTE
+// term shows the function body. eval unfolds the computation in it.
+// The proof is a dependent pair from which we can project the witness.
+func Extract() int {
+    return computed.Witness
+}
+
+term Extract
+eval Extract
+eval Extract()
+
+// YOUR TURN · RECURSION AND COMPUTATION
+//
+// 1. Count the number of steps, using the recursive result for Rest.
+func CountSteps(plan rec Steps) int {
+    switch plan {
+    case Steps{Stop: _}:
+        return 0
+    case Steps{More: {Step: _, Rest: rest}}:
+        return ?
+    }
+}
+
+// 2. Compute the plan for 41. It should normalize to 4,2,1.
+const steps41 = BuildSteps(41, 1, stop, fuel)
+const expected41 = ConsStep(4, ConsStep(2, ConsStep(1, stop)))
+
+func PlanFor41() Equal(Steps, steps41, expected41) {
+    return ?
+}
+
+// 3. Evaluate ISqrt(41) and prove its result equals 6.
+func SmallSearch() Equal(int, ISqrt(41), 6) {
+    return ?
+}
+
+// 4. Compute and certify the floor of sqrt(200).
+// Use ISqrt(200) to compute the witness, and prove both bounds.
+func FloorRootOf200() FloorRoot(200) {
+    return FloorRoot(200){
+        Witness: ?,
+        Lower:   ?,
+        Upper:   ?,
+    }
+}
+
+// After solving, try: eval FloorRootOf200().Witness
+
+// 5. Normalize the extracted function's result, then prove it equals 111.
+func ExtractedValue() Equal(int, Extract(), 111) {
+    return ?
+}
+
+// NORMALIZATION · TWO PROOFS, SAME NORMAL FORM
+// We can construct another proof by supplying the witness directly.
+const direct FloorRoot(N) = FloorRoot(N){
+    Witness: 111,
+    Lower: Equal(bool, true, true){Refl: {Value: true}},
+    Upper: Equal(bool, true, true){Refl: {Value: true}},
+}
+
+eval direct
+
+// Equal compares the entire proof terms. Refl works because both
+// normalize to the same witness and the same equality proofs.
+const sameProof Equal(FloorRoot(N), computed, direct) =
+    Equal(FloorRoot(N), computed, direct){Refl: {Value: direct}}
+
+// 6. Prove the equality the other way around.
+func ReverseSameProof() Equal(FloorRoot(N), direct, computed) {
+    return ?
+}
+
+// DIFFERENT WITNESSES · A WEAKER STATEMENT
+// Now keep only the lower bound. Unlike a floor square root, this
+// existence claim can have many witnesses.
+type BelowRoot(n int) struct {
+    Witness int
+    Bound Equal(bool, Witness * Witness <= n, true)
+}
+
+func ForgetUpper(n int, p FloorRoot(n)) BelowRoot(n) {
+    return BelowRoot(n){Witness: p.Witness, Bound: p.Lower}
+}
+
+const first = ForgetUpper(N, computed)
+const other BelowRoot(N) = BelowRoot(N){
+    Witness: 110,
+    Bound: Equal(bool, true, true){Refl: {Value: true}},
+}
+
+eval first.Witness
+eval other.Witness
+
+// 7. Read the lower-bound proof out of a certified floor root.
+func RecoverLower(n int, p FloorRoot(n)) Equal(bool, p.Witness * p.Witness <= n, true) {
+    return ?
+}
+
+// 8. Optional. Equal pairs have equal witnesses. Matching Refl
+// refines both p and q to the same value.
+func SameWitness(n int, p BelowRoot(n), q BelowRoot(n), eq Equal(BelowRoot(n), p, q)) Equal(int, p.Witness, q.Witness) {
+    switch eq {
+    case Equal(BelowRoot(n), p, q){Refl: {Value: same}}:
+        return ?
+    }
+}
+
+// These two proofs of the weak existence claim have different witnesses.
+// No constructor matches the supposed equality.
+func DifferentRoots(eq Equal(BelowRoot(N), first, other)) Empty {
+    switch eq {}
+}
+
+// 9. Assume all proofs of the same existence claim are equal.
+// Apply that assumption to our two different witnesses and refute it.
+func RefuteAllProofsEqual(
+    all func(p BelowRoot(N), q BelowRoot(N)) Equal(BelowRoot(N), p, q),
+) Empty {
+    return ?
+}
+
+// CLIFFHANGER · FOR THE NEXT POST
+// Can all proofs be equal while the Witness field still distinguishes them?
+// For BelowRoot(N) we've just refuted that.
+func AllProofsEqual(n int, p BelowRoot(n), q BelowRoot(n)) Equal(BelowRoot(n), p, q) {
+    return ?
+}

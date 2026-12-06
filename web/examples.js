@@ -2,6 +2,7 @@ import adventDec1 from "./advent/dec-1.ccgo?raw";
 import adventDec2 from "./advent/dec-2.ccgo?raw";
 import adventDec3 from "./advent/dec-3.ccgo?raw";
 import adventDec5 from "./advent/dec-5.ccgo?raw";
+import adventDec6 from "./advent/dec-6.ccgo?raw";
 import tutorial from "./tutorial.ccgo?raw";
 import leanTutorial from "./lean-tutorial.ccgo?raw";
 import tacticExtensions from "./tactic-extensions.ccgo?raw";
@@ -77,6 +78,7 @@ export const examples = {
       "dec-2.ccgo": adventDec2,
       "dec-3.ccgo": adventDec3,
       "dec-5.ccgo": adventDec5,
+      "dec-6.ccgo": adventDec6,
     },
     startAtTop: true,
     wordWrap: "on",
