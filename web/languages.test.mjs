@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { leanCheckedTrivia, leanCode, leanDependencies, leanDependencyImport, leanHoles, leanPosition, leanRange, sourceLanguage } from "./languages.mjs";
+import { leanCheckedTrivia, leanCode, leanDependencies, leanDependencyImport, leanHoles, leanImports, leanPosition, leanRange, sourceLanguage } from "./languages.mjs";
 import { newSourceFile, readProject } from "./projects.mjs";
 
 test("Lean coordinates round-trip astral Unicode and CRLF without shifting markers", () => {
@@ -37,6 +37,7 @@ test("Lean creation and folder import do not require or fabricate ccgo modules",
 });
 
 test("Lean import order is transitive, excludes unrelated files and rejects cycles", () => {
+  assert.deepEqual(leanImports("module\npublic meta import all Mathlib.Data.Nat.Basic\nimport Mathlib.Tactic.Ring Std"), ["Mathlib.Data.Nat.Basic", "Mathlib.Tactic.Ring", "Std"]);
   const files = {
     "Main.lean": "import Logic.Helper\n#check answer",
     "Logic/Helper.lean": "import Std Base\ndef answer := base",

@@ -127,6 +127,7 @@ export function leanImportEntries(source) {
   const entries = [];
   for (const match of leanCode(source).matchAll(/^\s*(?:(?:public|private|meta)\s+)*import\s+([^\n]+)/gm)) {
     for (const name of match[1].matchAll(/\S+/g)) {
+      if (["all", "meta", "public", "private"].includes(name[0])) continue;
       const offset = match.index + match[0].length - match[1].length + name.index;
       const before = source.slice(0, offset).split("\n");
       const start = { line: before.length - 1, character: before.at(-1).length };

@@ -37,19 +37,19 @@ export async function prepareLeanAssets() {
   const marker = path.join(output, "runtime.json");
   try {
     const saved = JSON.parse(await readFile(marker, "utf8"));
-    if (saved.version === runtime.version && saved.format === 2) return output;
+    if (saved.version === runtime.version && saved.format === 3) return output;
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
   }
   await mkdir(generated, { recursive: true });
   const archive = await archiveFile(generated, "fixture", runtime.fixture, process.env.CCGO_LEAN_FIXTURE);
   const libraries = await archiveFile(generated, "libraries", runtime.libraries, process.env.CCGO_LEAN_LIBRARIES);
-  execFileSync("tar", ["-xzf", archive, "-C", generated, "runtime/slim", "lib/lean"]);
+  execFileSync("tar", ["-xzf", archive, "-C", generated, "runtime", "lib/lean"]);
   execFileSync("tar", ["-xzf", libraries, "-C", generated, "./lean-lib"]);
   await rm(output, { recursive: true, force: true });
   await mkdir(path.join(output, "snapshots"), { recursive: true });
   for (const [name, expected] of Object.entries(runtime.files)) {
-    const source = path.join(generated, "runtime/slim", name);
+    const source = path.join(generated, "runtime", name);
     if (await digest(source) !== expected) throw new Error(`Lean ${name}: checksum mismatch.`);
     if (name.endsWith(".snap"))
       await pipeline(createReadStream(source), createGzip(), createWriteStream(path.join(output, name + ".gz")));
@@ -58,7 +58,7 @@ export async function prepareLeanAssets() {
   execFileSync("tar", ["-czf", path.join(output, "library.tar.gz"), "-C", path.join(generated, "lib/lean"), "."]);
   for (const name of ["Std", "Lean"])
     execFileSync("tar", ["-czf", path.join(output, name + ".tar.gz"), "-C", path.join(generated, "lean-lib"), name, name + ".olean", name + ".ir", name + ".ir.sig"]);
-  await writeFile(marker, JSON.stringify({ version: runtime.version, leanCommit: runtime.leanCommit, format: 2 }));
+  await writeFile(marker, JSON.stringify({ version: runtime.version, leanCommit: runtime.leanCommit, format: 3 }));
   return output;
 }
 
