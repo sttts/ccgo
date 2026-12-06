@@ -151,6 +151,11 @@ func AddAssoc(a rec Nat, b Nat, c Nat) Eq7(Nat, Add(Add(a, b), c), Add(a, Add(b,
     }
 }
 
+// Inspect the general recursive proof term, then its normal form
+// for 2, 1 and 3. Both sides reduce to the same natural number, 6.
+term AddAssoc
+eval AddAssoc(two, one, three)
+
 // YOUR TURN · REUSE THE INDUCTION
 // 4. The equality we need in the accepted branch of Narrow.
 func RegroupStep(k, s Nat) Eq7(Nat, Add(Add(k, s), s), Add(k, Add(s, s))) {
@@ -301,6 +306,8 @@ const adequate5 Eq7(bool, LE(Square(Pow2(two)), five), false) =
     Eq7(bool, false, false){Refl: {Value: false}}
 const root5 = ProveRoot(five, two, adequate5)
 eval NatToInt(root5.Witness)
+// The entire certified dependent pair (expand the output to inspect it).
+eval root5
 
 // Try changing the depth for root5 from two to one. The proof
 // adequate5 no longer matches: 5 < 4 is not true.
@@ -328,5 +335,7 @@ func RootOfZero() Root(zero) {
 // Mathlib's ring tactic constructs a checked proof of the equality.
 // It does not replace the induction on the search itself.
 //
-// Next: Root(n) contains a witness and two proofs. Can we keep the
-// witness in a compiled program and erase the proofs?
+// Next: suppose we compiled this function to ordinary Go. The theorem
+// has already been checked. The algorithm needs the witness at runtime,
+// but does it need the proof terms that establish the bounds?
+// How can a compiler safely erase those terms while keeping the witness?
