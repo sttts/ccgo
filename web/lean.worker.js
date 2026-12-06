@@ -1,6 +1,6 @@
 /* Lean browser bridge, based on cauli/lean4-wasm-in-browser (Apache-2.0).
  * The ABI and snapshot belong to the exact release in lean-runtime.json. */
-let runtime, captured, moduleLibrary;
+let runtime, captured, moduleLibrary, catalogEnabled;
 const version = new URL(self.location.href).searchParams.get("runtime");
 const base = new URL(version ? `./lean/${version}/` : "./lean/", self.location.href).href;
 const cacheName = "ccgo-lean-runtime-v1";
@@ -75,12 +75,13 @@ const jsonMessages = lines => lines.flatMap(line => {
   catch { return []; }
 });
 
-const standardLibraries = names => names.some(name => /^(?:Lean)(?:\.|$)/.test(name)) ? ["Std", "Lean"]
+const standardLibraries = names => catalogEnabled ? [] : names.some(name => /^Lean(?:\.|$)/.test(name)) ? ["Std", "Lean"]
   : names.some(name => /^Std(?:\.|$)/.test(name)) ? ["Std"] : [];
 
 // The regular Lean CLI emits real module artifacts. It owns this short-lived
 // worker, keeping CLI shutdown and task management out of the editor instance.
 async function compileModule(data) {
+  catalogEnabled = (await (await fetch(base + "runtime.json")).json()).moduleCatalog;
   const packs = [await bytes(base + "library.tar.gz", true)];
   const snapshot = await bytes(base + "snapshots/init.snap.gz", true);
   for (const name of standardLibraries(data.imports)) {
@@ -129,7 +130,7 @@ async function imports(names = []) {
     await library(name);
     libraries.add(name);
   }
-  const external = names.filter(name => !/^(?:Init|Std|Lean)(?:\.|$)/.test(name) && !runtime.FS.analyzePath("/workspace/" + name.replaceAll(".", "/") + ".olean").exists);
+  const external = names.filter(name => !/^Init(?:\.|$)/.test(name) && (catalogEnabled || !/^(?:Std|Lean)(?:\.|$)/.test(name)) && !runtime.FS.analyzePath("/workspace/" + name.replaceAll(".", "/") + ".olean").exists);
   if (!external.length) return;
   if (!moduleLibrary) {
     const { LeanLibrary } = await import("./lean-library.mjs");
@@ -146,6 +147,7 @@ async function imports(names = []) {
 
 async function start() {
   const config = await (await fetch(base + "runtime.json")).json();
+  catalogEnabled = config.moduleCatalog;
   postMessage({ type: "progress", message: "Loading Lean 4…" });
   await new Promise((resolve, reject) => {
     self.Module = {

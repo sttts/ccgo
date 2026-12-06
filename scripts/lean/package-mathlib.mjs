@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readdir, readFile, mkdir, writeFile } from "node:fs/promises";
+import { readdir, readFile, mkdir, writeFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { leanImports, leanCode } from "../../web/languages.mjs";
@@ -90,4 +90,13 @@ const licenses = [];
 for (const [name, directory] of [["Mathlib", workspace], ...packages.map(pkg => [pkg.name, path.join(workspace, ".lake/packages", pkg.name, pkg.subDir ?? "")])])
   licenses.push(`${name}\n${await readFile(path.join(directory, "LICENSE"), "utf8")}`);
 await writeFile(path.join(output, "LICENSES.txt"), licenses.join("\n\n"));
+
+// Published catalogs already include Std and Lean; avoid shipping them twice.
+if (path.basename(output) === "modules") {
+  const parent = path.dirname(output);
+  const marker = JSON.parse(await readFile(path.join(parent, "runtime.json"), "utf8"));
+  if (marker.leanCommit !== runtime.leanCommit || marker.mathlibCommit !== mathlib.commit) throw new Error("Runtime and library pins differ.");
+  await writeFile(path.join(parent, "runtime.json"), JSON.stringify({ ...marker, moduleCatalog: true }));
+  for (const name of ["Std", "Lean"]) await rm(path.join(parent, name + ".tar.gz"), { force: true });
+}
 console.log(`Packaged ${Object.keys(modules).length} modules (${Math.round(compressedBytes / 1024 / 1024)} MiB compressed).`);

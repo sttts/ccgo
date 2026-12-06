@@ -54,6 +54,9 @@ jobs:
             .cache/lean32/toolchain
             .cache/lean32/source/src
           key: ${{ steps.toolchain-cache.outputs.cache-primary-key }}
+      - name: Remove compiler build intermediates
+        if: steps.mathlib-cache.outputs.cache-hit != 'true'
+        run: rm -rf .cache/lean32/source/build
       - name: Prepare pinned browser core
         if: steps.mathlib-cache.outputs.cache-hit != 'true'
         run: node web/lean-assets.mjs
@@ -122,6 +125,11 @@ jobs:
           name: lean-mathlib
           path: web/generated/lean-assets
       - run: npm run build
+      - name: Check GitHub Pages site size
+        run: |
+          bytes=$(du -sb dist | cut -f1)
+          echo "Static site: $bytes bytes (GitHub Pages limit: 1 GB)"
+          test "$bytes" -le 1000000000
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
       - name: Configure Pages
