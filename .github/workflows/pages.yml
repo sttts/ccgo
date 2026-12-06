@@ -75,8 +75,9 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: .cache/mathlib
-          key: lake-mathlib-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'scripts/lean/build-toolchain.sh') }}-${{ hashFiles('scripts/lean/build-mathlib.sh', 'scripts/lean/mathlib.patch', 'scripts/lean/prepare-mathlib.mjs') }}
+          key: lake-mathlib-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'scripts/lean/build-toolchain.sh') }}-${{ hashFiles('scripts/lean/build-mathlib.sh', 'scripts/lean/mathlib.patch', 'scripts/lean/prepare-mathlib.mjs') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
+            lake-mathlib-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'scripts/lean/build-toolchain.sh') }}-${{ hashFiles('scripts/lean/build-mathlib.sh', 'scripts/lean/mathlib.patch', 'scripts/lean/prepare-mathlib.mjs') }}-
             lake-mathlib-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'scripts/lean/build-toolchain.sh') }}-
       - name: Restore cached source before applying compatibility patches
         if: steps.mathlib-cache.outputs.cache-hit != 'true' && steps.lake-cache.outputs.cache-matched-key != ''
