@@ -6,7 +6,9 @@ import { leanImports, leanCode } from "../../web/languages.mjs";
 import runtime from "../../web/lean-runtime.json" with { type: "json" };
 import mathlib from "../../web/lean-mathlib.json" with { type: "json" };
 
-const [workspace, toolchain, core, output] = process.argv.slice(2).map(value => path.resolve(value));
+const [workspace, toolchain, core, output] = process.argv.slice(2, 6).map(value => path.resolve(value));
+const targets = process.argv.slice(6);
+const fullMathlib = targets.length === 0;
 if (!output) throw new Error("Expected workspace, toolchain directory, browser core directory, output directory.");
 
 async function walk(directory, relative = "") {
@@ -78,10 +80,14 @@ async function visit(name) {
 }
 
 // Mathlib's root imports the entire library; verify no Mathlib source was omitted.
-for (const name of ["Mathlib", "Std", "Lean", "Lake"]) await visit(name);
-for (const name of sources.keys()) if (name.startsWith("Mathlib.") && !Object.hasOwn(modules, name)) await visit(name);
+for (const name of fullMathlib ? ["Mathlib", "Std", "Lean", "Lake"] : targets) await visit(name);
+if (fullMathlib) for (const name of sources.keys()) if (name.startsWith("Mathlib.") && !Object.hasOwn(modules, name)) await visit(name);
 await writeFile(path.join(output, "manifest.json"), JSON.stringify({
   format: 1, leanCommit: runtime.leanCommit, mathlibCommit: mathlib.commit,
-  fullMathlib: true, packages: packages.map(({ name, url, rev }) => ({ name, url, rev })), modules,
+  fullMathlib, packages: packages.map(({ name, url, rev }) => ({ name, url, rev })), modules,
 }));
+const licenses = [];
+for (const [name, directory] of [["Mathlib", workspace], ...packages.map(pkg => [pkg.name, path.join(workspace, ".lake/packages", pkg.name, pkg.subDir ?? "")])])
+  licenses.push(`${name}\n${await readFile(path.join(directory, "LICENSE"), "utf8")}`);
+await writeFile(path.join(output, "LICENSES.txt"), licenses.join("\n\n"));
 console.log(`Packaged ${Object.keys(modules).length} modules (${Math.round(compressedBytes / 1024 / 1024)} MiB compressed).`);

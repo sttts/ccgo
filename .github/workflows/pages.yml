@@ -57,12 +57,25 @@ jobs:
       - name: Prepare pinned browser core
         if: steps.mathlib-cache.outputs.cache-hit != 'true'
         run: node web/lean-assets.mjs
+      - name: Cache Mathlib sources and Lake build results
+        if: steps.mathlib-cache.outputs.cache-hit != 'true'
+        id: lake-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: .cache/mathlib
+          key: lake-mathlib-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'scripts/lean/build-mathlib.sh', 'scripts/lean/mathlib.patch', 'scripts/lean/prepare-mathlib.mjs') }}
       - name: Build all Mathlib modules with Lake
         if: steps.mathlib-cache.outputs.cache-hit != 'true'
-        run: bash scripts/lean/build-mathlib.sh "$PWD/.cache/lean32/toolchain" "$RUNNER_TEMP/mathlib"
+        run: bash scripts/lean/build-mathlib.sh "$PWD/.cache/lean32/toolchain" "$PWD/.cache/mathlib"
+      - name: Save Lake build results
+        if: steps.mathlib-cache.outputs.cache-hit != 'true' && steps.lake-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: .cache/mathlib
+          key: ${{ steps.lake-cache.outputs.cache-primary-key }}
       - name: Package complete import catalog and module artifacts
         if: steps.mathlib-cache.outputs.cache-hit != 'true'
-        run: node scripts/lean/package-mathlib.mjs "$RUNNER_TEMP/mathlib" "$PWD/.cache/lean32" web/generated/lean/lib/lean web/generated/lean-assets/modules
+        run: node scripts/lean/package-mathlib.mjs "$PWD/.cache/mathlib" "$PWD/.cache/lean32" web/generated/lean/lib/lean web/generated/lean-assets/modules
       - uses: actions/upload-artifact@v7
         with:
           name: lean-mathlib

@@ -3,3 +3,5 @@
 /web/generated/
 /playwright-report/
 /test-results/
+/.cache/lean32/
+/.cache/mathlib/

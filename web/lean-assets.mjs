@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 export const runtime = JSON.parse(await readFile(path.join(root, "lean-runtime.json"), "utf8"));
+const mathlib = JSON.parse(await readFile(path.join(root, "lean-mathlib.json"), "utf8"));
 
 async function digest(file) {
   const hash = createHash("sha256");
@@ -37,7 +38,7 @@ export async function prepareLeanAssets() {
   const marker = path.join(output, "runtime.json");
   try {
     const saved = JSON.parse(await readFile(marker, "utf8"));
-    if (saved.version === runtime.version && saved.format === 3) return output;
+    if (saved.version === runtime.version && saved.mathlibCommit === mathlib.commit && saved.format === 4) return output;
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
   }
@@ -58,7 +59,7 @@ export async function prepareLeanAssets() {
   execFileSync("tar", ["-czf", path.join(output, "library.tar.gz"), "-C", path.join(generated, "lib/lean"), "."]);
   for (const name of ["Std", "Lean"])
     execFileSync("tar", ["-czf", path.join(output, name + ".tar.gz"), "-C", path.join(generated, "lean-lib"), name, name + ".olean", name + ".ir", name + ".ir.sig"]);
-  await writeFile(marker, JSON.stringify({ version: runtime.version, leanCommit: runtime.leanCommit, format: 3 }));
+  await writeFile(marker, JSON.stringify({ version: runtime.version, leanCommit: runtime.leanCommit, mathlibCommit: mathlib.commit, format: 4 }));
   return output;
 }
 

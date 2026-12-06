@@ -36,10 +36,11 @@ if (proofwidgetsRequires.length !== 1) {
 const requireEnd = source.indexOf('\n', proofwidgetsRequires[0].index) + 1
 const guardPrefix = '  with NameMap.empty.insert `errorOnBuild\n'
 const nextRequire = source.indexOf('\nrequire ', requireEnd)
-if (!source.startsWith(guardPrefix, requireEnd) || nextRequire === -1) {
+if (source.startsWith(guardPrefix, requireEnd) && nextRequire !== -1) {
+  fs.writeFileSync(lakefilePath, source.slice(0, requireEnd) + source.slice(nextRequire + 1))
+} else if (!source.startsWith('require ', requireEnd)) {
   throw new Error('Expected exactly one Mathlib ProofWidgets errorOnBuild guard')
 }
-fs.writeFileSync(lakefilePath, source.slice(0, requireEnd) + source.slice(nextRequire + 1))
 
 const adjustments = {
   schemaVersion: 1,
