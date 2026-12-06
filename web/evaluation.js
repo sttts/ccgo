@@ -104,13 +104,15 @@ export class EvaluationView {
   expand(entry) {
     const source = entry.values
       .map((value, index) =>
-        [
-          `// ${value.name || `Value ${index + 1}`}`,
-          value.formattedValue ?? value.value,
-          "",
-          "// Type",
-          value.formattedType ?? value.type,
-        ].join("\n"),
+        entry.command === "extract"
+          ? (value.formattedValue ?? value.value)
+          : [
+              `// ${value.name || `Value ${index + 1}`}`,
+              value.formattedValue ?? value.value,
+              "",
+              "// Type",
+              value.formattedType ?? value.type,
+            ].join("\n"),
       )
       .join("\n\n");
     this.dialog.showModal();
@@ -172,7 +174,8 @@ export class EvaluationView {
             const type = document.createElement("span");
             type.className = "evaluation-type";
             type.textContent = ` : ${value.type}`;
-            row.append(result, type);
+            row.append(result);
+            if (entry.command !== "extract") row.append(type);
             content.append(row);
           }
           if (!entry.values.length)
@@ -202,10 +205,13 @@ export class EvaluationView {
         node.append(content, actions);
         node.onmousedown = (event) => event.stopPropagation();
         let top = -10000;
-        let height = Math.min(
-          240,
-          18 + Math.max(1, entry.values?.length ?? 1) * 25,
-        );
+        const lines = entry.error
+          ? entry.error.split("\n").length
+          : (entry.values ?? []).reduce(
+              (count, value) => count + value.value.split("\n").length,
+              0,
+            );
+        let height = Math.min(240, 18 + Math.max(1, lines) * 25);
         const id = `ccgo.evaluation.${++this.nextWidget}`;
 
         // Accessible overlays display results; empty view zones reserve their space.
@@ -215,6 +221,7 @@ export class EvaluationView {
           getPosition: () => {
             const layout = this.editor.getLayoutInfo();
             node.style.width = `${layout.contentWidth}px`;
+            node.style.height = `${height}px`;
             node.style.display =
               height > 0 && top + height > 0 && top < layout.height
                 ? "flex"

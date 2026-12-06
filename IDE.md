@@ -156,19 +156,24 @@ workspace; their contents are not embedded in the URL.
 
 ## Evaluate values
 
-Write `term expression` or `eval expression` to keep an output request in the
-source. Results appear automatically below each command when the file opens or
-changes. `term` preserves computation inside function bodies; `eval` normalizes
-them. Both show a value and its type. Commands inside functions use the local
-context at their source position, including the current versions of assigned
-variables. Unknown parameters stay symbolic. Outputs are queries performed
-while inspecting the source; calling a function does not print them again.
+Write `term expression`, `eval expression`, or `extract Name = expression`
+to keep an output request in the source. Results appear automatically below
+each command when the file opens or changes. `term` preserves computation
+inside function bodies; `eval` normalizes them. Both show a value and its type.
+Commands inside functions use the local context at their source position,
+including the current versions of assigned variables. Unknown parameters stay
+symbolic in `term` and `eval`. Outputs are queries performed while inspecting
+the source; calling a function does not print them again.
 
 ```go
 func F(x int) int { return 1 + 2 }
 term F  // Displays a function whose body contains 1 + 2.
 eval F  // Displays a function whose body returns 3.
 ```
+
+`extract` shows proof-erased code without executing the term; it includes
+runtime dependencies and is displayed in the same output widget. Expand it
+to inspect the full program. The intermediate notation is not executable Go.
 
 The commands survive saving and downloading; their output is recomputed.
 Removing a command removes its output. Editing revokes results immediately,

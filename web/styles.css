@@ -1017,6 +1017,7 @@ dialog code {
   font: 700 12px/1 var(--code-font);
 }
 .monaco-editor .evaluation-output {
+  box-sizing: border-box;
   display: flex;
   gap: 8px;
   padding: 8px 12px;

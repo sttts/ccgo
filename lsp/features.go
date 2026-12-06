@@ -171,6 +171,7 @@ func (d *document) completions(offset int) []Completion {
 		add("return", "Return a value", "return ${1:?}", 14, 2)
 		add("term", "Show a value with unreduced function bodies", "term ${1:expression}", 14, 2)
 		add("eval", "Show the normalized value and type", "eval ${1:expression}", 14, 2)
+		add("extract", "Show proof-erased code without running it", "extract ${1:Name} = ${2:expression}", 14, 2)
 	}
 	slices.SortStableFunc(result, func(a, b Completion) int { return strings.Compare(a.SortText, b.SortText) })
 	return result

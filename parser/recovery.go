@@ -113,7 +113,7 @@ func (p *parser) synchronize(start int) {
 			previous := p.tokens[i-1]
 			boundary := previous.kind == token.SEMICOLON || previous.kind == token.RBRACE || t.span.Start.Line > previous.span.End.Line
 			declaration := t.kind == token.TYPE || t.kind == token.VAR || t.kind == token.CONST || t.kind == token.IMPORT || t.kind == token.PACKAGE || t.kind == theoremToken || t.kind == lemmaToken || t.kind == corollaryToken || t.kind == tacticToken || t.kind == externToken
-			if t.kind == token.IDENT && (t.text == "term" || t.text == "eval") {
+			if t.kind == token.IDENT && (t.text == "term" || t.text == "eval" || t.text == "extract") {
 				declaration = true
 			}
 			if t.kind == token.FUNC && p.tokens[i+1].kind == token.IDENT {

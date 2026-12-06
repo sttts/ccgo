@@ -51,7 +51,11 @@ func (d *document) evaluate(start, end int) Evaluation {
 
 func (d *document) formatEvaluation(value interpreter.Evaluation, fallback Range) Evaluation {
 	for i := range value.Values {
-		value.Values[i].FormattedValue = interpreter.Format(value.Values[i].Value)
+		if value.Command == "extract" {
+			value.Values[i].FormattedValue = value.Values[i].Value
+		} else {
+			value.Values[i].FormattedValue = interpreter.Format(value.Values[i].Value)
+		}
 		value.Values[i].FormattedType = interpreter.Format(value.Values[i].Type)
 	}
 	result := Evaluation{URI: d.uri, Version: d.version, Values: value.Values, Error: value.Error, Range: fallback, Command: value.Command}

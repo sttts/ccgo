@@ -2,15 +2,18 @@ package parser
 
 import "go/token"
 
-// Whitespace distinguishes output commands from ordinary term(...) or eval(...) calls.
+// Whitespace distinguishes output commands from ordinary function calls.
 func (p *parser) atOutput() bool {
 	start := p.current()
-	if start.kind != token.IDENT || start.text != "term" && start.text != "eval" {
+	if start.kind != token.IDENT || start.text != "term" && start.text != "eval" && start.text != "extract" {
 		return false
 	}
 	next := p.tokens[p.index+1]
 	if start.span.End.Offset == next.span.Start.Offset {
 		return false
+	}
+	if start.text == "extract" {
+		return next.kind == token.IDENT
 	}
 	return startsType(next.kind) || next.kind == token.INT || next.kind == token.STRING || next.kind == token.CHAR ||
 		next.kind == token.ADD || next.kind == token.SUB || next.kind == token.NOT || next.kind == token.XOR
@@ -18,8 +21,13 @@ func (p *parser) atOutput() bool {
 
 func (p *parser) output() *OutputStmt {
 	start := p.advance()
+	var name string
+	if start.text == "extract" {
+		name = p.expect(token.IDENT).text
+		p.expect(token.ASSIGN)
+	}
 	value := p.expression()
-	return &OutputStmt{Span: Span{Start: start.span.Start, End: value.Range().End}, Command: start.text, Value: value}
+	return &OutputStmt{Span: Span{Start: start.span.Start, End: value.Range().End}, Command: start.text, Name: name, Value: value}
 }
 
 func (p *parser) controlExpression() Expr {
