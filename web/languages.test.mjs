@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { leanCode, leanDependencies, leanDependencyImport, leanHoles, leanPosition, leanRange, sourceLanguage } from "./languages.mjs";
+import { leanCheckedTrivia, leanCode, leanDependencies, leanDependencyImport, leanHoles, leanPosition, leanRange, sourceLanguage } from "./languages.mjs";
 import { newSourceFile, readProject } from "./projects.mjs";
 
 test("Lean coordinates round-trip astral Unicode and CRLF without shifting markers", () => {
@@ -50,4 +50,22 @@ test("Lean import order is transitive, excludes unrelated files and rejects cycl
   const imported = leanDependencyImport(source, { ...files, "Unrelated.lean": "" }, "Main.lean", "Base.lean");
   assert.equal(imported.name, "Logic.Helper");
   assert.deepEqual(imported.range, { start: { line: 2, character: 14 }, end: { line: 2, character: 26 } });
+});
+
+test("closed Lean comments and blank lines are checked independently of an open proof", () => {
+  const source = "-- introduction\n\nexample : True := by\n  sorry -- exercise\n\n  /- nested /- comment -/ -/  \n";
+  const checked = leanCheckedTrivia(source);
+  assert.deepEqual(checked.lines, [0, 1, 4, 5, 6]);
+  assert.deepEqual(checked.ranges[1], { start: { line: 3, character: 7 }, end: { line: 3, character: 19 } });
+  assert(!checked.lines.includes(2));
+  assert(!checked.lines.includes(3));
+});
+
+test("Lean strings and unterminated comments do not acquire checked trivia", () => {
+  const source = '-- valid\r\n#check r#"/- not a comment -/\n\n"#\n/- unfinished\n\n';
+  assert.deepEqual(leanCheckedTrivia(source).lines, [0]);
+  assert.equal(leanCheckedTrivia(source).ranges.length, 1);
+  assert.deepEqual(leanCheckedTrivia('example := \'"\' -- comment\n').ranges[0], {
+    start: { line: 0, character: 14 }, end: { line: 0, character: 25 },
+  });
 });

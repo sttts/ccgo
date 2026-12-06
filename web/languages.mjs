@@ -25,19 +25,25 @@ export function leanRange(source, start, end = start) {
   return { start: first, end: last };
 }
 
-// Preserve offsets while ignoring strings and Lean's nested block comments.
-export function leanCode(source) {
+// One lexical pass supplies imports, holes and independently checked trivia.
+function leanLex(source) {
   const result = source.split("");
+  const trivia = [], comments = [];
+  let closed = true;
   const blank = (start, end) => { for (let i = start; i < end; i++) if (result[i] !== "\n") result[i] = " "; };
   for (let i = 0; i < source.length;) {
     const start = i;
+    const character = source[i] === "'" && !/[\p{L}\p{N}_']/u.test(source[i - 1] ?? "") ? /^'(?:\\(?:u\{[0-9a-fA-F]+\}|.)|[^'\\\r\n])'/u.exec(source.slice(i)) : null;
     const raw = source[i] === "r" && !/[\p{L}\p{N}_']/u.test(source[i - 1] ?? "") ? /^r(#+)?"/.exec(source.slice(i)) : null;
     if (raw) {
       const end = '"' + (raw[1] ?? "");
       const offset = source.indexOf(end, i + raw[0].length);
+      closed = offset >= 0;
       i = offset < 0 ? source.length : offset + end.length;
     } else if (source.startsWith("--", i)) {
       while (i < source.length && source[i] !== "\n") i++;
+      comments.push({ start, end: i });
+      trivia.push({ start, end: i });
     } else if (source.startsWith("/-", i)) {
       let depth = 1;
       i += 2;
@@ -46,16 +52,61 @@ export function leanCode(source) {
         else if (source.startsWith("-/", i)) { depth--; i += 2; }
         else i++;
       }
+      closed = depth === 0;
+      if (closed) { comments.push({ start, end: i }); trivia.push({ start, end: i }); }
+    } else if (/\s/u.test(source[i])) {
+      while (i < source.length && /\s/u.test(source[i])) i++;
+      trivia.push({ start, end: i });
+      continue;
+    } else if (character) {
+      i += character[0].length;
     } else if (source[i] === '"' || source[i] === "«") {
       const end = source[i++] === "«" ? "»" : '"';
+      closed = false;
       while (i < source.length) {
         if (source[i] === "\\" && end === '"') i += 2;
-        else if (source[i++] === end) break;
+        else if (source[i++] === end) { closed = true; break; }
       }
     } else { i++; continue; }
     blank(start, i);
   }
-  return result.join("");
+  return { code: result.join(""), trivia, comments, closed };
+}
+
+export function leanCode(source) {
+  return leanLex(source).code;
+}
+
+// Comments need no proof; whitespace becomes a full-line background only when
+// its entire line is trivia, never just the indentation before unfinished code.
+export function leanCheckedTrivia(source) {
+  const { trivia, comments, closed } = leanLex(source);
+  const intervals = [];
+  for (const range of trivia) {
+    const last = intervals.at(-1);
+    if (last?.end === range.start) last.end = range.end;
+    else intervals.push({ ...range });
+  }
+  const position = offset => {
+    const before = source.slice(0, offset).split("\n");
+    return { line: before.length - 1, character: before.at(-1).length };
+  };
+  const ranges = comments.map(range => {
+    let start = range.start, end = range.end;
+    while (start && /[ \t\r]/.test(source[start - 1])) start--;
+    while (end < source.length && /[ \t\r]/.test(source[end])) end++;
+    return { start: position(start), end: position(end) };
+  });
+  const lines = [];
+  let offset = 0, index = 0;
+  for (const [line, text] of source.split("\n").entries()) {
+    while (index < intervals.length && intervals[index].end < offset) index++;
+    const range = intervals[index];
+    if (text.length ? range?.start <= offset && range.end >= offset + text.length
+      : offset === source.length ? closed : range?.start <= offset && range.end > offset) lines.push(line);
+    offset += text.length + 1;
+  }
+  return { ranges, lines };
 }
 
 export function leanHoles(source) {

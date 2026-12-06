@@ -11,6 +11,27 @@ example (P Q : Prop) (h : P) (f : P → Q) : Q := by
 #eval (fun x : Nat => x + 1) 41
 `;
 
+test("closed Lean comments and blank lines are green around an unfinished proof", async ({ page }, testInfo) => {
+  test.setTimeout(120000);
+  await page.goto("./");
+  await expect(page.locator("#check-status")).toHaveText(tutorialStatus);
+  const source = "-- A closed comment needs no proof.\n\nexample (P : Prop) (h : P) : P := by\n  sorry -- Complete this proof.\n\n/- A nested /- comment -/ is also closed. -/\n";
+  await page.locator("#file-input").setInputFiles({ name: "Comments.lean", mimeType: "text/plain", buffer: Buffer.from(source) });
+  await expect(page.locator("#check-status")).toHaveText("1 open goal", { timeout: 90000 });
+  await cursor(page, 4, 5);
+  await expect(page.locator("#expected-type")).toHaveText("P");
+  const checkedLines = () => page.locator("#editor").evaluate(editor => {
+    const backgrounds = [...editor.querySelectorAll(".ccgo-checked-line")].map(node => node.getBoundingClientRect());
+    return [...editor.querySelectorAll(".line-numbers")].filter(node => backgrounds.some(rect => Math.abs(rect.top - node.getBoundingClientRect().top) < 1)).map(node => Number(node.textContent.trim()));
+  });
+  await expect.poll(checkedLines).toEqual([1, 2, 5, 6, 7]);
+  await page.screenshot({ path: testInfo.outputPath("lean-checked-comments.png") });
+  await page.keyboard.press(`${primary}+a`);
+  await page.keyboard.insertText(source + "/- unfinished\n\n");
+  await expect(page.locator("#check-status")).toContainText("error");
+  await expect.poll(checkedLines).toEqual([1, 2, 5, 6]);
+});
+
 async function cursor(page, line, column) {
   await page.locator("#editor").click();
   await page.keyboard.press("Control+g");

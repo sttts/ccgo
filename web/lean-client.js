@@ -1,5 +1,5 @@
 import runtime from "./lean-runtime.json";
-import { leanDependencies, leanDependencyImport, leanImportEntries, leanImports, leanHoles, leanPosition, leanRange } from "./languages.mjs";
+import { leanCheckedTrivia, leanDependencies, leanDependencyImport, leanImportEntries, leanImports, leanHoles, leanPosition, leanRange } from "./languages.mjs";
 
 const cancelled = () => Object.assign(new Error("Obsolete Lean request."), { code: -32800 });
 let engine;
@@ -238,8 +238,10 @@ export class LeanClient {
       values: [{ value: m.data, type: "" }],
     }));
     const blockedLine = Math.min(Infinity, ...diagnostics.filter(d => d.severity <= 2 || d.code === "hole").map(d => d.range.start.line));
-    const checkedRanges = messages.filter(m => m.kind === "goalsAccomplished").map(m => leanRange(doc.source, m.pos, m.endPos)).filter(range => range.end.line < blockedLine);
-    const checkedLines = checkedRanges.flatMap(range => Array.from({ length: range.end.line - range.start.line + 1 }, (_, i) => range.start.line + i));
+    const trivia = leanCheckedTrivia(doc.source);
+    const proofs = messages.filter(m => m.kind === "goalsAccomplished").map(m => leanRange(doc.source, m.pos, m.endPos)).filter(range => range.end.line < blockedLine);
+    const checkedRanges = [...proofs, ...trivia.ranges];
+    const checkedLines = [...new Set([...trivia.lines, ...proofs.flatMap(range => Array.from({ length: range.end.line - range.start.line + 1 }, (_, i) => range.start.line + i))])];
     return { diagnostics, goals: holes, errors, warnings, outputs, checkedRanges, checkedLines, parseError, checkMillis: result.millis, version: doc.version, pendingImports: dependencies.incomplete };
   }
 
