@@ -96,56 +96,77 @@ func Search(n, base int, steps rec Steps) int {
     }
 }
 
-// Put the two recursive functions together. For nonnegative n and
-// enough fuel, this computes the integer square root.
-func ISqrt(n int) int {
-    return Search(n, 0, BuildSteps(n, 1, stop, fuel))
-}
-
-// BuildSteps produced the powers 64,32,16,8,4,2,1.
-eval ISqrt(N)
-
 // THE PROOF · CERTIFY BOTH BOUNDS
-// FloorRoot(n) says that k*k <= n < (k+1)*(k+1).
-// Eq(bool, comparison, true) is a proof that the comparison
-// computes to true. A plain bool field would not establish that.
-type FloorRoot(n int) struct {
+// RootProof(n) is a dependent pair with a witness k and two proofs
+// of k*k <= n < (k+1)*(k+1).
+type RootProof(n int) struct {
     Witness int
     Lower Eq(bool, Witness * Witness <= n, true)
     Upper Eq(bool, n < (Witness + 1) * (Witness + 1), true)
 }
 
-// Computing a candidate k is not yet a proof. Given n and k, the
-// following function packages the witness and the two required proofs.
-func ProveFloorRoot(n, k int,
-    lower Eq(bool, k * k <= n, true),
-    upper Eq(bool, n < (k + 1) * (k + 1), true),
-) FloorRoot(n) {
-    return FloorRoot(n){Witness: k, Lower: lower, Upper: upper}
+// A search can fail (for example, if n is negative or we run out of
+// fuel). Only the Found alternative carries a proof.
+type RootResult(n int) sum {
+    Found RootProof(n)
+    Failed StepEnd
 }
 
-// For our particular N, ISqrt computes the witness. The checker
-// evaluates both comparisons; each Refl proves the corresponding bound.
-const computed = ProveFloorRoot(N, ISqrt(N),
-    Eq(bool, true, true){Refl: {Value: true}},
-    Eq(bool, true, true){Refl: {Value: true}},
-)
-eval computed
-eval computed.Witness
+// A boolean is not a proof. Decide turns the result of a test into
+// evidence of exactly what it returned. In each branch b is refined
+// to true or false, so Refl can construct the equality proof.
+type Decision(b bool) sum {
+    Yes Eq(bool, b, true)
+    No Eq(bool, b, false)
+}
 
-// Try reducing fuel to NextFuel(noFuel). The search still terminates,
-// but the checker rejects the upper-bound proof.
-//
-// We haven't proved that ISqrt works for EVERY nonnegative n. Can we
-// construct the two proofs from n alone, with an adequate search budget?
-// That is a general correctness theorem, not just a computation.
-// We'll need induction to establish it.
+func Decide(b bool) Decision(b) {
+    return switch b {
+    case true: Decision(b){Yes: Eq(bool, true, true){Refl: {Value: true}}}
+    case false: Decision(b){No: Eq(bool, false, false){Refl: {Value: false}}}
+    }
+}
+
+// Given n alone, compute a candidate and construct both proofs.
+// The local function checks any candidate k; the last line calls
+// it with the candidate produced by BuildSteps and Search.
+func FloorRoot(n int) RootResult(n) {
+    const certify = func(k int) RootResult(n) {
+        return switch Decide(k * k <= n) {
+        case {No: _}: RootResult(n){Failed: StepEnd{}}
+        case {Yes: lower}:
+            switch Decide(n < (k + 1) * (k + 1)) {
+            case {No: _}: RootResult(n){Failed: StepEnd{}}
+            case {Yes: upper}: RootResult(n){Found: {Witness: k, Lower: lower, Upper: upper}}
+            }
+        }
+    }
+
+    return certify(Search(n, 0, BuildSteps(n, 1, stop, fuel)))
+}
+
+const computed = FloorRoot(N)
+eval computed
+eval FloorRoot(200)
+eval FloorRoot(-1)
+
+// The result for -1 is Failed, not a fabricated proof.
+
+// We have not shown that the search always succeeds. Proving that for
+// every nonnegative input with adequate fuel will require induction.
 
 // PROJECT AND COMPUTE
-// term shows the function body. eval unfolds the computation in it.
-// The proof is a dependent pair from which we can project the witness.
+// The successful branch contains a certified witness. Return it,
+// or -1 if the search failed.
+func RootWitness(n int, result RootResult(n)) int {
+    return switch result {
+    case {Found: p}: p.Witness
+    case {Failed: _}: -1
+    }
+}
+
 func Extract() int {
-    return computed.Witness
+    return RootWitness(N, computed)
 }
 
 term Extract
@@ -172,15 +193,16 @@ func PlanFor41() Eq(Steps, steps41, expected41) {
     return ?
 }
 
-// 3. Evaluate ISqrt(41) and prove its result equals 6.
-func SmallSearch() Eq(int, ISqrt(41), 6) {
+// 3. Evaluate the search for 41 and prove its result equals 6.
+func SmallSearch() Eq(int, Search(41, 0, steps41), 6) {
     return ?
 }
 
 // 4. Compute and certify the floor of sqrt(200).
-// Use ISqrt(200) to compute the witness, and prove both bounds.
-func FloorRootOf200() FloorRoot(200) {
-    return FloorRoot(200){
+// Use Search(200, 0, BuildSteps(200, 1, stop, fuel)) to compute
+// the witness, and prove both bounds.
+func FloorRootOf200() RootProof(200) {
+    return RootProof(200){
         Witness: ?,
         Lower:   ?,
         Upper:   ?,
@@ -189,14 +211,14 @@ func FloorRootOf200() FloorRoot(200) {
 
 // After solving, try: eval FloorRootOf200().Witness
 
-// 5. Normalize the extracted function's result, then prove it equals 111.
-func ExtractedValue() Eq(int, Extract(), 111) {
+// 5. Extract the witness for 41 and prove it equals 6.
+func ExtractedValue() Eq(int, RootWitness(41, FloorRoot(41)), 6) {
     return ?
 }
 
 // NORMALIZATION · TWO PROOFS, SAME NORMAL FORM
 // We can construct another proof by supplying the witness directly.
-const direct FloorRoot(N) = FloorRoot(N){
+const direct RootProof(N) = RootProof(N){
     Witness: 111,
     Lower: Eq(bool, true, true){Refl: {Value: true}},
     Upper: Eq(bool, true, true){Refl: {Value: true}},
@@ -206,11 +228,17 @@ eval direct
 
 // Eq compares the entire proof terms. Refl works because both
 // normalize to the same witness and the same equality proofs.
-const sameProof Eq(FloorRoot(N), computed, direct) =
-    Eq(FloorRoot(N), computed, direct){Refl: {Value: direct}}
+const directResult = RootResult(N){Found: direct}
+const sameProof Eq(RootResult(N), computed, directResult) =
+    Eq(RootResult(N), directResult, directResult){Refl: {Value: directResult}}
 
-// 6. Prove the equality the other way around.
-func ReverseSameProof() Eq(FloorRoot(N), direct, computed) {
+// 6. Prove the equality the other way around, this time for 41.
+const directSmall = RootResult(41){Found: {
+    Witness: 6,
+    Lower: Eq(bool, true, true){Refl: {Value: true}},
+    Upper: Eq(bool, true, true){Refl: {Value: true}},
+}}
+func ReverseSameProof() Eq(RootResult(41), directSmall, FloorRoot(41)) {
     return ?
 }
 
@@ -222,11 +250,11 @@ type BelowRoot(n int) struct {
     Bound Eq(bool, Witness * Witness <= n, true)
 }
 
-func ForgetUpper(n int, p FloorRoot(n)) BelowRoot(n) {
+func ForgetUpper(n int, p RootProof(n)) BelowRoot(n) {
     return BelowRoot(n){Witness: p.Witness, Bound: p.Lower}
 }
 
-const first = ForgetUpper(N, computed)
+const first = ForgetUpper(N, direct)
 const other BelowRoot(N) = BelowRoot(N){
     Witness: 110,
     Bound: Eq(bool, true, true){Refl: {Value: true}},
@@ -236,7 +264,7 @@ eval first.Witness
 eval other.Witness
 
 // 7. Read the lower-bound proof out of a certified floor root.
-func RecoverLower(n int, p FloorRoot(n)) Eq(bool, p.Witness * p.Witness <= n, true) {
+func RecoverLower(n int, p RootProof(n)) Eq(bool, p.Witness * p.Witness <= n, true) {
     return ?
 }
 
