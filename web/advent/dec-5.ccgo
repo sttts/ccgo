@@ -120,12 +120,12 @@ type ExistsInt(Holds func(int) Type) struct {
     Evidence Holds(Witness)
 }
 
-type Empty sum {}
-type Not(P Type) = func(P) Empty
+type Falsehood sum {}
+type Negation(P Type) = func(P) Falsehood
 
 func FindWitness(
     Holds func(int) Type,
-    nnExists Not(Not(ExistsInt(Holds))),
+    nnExists Negation(Negation(ExistsInt(Holds))),
 ) ExistsInt(Holds) {
     return ?
 }
