@@ -1,0 +1,18 @@
+{
+  "version": "62b6a22-editor1",
+  "leanCommit": "62b6a2291302d4bbeace37642a066b7510d0145c",
+  "source": "https://github.com/cauli/lean4-wasm-in-browser",
+  "fixture": {
+    "url": "https://github.com/cauli/lean4-wasm-in-browser/releases/download/runtime-62b6a22-editor1/lean-runtime-fixture.tar.gz",
+    "sha256": "a66af27e859464db9849df10ea3bd7aa3b5ee824fbcc7c330fb8cf5931cc5527"
+  },
+  "libraries": {
+    "url": "https://github.com/cauli/lean4-wasm-in-browser/releases/download/runtime-62b6a22-compact1/pages-assets-62b6a22-compact1.tar.gz",
+    "sha256": "e0c1ae4d40fd5c4da18d4a38e254e8adef603b855757daff103659a4b80c9a39"
+  },
+  "files": {
+    "lean.js": "f3d89857512c60a330b06cc87acc10e24b0c9d54d0986195509c5ed95d57e3ac",
+    "lean.wasm": "daffa90d2e0757c2c728981c806854fa7298943bacfb2cfc49b2c389b4fdeeda",
+    "snapshots/init.snap": "ac2a7b624b6c66dffa9972a5d567451bb2b30263fbef9857eef44df76dc0d83e"
+  }
+}

@@ -433,6 +433,12 @@ npm run build
 npm run preview
 ```
 
+The first build also downloads the pinned Lean browser runtime and library
+archives (about 1.2 GB of build input). Generated Lean assets are cached under
+`web/generated/` and are included in the static site. GitHub Actions caches
+the prepared assets; no WASM or generated libraries are committed. The IDE
+downloads Lean only when a `.lean` file is opened. See [Lean files](IDE.md#lean-4-files).
+
 The preview is served at <http://127.0.0.1:4173/ccgo/>. The build generates
 the WASM checker and static assets in `dist/`; generated files are ignored
 by Git. GitHub Actions runs the Go and browser tests, builds the site and

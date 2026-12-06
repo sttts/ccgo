@@ -93,6 +93,14 @@ const hasManifest = folder => folder.children.some(child => child.label === "ccg
 export function documentModule(workspace, id) {
   const root = workspaceTree(workspace), file = documentNode(root, id);
   if (!file) return null;
+  if (file.label.endsWith(".lean")) {
+    const doc = workspace.documents[id], folders = treeFolders(root);
+    const config = folders.filter(node => node.children.some(child => ["lean-toolchain", "lakefile.lean", "lakefile.toml"].includes(child.label)) && (!node.path || file.path.startsWith(node.path + "/")))
+      .sort((a, b) => b.path.length - a.path.length)[0];
+    const folder = config ?? folders.find(node => doc.projectId && node.projectId === doc.projectId && !node.prefix) ?? documentFolder(root, id);
+    const files = Object.fromEntries(folderEntries(workspace, folder).filter(entry => entry.name.endsWith(".lean")).map(entry => [entry.name.slice(folder.label.length + 1), entry.source]));
+    return { path: folder.path, files, filename: file.path.slice(folder.path ? folder.path.length + 1 : 0) };
+  }
   const folder = treeFolders(root).filter(node => hasManifest(node) && (!node.path || file.path.startsWith(node.path + "/")))
     .sort((a, b) => b.path.length - a.path.length)[0];
   if (!folder) return null;

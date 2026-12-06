@@ -141,6 +141,39 @@ public Monaco and browser APIs. Results appear in view zones and overlay
 widgets. Expanded evaluation results use a read-only Monaco editor; formatted
 values and types preserve literal contents and dependent type applications.
 
+## Lean browser service
+
+`.lean` models use the same published Monaco package as ccgo. `lean-language.js`
+registers their tokenizer and Unicode completions. `LeanClient` translates
+Lean diagnostics, hover, completions and goal information into the existing
+revision protocol and inspector. Lean positions count Unicode code points;
+the adapter converts them to UTF-16. Results for replaced clients or document
+versions cannot update the current inspector. Syntax failures suppress goal
+queries because the WASM editor API may retain an earlier incomplete info tree.
+
+`lean.worker.js` hosts the pinned distribution from
+[cauli/lean4-wasm-in-browser](https://github.com/cauli/lean4-wasm-in-browser).
+One resident instance handles interactive checks and position queries. A
+separate, short-lived instance runs Lean's normal CLI to generate real `.olean`
+artifacts for local dependencies. Dependency order is computed from workspace
+imports; unrelated files are not built. Compiled artifacts are cached by source
+and dependencies. A changed dependency or project creates a fresh resident
+instance, preventing an old import-set environment from accepting stale code.
+
+`lean-runtime.json` pins the binary, its paired Init snapshot and library
+archives. `lean-assets.mjs` verifies SHA-256 before extraction and prepares the
+slim runtime, compressed snapshot, core library and optional Std/Lean packs.
+Only generated build artifacts contain these files. Browser cache keys include
+the pinned runtime version. The browser library and native files under
+`correctness/` have separate builds; native `.olean` files are not reused as
+WASM artifacts.
+
+`lean-isolation.js` supplies COOP/COEP within the site's service-worker scope,
+allowing the pthread runtime to run on GitHub Pages. It is registered lazily
+when Lean is first opened. The workspace must save successfully before the
+single reload; failure leaves the editable file in place. The service worker
+does not provide an offline copy of the complete IDE.
+
 ## Static site and validation
 
 The site bundles HTML, CSS, JavaScript, the matching Go runtime support and

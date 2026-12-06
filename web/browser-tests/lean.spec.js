@@ -1,0 +1,185 @@
+import { test, expect } from "@playwright/test";
+import { tutorialStatus } from "./fixtures.mjs";
+
+const primary = process.platform === "darwin" ? "Meta" : "Control";
+
+const exercise = `theorem identity (P : Prop) (h : P) : P := h
+
+example (P Q : Prop) (h : P) (f : P → Q) : Q := by
+  sorry
+
+#eval (fun x : Nat => x + 1) 41
+`;
+
+async function cursor(page, line, column) {
+  await page.locator("#editor").click();
+  await page.keyboard.press("Control+g");
+  await page.keyboard.insertText(`${line}:${column}`);
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".quick-input-widget")).toBeHidden();
+  await expect(page.locator("#cursor-position")).toHaveText(`Ln ${line}, Col ${column}`);
+  await page.getByRole("textbox", { name: "Lean 4 source editor", exact: true }).focus();
+}
+
+test("real Lean checks, shows hypotheses, closes a proof and retains its file", async ({ page }, testInfo) => {
+  test.setTimeout(120000);
+  await page.goto("./");
+  await expect(page.locator("#check-status")).toHaveText(tutorialStatus);
+  await page.locator("#file-input").setInputFiles({ name: "Exercise.lean", mimeType: "text/plain", buffer: Buffer.from(exercise) });
+  await expect(page.locator("#filename")).toHaveText("Exercise.lean");
+  await expect(page.locator("#check-status")).toHaveText("1 open goal", { timeout: 90000 });
+  await cursor(page, 4, 5);
+  await expect(page.locator("#expected-type")).toHaveText("Q");
+  const local = page.locator('[data-context-kind="local"]');
+  await expect(local.locator(".binding-name")).toHaveText(["P", "Q", "h", "f"]);
+  await expect(local.locator(".binding-type")).toHaveText(["Prop", "Prop", "P", "P → Q"]);
+  await expect(page.locator(".evaluation-output")).toContainText("42");
+  await expect(page.locator(".ccgo-goal-glyph")).not.toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("lean-local-context.png") });
+
+  // Use editor input so a stale checked revision cannot satisfy the assertion.
+  await page.locator("#editor").click();
+  await page.keyboard.press(`${primary}+a`);
+  await page.keyboard.insertText(exercise.replace("sorry", "exact f h"));
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await expect(page.locator("#goal-count")).toHaveText("0");
+  await expect(page.locator(".ccgo-goal-glyph")).toHaveCount(0);
+  await page.getByRole("tab", { name: "tutorial.ccgo", exact: true }).click();
+  await expect(page.locator("#check-status")).toHaveText(tutorialStatus);
+  await page.getByRole("tab", { name: "Exercise.lean", exact: true }).click();
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await page.reload();
+  await expect(page.locator("#filename")).toHaveText("Exercise.lean");
+  await expect(page.locator("#check-status")).toHaveText("Checked", { timeout: 90000 });
+});
+
+test("new Lean files retain their extension and use Lean starter text", async ({ page }) => {
+  test.setTimeout(120000);
+  await page.goto("./");
+  await expect(page.locator("#check-status")).toHaveText(tutorialStatus);
+  await page.getByRole("button", { name: "Select root folder" }).click();
+  await page.getByRole("button", { name: "New file", exact: true }).click();
+  await page.locator("#new-filename").fill("Proof.lean");
+  await expect(page.locator("#new-file-path")).toHaveText("/Proof.lean");
+  await page.getByRole("button", { name: "Create file", exact: true }).click();
+  await expect(page.locator("#filename")).toHaveText("Proof.lean");
+  await expect(page.locator("#check-status")).toHaveText("1 open goal", { timeout: 90000 });
+});
+
+test("Lean loads Std on demand and keeps diagnostics and Unicode markers on the current revision", async ({ page }) => {
+  test.setTimeout(180000);
+  await page.goto("./");
+  await expect(page.locator("#check-status")).toHaveText(tutorialStatus);
+  await page.locator("#file-input").setInputFiles({ name: "Standard.lean", mimeType: "text/plain", buffer: Buffer.from("import Std\n#check Std.HashMap\n#eval 40 + 2\n") });
+  await expect(page.locator("#check-status")).toHaveText("Checked", { timeout: 120000 });
+  await expect(page.locator(".evaluation-output")).toHaveCount(2);
+  await expect(page.locator(".evaluation-output").first()).toContainText("Std.HashMap");
+  await expect(page.locator(".evaluation-output").last()).toContainText("42");
+  await page.locator("#editor").click();
+  await page.keyboard.press(`${primary}+a`);
+  await page.keyboard.insertText("example (𝒫 : Prop) (h : 𝒫) : 𝒫 := by\n  sorry\n");
+  await expect(page.locator("#check-status")).toHaveText("1 open goal");
+  await cursor(page, 2, 5);
+  await expect(page.locator('[data-context-kind="local"] .binding-name')).toHaveText(["𝒫", "h"]);
+  await page.keyboard.press(`${primary}+a`);
+  await page.keyboard.insertText("example : Nat := True\n");
+  await expect(page.locator("#check-status")).toHaveText("1 error");
+  await expect(page.locator("#problem-list")).toContainText(/type mismatch/i);
+  await expect(page.locator("#context-count")).toHaveText("0");
+  await page.keyboard.press(`${primary}+a`);
+  await page.keyboard.insertText("example : True := by\n  exact\n");
+  await expect(page.locator("#check-status")).toHaveText("1 error");
+  await expect(page.locator("#problem-list")).toContainText("unexpected end of input");
+  await expect(page.locator("#context-count")).toHaveText("0");
+  await page.keyboard.press(`${primary}+a`);
+  await page.keyboard.insertText("example : True := by\n  exact True.intro\n");
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await page.keyboard.press(`${primary}+a`);
+  await page.keyboard.insertText("import Lean\n#check Lean.Expr\n");
+  await expect(page.locator("#check-status")).toHaveText("Checked", { timeout: 90000 });
+  await expect(page.locator(".evaluation-output")).toContainText("Lean.Expr");
+});
+
+test("Lean hover, symbol completions and Unicode input use the published Monaco APIs", async ({ page }) => {
+  test.setTimeout(120000);
+  await page.goto("./");
+  await expect(page.locator("#check-status")).toHaveText(tutorialStatus);
+  await page.locator("#file-input").setInputFiles({ name: "Completions.lean", mimeType: "text/plain", buffer: Buffer.from("#check Nat.suc\n") });
+  await expect(page.locator("#check-status")).toHaveText("1 error", { timeout: 90000 });
+  await cursor(page, 1, 15);
+  await page.keyboard.press("Control+Space");
+  await expect(page.locator(".suggest-widget.visible")).toBeVisible();
+  await expect(page.locator(".suggest-widget.visible")).toContainText("succ");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await expect(page.locator(".evaluation-output")).toContainText("Nat.succ");
+  await cursor(page, 1, 13);
+  await page.keyboard.press(`${primary}+k`);
+  await page.keyboard.press(`${primary}+i`);
+  await expect(page.locator(".monaco-hover:not(.hidden)")).toContainText("Nat.succ");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press(`${primary}+a`);
+  await page.keyboard.insertText("#check \\forall");
+  await page.keyboard.press("Control+Space");
+  await expect(page.locator(".suggest-widget.visible")).toContainText("∀");
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#editor")).toContainText("∀");
+});
+
+test("enabling Lean does not reload and lose an unsaved file when storage is full", async ({ page }) => {
+  await page.goto("./");
+  await expect(page.locator("#check-status")).toHaveText(tutorialStatus);
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key, value) {
+      if (key === "ccgo.workspace.v2") throw new DOMException("Storage full", "QuotaExceededError");
+      return original.call(this, key, value);
+    };
+  });
+  await page.locator("#file-input").setInputFiles({ name: "Unsaved.lean", mimeType: "text/plain", buffer: Buffer.from(exercise) });
+  await expect(page.locator("#error-banner")).toBeVisible();
+  await expect(page.locator("#error-message")).toContainText("Save or download your files");
+  await expect(page.locator("#filename")).toHaveText("Unsaved.lean");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  expect((await download).suggestedFilename()).toBe("Unsaved.lean");
+});
+
+test("local Lean imports are compiled by Lean and edits replace cached modules", async ({ page }) => {
+  test.setTimeout(240000);
+  await page.goto("./");
+  await expect(page.locator("#check-status")).toHaveText(tutorialStatus);
+  await page.locator("#file-input").setInputFiles([
+    { name: "Main.lean", mimeType: "text/plain", buffer: Buffer.from("import Helper\n#eval answer\n") },
+    { name: "Helper.lean", mimeType: "text/plain", buffer: Buffer.from("import Std\ndef answer : Nat := 42\n") },
+  ]);
+  await expect(page.locator("#check-status")).toHaveText("Checked", { timeout: 180000 });
+  await expect(page.locator(".evaluation-output")).toContainText("42");
+  await cursor(page, 1, 10);
+  await page.keyboard.press("F12");
+  await expect(page.locator("#filename")).toHaveText("Helper.lean");
+  await expect(page.locator("#check-status")).toHaveText("Checked", { timeout: 90000 });
+  await page.locator("#editor").click();
+  await page.keyboard.press(`${primary}+a`);
+  await page.keyboard.insertText("import Std\ndef answer : Nat := 43\n");
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await page.getByRole("tab", { name: "Main.lean", exact: true }).click();
+  await expect(page.locator("#check-status")).toHaveText("Checked", { timeout: 180000 });
+  await expect(page.locator(".evaluation-output")).toContainText("43");
+  await page.locator("#editor").click();
+  await page.keyboard.press(`${primary}+a`);
+  await page.keyboard.insertText("import Helper\n#check answer\n");
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await page.getByRole("tab", { name: "Helper.lean", exact: true }).click();
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await page.locator("#editor").click();
+  await page.keyboard.press(`${primary}+a`);
+  await page.keyboard.insertText("def answer : Nat := by\n  sorry\n");
+  await expect(page.locator("#check-status")).toHaveText("1 open goal");
+  await page.getByRole("tab", { name: "Main.lean", exact: true }).click();
+  await expect(page.locator("#check-status")).toHaveText("1 incomplete dependency", { timeout: 90000 });
+  await expect(page.locator("#problem-list")).toContainText("contains an unfinished Lean proof");
+  await page.getByRole("button", { name: /Open \? goal.*Helper.lean/ }).click();
+  await expect(page.locator("#filename")).toHaveText("Helper.lean");
+  await expect(page.locator("#expected-type")).toHaveText("Nat");
+});

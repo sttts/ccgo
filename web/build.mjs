@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
+import { prepareLeanAssets, runtime } from "./lean-assets.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const generated = path.join(root, "web/generated");
@@ -41,6 +42,10 @@ await build({
   worker: { format: "es" },
 });
 await writeFile(path.join(root, "dist/.nojekyll"), "");
+const leanAssets = await prepareLeanAssets();
+await cp(leanAssets, path.join(root, "dist/lean", runtime.version), { recursive: true });
+for (const name of ["lean.worker.js", "lean-isolation.js"])
+  await copyFile(path.join(root, "web", name), path.join(root, "dist", name));
 let goLicense;
 for (const directory of [goroot, path.dirname(goroot)]) {
   try {
@@ -63,6 +68,7 @@ for (const [name, file] of [
   );
 }
 notices.push(`Go WebAssembly runtime\n${goLicense}`);
+notices.push(`Lean 4 and its WASM bridge\nhttps://github.com/leanprover/lean4\nhttps://github.com/cauli/lean4-wasm-in-browser\n${await readFile(path.join(root, "web/LEAN-LICENSE.txt"), "utf8")}`);
 await writeFile(
   path.join(root, "dist/THIRD_PARTY_NOTICES.txt"),
   notices.join("\n\n"),

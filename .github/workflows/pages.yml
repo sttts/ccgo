@@ -47,6 +47,11 @@ jobs:
         run: env -i PATH="$PATH" GOCACHE="$(go env GOCACHE)" GOPATH="$(go env GOPATH)" GOOS=js GOARCH=wasm go test -exec="$(go env GOROOT)/lib/wasm/go_js_wasm_exec" ./core ./tactic ./typecheck -run 'ContextualGoals|LeanGo|Registry'
       - run: go vet ./...
       - run: npm test
+      - name: Cache pinned Lean browser assets
+        uses: actions/cache@v5
+        with:
+          path: web/generated/lean-assets
+          key: lean-browser-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-assets.mjs') }}
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser

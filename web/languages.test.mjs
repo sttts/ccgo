@@ -1,0 +1,53 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { leanCode, leanDependencies, leanDependencyImport, leanHoles, leanPosition, leanRange, sourceLanguage } from "./languages.mjs";
+import { newSourceFile, readProject } from "./projects.mjs";
+
+test("Lean coordinates round-trip astral Unicode and CRLF without shifting markers", () => {
+  const source = "-- 𝒫\r\nexample (𝒫 : Prop) : 𝒫 := sorry\r\n";
+  const start = { line: 1, character: source.split("\n")[1].indexOf("sorry") };
+  const lean = leanPosition(source, start);
+  assert.equal(lean.column, start.character - 2);
+  assert.deepEqual(leanRange(source, lean, { ...lean, column: lean.column + 5 }), { start, end: { ...start, character: start.character + 5 } });
+});
+
+test("Lean holes ignore nested comments, strings and escaped identifiers", () => {
+  const source = '-- sorry\n/- outer /- ?_ -/ sorry -/\n#check "sorry \\" ?_"\n#check «sorry»\nexample : True := by\n  sorry\nexample : True := ?_\n';
+  const holes = leanHoles(source);
+  assert.equal(leanCode(source).length, source.length);
+  assert.deepEqual(holes.map(range => range.start.line), [5, 6]);
+  assert.equal(holes[0].end.character - holes[0].start.character, 5);
+  assert.equal(holes[1].end.character - holes[1].start.character, 2);
+});
+
+test("Lean creation and folder import do not require or fabricate ccgo modules", async () => {
+  const created = newSourceFile({}, "Logic/Identity.lean");
+  assert.equal(created.name, "Logic/Identity.lean");
+  assert.match(created.source, /^-- Lean 4/);
+  assert.doesNotMatch(created.source, /package /);
+  const files = await readProject([
+    { webkitRelativePath: "proof/Main.lean", size: 10, text: async () => "#check Nat" },
+    { webkitRelativePath: "proof/lean-toolchain", size: 8, text: async () => "lean-pin" },
+    { webkitRelativePath: "proof/.lake/build/Bad.lean", size: 1, text: async () => "bad" },
+  ]);
+  assert.deepEqual(files, { "Main.lean": "#check Nat", "lean-toolchain": "lean-pin" });
+  assert.equal(sourceLanguage("Main.lean"), "lean");
+  assert.equal(sourceLanguage("lean-toolchain"), "plaintext");
+  assert.equal(sourceLanguage("ccgo.mod"), "ccgo-module");
+});
+
+test("Lean import order is transitive, excludes unrelated files and rejects cycles", () => {
+  const files = {
+    "Main.lean": "import Logic.Helper\n#check answer",
+    "Logic/Helper.lean": "import Std Base\ndef answer := base",
+    "Base.lean": "def base : Nat := 42",
+    "Unrelated.lean": "import Does.Not.Exist",
+  };
+  assert.deepEqual(leanDependencies(files, files["Main.lean"], "Main.lean").map(module => module.filename), ["Base.lean", "Logic/Helper.lean"]);
+  assert.throws(() => leanDependencies({ ...files, "Base.lean": "import Main" }, files["Main.lean"], "Main.lean"), /Cyclic Lean import/);
+  assert.deepEqual(leanHoles('def sorryName := r#""sorry" ?_"#\ndef sorry\' := "admit"'), []);
+  const source = "-- import Base\nimport Unrelated\npublic import Logic.Helper\n";
+  const imported = leanDependencyImport(source, { ...files, "Unrelated.lean": "" }, "Main.lean", "Base.lean");
+  assert.equal(imported.name, "Logic.Helper");
+  assert.deepEqual(imported.range, { start: { line: 2, character: 14 }, end: { line: 2, character: 26 } });
+});
