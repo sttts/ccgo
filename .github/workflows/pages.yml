@@ -66,12 +66,20 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: .cache/mathlib
-          key: lake-mathlib-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'scripts/lean/build-mathlib.sh', 'scripts/lean/mathlib.patch', 'scripts/lean/prepare-mathlib.mjs') }}
+          key: lake-mathlib-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'scripts/lean/build-toolchain.sh') }}-${{ hashFiles('scripts/lean/build-mathlib.sh', 'scripts/lean/mathlib.patch', 'scripts/lean/prepare-mathlib.mjs') }}
+          restore-keys: |
+            lake-mathlib-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'scripts/lean/build-toolchain.sh') }}-
+      - name: Restore cached source before applying compatibility patches
+        if: steps.mathlib-cache.outputs.cache-hit != 'true' && steps.lake-cache.outputs.cache-matched-key != ''
+        run: |
+          if git -C .cache/mathlib rev-parse --verify HEAD >/dev/null 2>&1; then
+            git -C .cache/mathlib restore --source=HEAD --worktree -- .
+          fi
       - name: Build all Mathlib modules with Lake
         if: steps.mathlib-cache.outputs.cache-hit != 'true'
         run: bash scripts/lean/build-mathlib.sh "$PWD/.cache/lean32/toolchain" "$PWD/.cache/mathlib"
       - name: Save Lake build results
-        if: steps.mathlib-cache.outputs.cache-hit != 'true' && steps.lake-cache.outputs.cache-hit != 'true'
+        if: always() && steps.mathlib-cache.outputs.cache-hit != 'true' && steps.lake-cache.outcome == 'success' && steps.lake-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: .cache/mathlib
@@ -85,8 +93,7 @@ jobs:
           path: web/generated/lean-assets
           if-no-files-found: error
 
-  build:
-    needs: mathlib
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -119,6 +126,21 @@ jobs:
         run: env -i PATH="$PATH" GOCACHE="$(go env GOCACHE)" GOPATH="$(go env GOPATH)" GOOS=js GOARCH=wasm go test -exec="$(go env GOROOT)/lib/wasm/go_js_wasm_exec" ./core ./tactic ./typecheck -run 'ContextualGoals|LeanGo|Registry'
       - run: go vet ./...
       - run: npm test
+
+  build:
+    needs: [test, mathlib]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
       - name: Download pinned Lean and Mathlib browser assets
         uses: actions/download-artifact@v8
         with:
