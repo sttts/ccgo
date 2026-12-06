@@ -1,0 +1,428 @@
+// Advent of Proofs · Dec 8
+// Can we throw away our proofs?
+//
+//      +---------+-------------+-------------+
+//      | witness | lower proof | upper proof |   checked program
+//      +---------+-------------+-------------+
+//          |          \             /
+//          |           \   Prop    /
+//          |            v         v
+//          |           [  erase  ]
+//          v
+//      +---------+
+//      | witness |                               runtime program
+//      +---------+
+//
+// term shows the proof-carrying program. eval runs it.
+// extract names the Go-like intermediate program after proof erasure.
+// This is not a native Go backend: sum types, for example, remain.
+// Click a ? to see the proof goal and values available to you.
+
+package advent
+
+// PROP · A UNIVERSE FOR PROOFS
+// Until yesterday, we declared equality in Type. Today it lives in Prop.
+// The equality of two data values is a proposition, not runtime data.
+type EqP(T Type; a T, b T) = Prop sum {
+    Refl struct { Value T } -> EqP(T, Value, Value)
+}
+
+// The record still lives in Type. Its second field lives in Prop.
+// Only the witness needs to survive extraction.
+type Doubled(n int) struct {
+    Witness int
+    Proof EqP(int, Witness, n + n)
+}
+
+func DoubleWithEvidence(n int) Doubled(n) {
+    return Doubled(n){
+        Witness: n + n,
+        Proof: EqP(int, n + n, n + n){Refl: {Value: n + n}},
+    }
+}
+
+term DoubleWithEvidence
+eval DoubleWithEvidence(7)
+extract Double = DoubleWithEvidence
+
+// A proof can also be a function parameter. Its type makes a promise
+// about n; the value of that proof cannot affect our arithmetic.
+func IncrementNonnegative(n int, p EqP(bool, 0 <= n, true)) int {
+    return n + 1
+}
+
+term IncrementNonnegative
+extract Increment = IncrementNonnegative
+
+// YOUR TURN · DATA AND PROOFS
+// 1. Return the triple of n and the equality that certifies it.
+type Tripled(n int) struct {
+    Witness int
+    Proof EqP(int, Witness, n + n + n)
+}
+
+func TripleWithEvidence(n int) Tripled(n) {
+    return Tripled(n){
+        Witness: ?,
+        Proof: ?,
+    }
+}
+
+// After solving: try eval TripleWithEvidence(7), then
+// extract Triple = TripleWithEvidence
+
+// 2. Take a proof as an argument, but return the data n unchanged.
+func KeepNonnegative(n int, p EqP(bool, 0 <= n, true)) int {
+    return ?
+}
+
+// After solving: extract Keep = KeepNonnegative
+
+// WHY CAN WE ERASE PROOFS? · FIRST, A SUM TYPE
+// Both constructors carry only a proof of Truth. But Choice itself
+// lives in Type, so its tag is observable computational information.
+type Truth = Prop struct {}
+
+type Choice sum {
+    Left Truth
+    Right Truth
+}
+
+func ReadChoice(c Choice) bool {
+    switch c {
+    case {Left: _}: return true
+    case {Right: _}: return false
+    }
+}
+
+const leftChoice = Choice{Left: Truth{}}
+const rightChoice = Choice{Right: Truth{}}
+eval ReadChoice(leftChoice)
+eval ReadChoice(rightChoice)
+extract ReadTag = ReadChoice
+
+// Now change ONLY the universe. OrTruth represents True or True.
+// Both constructors prove this very same proposition.
+type OrTruth = Prop sum {
+    Left Truth
+    Right Truth
+}
+
+const leftProof = OrTruth{Left: Truth{}}
+const rightProof = OrTruth{Right: Truth{}}
+
+// Equality between proofs: the parameter P is a Prop, not a Type.
+type ProofEq(P Prop; a P, b P) = Prop sum {
+    Refl struct { Value P } -> ProofEq(P, Value, Value)
+}
+
+// Refl is accepted even though we used different constructors.
+// Two inhabitants of the same proposition are definitionally equal.
+const sameOr ProofEq(OrTruth, leftProof, rightProof) =
+    ProofEq(OrTruth, leftProof, leftProof){Refl: {Value: leftProof}}
+
+term sameOr
+extract OrProof = leftProof
+
+// Can we do the same switch as ReadChoice? Uncomment to try it,
+// then comment it again. The checker must reject this function:
+//
+// func ReadOr(c OrTruth) bool {
+//     switch c {
+//     case {Left: _}: return true
+//     case {Right: _}: return false
+//     }
+// }
+//
+// leftProof ≡ rightProof, so ReadOr(leftProof) would have to be
+// definitionally equal to ReadOr(rightProof). That would say
+// true ≡ false. We cannot let the proof's tag control data.
+// Eliminating this disjunction into another proposition is fine.
+
+// YOUR TURN · ELIMINATION
+// 3. Switch on ordinary data. Return the opposite boolean from ReadChoice.
+func ReverseChoice(c Choice) bool {
+    switch c {
+    case {Left: _}: return ?
+    case {Right: _}: return ?
+    }
+}
+
+// After solving: extract ReverseTag = ReverseChoice
+
+// 4. A switch on a proposition may return a proof. Each branch has
+// a proof of Truth in scope. Use it, rather than building a new one.
+func OrToTruth(p OrTruth) Truth {
+    switch p {
+    case {Left: t}: return ?
+    case {Right: t}: return ?
+    }
+}
+
+// 5. Prove the equality of the two proofs the other way around.
+func ReverseOrEquality() ProofEq(OrTruth, rightProof, leftProof) {
+    return ?
+}
+
+// EXISTENCE · NOW HIDE THE WITNESS
+// Both 110 and 111 have squares no greater than 12345.
+// Below is a Type-valued dependent pair: its witness remains data.
+type Below(n int) struct {
+    Witness int
+    Bound EqP(bool, Witness * Witness <= n, true)
+}
+
+const dataA = Below(12345){
+    Witness: 110,
+    Bound: EqP(bool, true, true){Refl: {Value: true}},
+}
+const dataB = Below(12345){
+    Witness: 111,
+    Bound: EqP(bool, true, true){Refl: {Value: true}},
+}
+
+func ReadBelow(n int, p Below(n)) int {
+    return p.Witness
+}
+
+eval ReadBelow(12345, dataA)
+eval ReadBelow(12345, dataB)
+extract ReadWitness = ReadBelow
+
+// Distinct data cannot be equal. No equality constructor matches.
+type NoProof = Prop sum {}
+
+func DifferentData(eq EqP(Below(12345), dataA, dataB)) NoProof {
+    switch eq {}
+}
+
+// The exact same fields, but the entire dependent pair now lives
+// in Prop: there exists an integer k with k*k <= n.
+type ExistsBelow(n int) = Prop struct {
+    Witness int
+    Bound EqP(bool, Witness * Witness <= n, true)
+}
+
+const proofA = ExistsBelow(12345){
+    Witness: 110,
+    Bound: EqP(bool, true, true){Refl: {Value: true}},
+}
+const proofB = ExistsBelow(12345){
+    Witness: 111,
+    Bound: EqP(bool, true, true){Refl: {Value: true}},
+}
+
+const sameExists ProofEq(ExistsBelow(12345), proofA, proofB) =
+    ProofEq(ExistsBelow(12345), proofA, proofA){Refl: {Value: proofA}}
+
+term sameExists
+extract ExistenceProof = proofA
+
+// The entire existence proof can be erased, including the witness.
+// Uncomment to see why we cannot read that witness into Type:
+//
+// func ReadExists(n int, p ExistsBelow(n)) int {
+//     return p.Witness
+// }
+//
+// Otherwise proofA ≡ proofB would imply 110 ≡ 111.
+
+// YOUR TURN · EXISTENCE
+// 6. Forget the computational witness by turning a dependent pair
+// into a proof of the existence statement. Fill both fields.
+func ForgetBelow(n int, p Below(n)) ExistsBelow(n) {
+    return ExistsBelow(n){
+        Witness: ?,
+        Bound: ?,
+    }
+}
+
+// After solving: extract Forget = ForgetBelow
+// This whole proof-valued function has no runtime code.
+
+// 7. Reverse the equality of the two existential proofs.
+func ReverseExistsEquality() ProofEq(ExistsBelow(12345), proofB, proofA) {
+    return ?
+}
+
+// DEC 7 REVISITED · EXTRACT THE CERTIFIED ROOT SEARCH
+// The following is the same mathematical search and proof from Dec 7,
+// now with proof fields and proof arguments in Prop. The natural
+// numbers still live in Type. Fresh names keep this file self-contained.
+//
+// You don't need to read all the arithmetic again. Look for BoundsP,
+// NarrowedP, RootData, ProveRootP, and the extract command at the bottom.
+type Natural sum {
+    Zero struct{}
+    Succ Natural
+}
+
+const zeroN = Natural{Zero: {}}
+func SuccN(n Natural) Natural { return Natural{Succ: n} }
+const oneN = SuccN(zeroN)
+const twoN = SuccN(oneN)
+const threeN = SuccN(twoN)
+const fourN = SuccN(threeN)
+const fiveN = SuccN(fourN)
+
+func NatValue(n rec Natural) int {
+    return switch n {
+    case {Zero: _}: 0
+    case {Succ: p}: 1 + NatValue(p)
+    }
+}
+
+func AddN(a rec Natural, b Natural) Natural {
+    return switch a {
+    case {Zero: _}: b
+    case {Succ: p}: SuccN(AddN(p, b))
+    }
+}
+
+func MulN(a rec Natural, b Natural) Natural {
+    return switch a {
+    case {Zero: _}: zeroN
+    case {Succ: p}: AddN(b, MulN(p, b))
+    }
+}
+
+func SquareN(a Natural) Natural { return MulN(a, a) }
+
+func LeN(a rec Natural, b Natural) bool {
+    return switch a {
+    case {Zero: _}: true
+    case {Succ: p}:
+        switch b {
+        case {Zero: _}: false
+        case {Succ: q}: LeN(p, q)
+        }
+    }
+}
+
+// The arithmetic lemmas produce proofs in Prop.
+func CongP(A Type, B Type, f func(A) B, a A, b A, eq EqP(A, a, b)) EqP(B, f(a), f(b)) {
+    switch eq {
+    case {Refl: {Value: v}}:
+        return EqP(B, f(v), f(v)){Refl: {Value: f(v)}}
+    }
+}
+
+func AddAssocP(a rec Natural, b Natural, c Natural) EqP(Natural, AddN(AddN(a, b), c), AddN(a, AddN(b, c))) {
+    switch a {
+    case {Zero: _}:
+        return EqP(Natural, AddN(b, c), AddN(b, c)){Refl: {Value: AddN(b, c)}}
+    case {Succ: p}:
+        const ih = AddAssocP(p, b, c)
+        return CongP(Natural, Natural, SuccN, AddN(AddN(p, b), c), AddN(p, AddN(b, c)), ih)
+    }
+}
+
+// This entire function builds a proof in Prop. Its runtime code is empty.
+extract Associativity = AddAssocP
+
+// Like Choice above, DecisionP MUST stay in Type: the branch tag
+// determines the next candidate. Only its equality proofs disappear.
+type DecisionP(b bool) sum {
+    Yes EqP(bool, b, true)
+    No EqP(bool, b, false)
+}
+
+func DecideP(b bool) DecisionP(b) {
+    return switch b {
+    case true: DecisionP(b){Yes: EqP(bool, true, true){Refl: {Value: true}}}
+    case false: DecisionP(b){No: EqP(bool, false, false){Refl: {Value: false}}}
+    }
+}
+
+// k*k <= n < (k+width)*(k+width). The bounds are entirely Prop.
+type BoundsP(n, k, width Natural) = Prop struct {
+    Lower EqP(bool, LeN(SquareN(k), n), true)
+    Upper EqP(bool, LeN(SquareN(AddN(k, width)), n), false)
+}
+
+// Keep the candidate in Type, the evidence in Prop.
+type NarrowedP(n, width Natural) struct {
+    Candidate Natural
+    Bounds BoundsP(n, Candidate, width)
+}
+
+func MoveUpperP(n, a, b Natural,
+    same EqP(Natural, a, b),
+    upper EqP(bool, LeN(SquareN(b), n), false),
+) EqP(bool, LeN(SquareN(a), n), false) {
+    switch same {
+    case {Refl: {Value: v}}: return upper
+    }
+}
+
+func NarrowP(n, k, s Natural, before BoundsP(n, k, AddN(s, s))) NarrowedP(n, s) {
+    const candidate = AddN(k, s)
+    return switch DecideP(LeN(SquareN(candidate), n)) {
+    case {No: upper}:
+        NarrowedP(n, s){Candidate: k, Bounds: {Lower: before.Lower, Upper: upper}}
+    case {Yes: lower}:
+        NarrowedP(n, s){Candidate: candidate, Bounds: {
+            Lower: lower,
+            Upper: MoveUpperP(n, AddN(candidate, s), AddN(k, AddN(s, s)), AddAssocP(k, s, s), before.Upper),
+        }}
+    }
+}
+
+func Pow2N(depth rec Natural) Natural {
+    return switch depth {
+    case {Zero: _}: oneN
+    case {Succ: d}: AddN(Pow2N(d), Pow2N(d))
+    }
+}
+
+// The returned record lives in Type; the Bounds field lives in Prop.
+// A compiler can erase Bounds without losing the witness.
+type RootData(n Natural) struct {
+    Witness Natural
+    Bounds BoundsP(n, Witness, oneN)
+}
+
+func SearchRootP(n, k Natural, depth rec Natural, bounds BoundsP(n, k, Pow2N(depth))) RootData(n) {
+    return switch depth {
+    case {Zero: _}: RootData(n){Witness: k, Bounds: bounds}
+    case {Succ: d}:
+        func(narrowed NarrowedP(n, Pow2N(d))) RootData(n) {
+            return SearchRootP(n, narrowed.Candidate, d, narrowed.Bounds)
+        }(NarrowP(n, k, Pow2N(d), bounds))
+    }
+}
+
+// The caller proves that the depth is sufficient. This proof argument
+// is checked, but is not needed by the runtime computation.
+func ProveRootP(n, depth Natural,
+    adequate EqP(bool, LeN(SquareN(Pow2N(depth)), n), false),
+) RootData(n) {
+    return SearchRootP(n, zeroN, depth, BoundsP(n, zeroN, Pow2N(depth)){
+        Lower: EqP(bool, true, true){Refl: {Value: true}},
+        Upper: adequate,
+    })
+}
+
+const rootP = ProveRootP(fiveN, twoN, EqP(bool, false, false){Refl: {Value: false}})
+eval NatValue(rootP.Witness)
+term ProveRootP
+extract FloorRoot = ProveRootP
+
+// The extracted code still computes a square root. It no longer needs
+// the proof of associativity, bound transports, or evidence fields.
+// The semantic precondition of adequate depth still matters: extraction
+// does not make unchecked external callers satisfy it automatically.
+// Try uncommenting this call: with depth 1, the required bound is
+// 5 < 4, which is false. The checker cannot accept that proof.
+// const inadequate = ProveRootP(fiveN, oneN, EqP(bool, false, false){Refl: {Value: false}})
+
+// 8. Use the verified search on n=0, with zero depth.
+func RootZeroP() RootData(zeroN) {
+    return ProveRootP(zeroN, zeroN, ?)
+}
+
+// IN LEAN
+//   {k : Nat // k*k <= n}     : Type  (Subtype, witness remains data)
+//   (exists k : Nat, k*k <= n) : Prop  (Exists, existential proof)
+//
+// Next: Type and Prop classify types. What classifies Type itself?
