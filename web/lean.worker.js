@@ -1,8 +1,9 @@
 /* Lean browser bridge, based on cauli/lean4-wasm-in-browser (Apache-2.0).
  * The ABI and snapshot belong to the exact release in lean-runtime.json. */
-let runtime, captured;
+let runtime, captured, moduleLibrary;
 const version = new URL(self.location.href).searchParams.get("runtime");
 const base = new URL(version ? `./lean/${version}/` : "./lean/", self.location.href).href;
+const cacheName = "ccgo-lean-runtime-v1";
 
 function mkdir(directory) {
   runtime.FS.mkdirTree(directory);
@@ -26,7 +27,7 @@ function call(name, ...args) {
 
 async function bytes(url, compressed = false) {
   let cache, response;
-  try { cache = await caches.open("ccgo-lean-runtime-v1"); response = await cache.match(url); }
+  try { cache = await caches.open(cacheName); response = await cache.match(url); }
   catch { /* Lean can run without a persistent asset cache. */ }
   if (!response) {
     response = await fetch(url);
@@ -74,13 +75,18 @@ const jsonMessages = lines => lines.flatMap(line => {
   catch { return []; }
 });
 
+const standardLibraries = names => names.some(name => /^(?:Lean)(?:\.|$)/.test(name)) ? ["Std", "Lean"]
+  : names.some(name => /^Std(?:\.|$)/.test(name)) ? ["Std"] : [];
+
 // The regular Lean CLI emits real module artifacts. It owns this short-lived
 // worker, keeping CLI shutdown and task management out of the editor instance.
 async function compileModule(data) {
   const packs = [await bytes(base + "library.tar.gz", true)];
   const snapshot = await bytes(base + "snapshots/init.snap.gz", true);
-  if (data.imports.some(name => /^(?:Std|Lean)(?:\.|$)/.test(name))) packs.push(await bytes(base + "Std.tar.gz", true));
-  if (data.imports.some(name => /^Lean(?:\.|$)/.test(name))) packs.push(await bytes(base + "Lean.tar.gz", true));
+  for (const name of standardLibraries(data.imports)) {
+    packs.push(await bytes(base + name + ".tar.gz", true));
+    libraries.add(name);
+  }
   captured = [];
   const output = data.path.slice(0, -5) + ".olean";
   self.Module = {
@@ -99,6 +105,8 @@ async function compileModule(data) {
       runtime.FS.writeFile("/snapshots/init.snap", snapshot);
       runtime.FS.writeFile("/snapshots/init.snap.deps", "[]");
       writeFiles([...(data.files ?? []), { path: data.path, data: data.code }]);
+      self.addRunDependency("ccgo-library");
+      imports(data.imports).then(() => self.removeRunDependency("ccgo-library"), error => postMessage({ id: data.id, error: error.message }));
     }],
     onAbort: reason => postMessage({ id: data.id, error: String(reason) }),
     onExit: status => {
@@ -115,14 +123,25 @@ async function compileModule(data) {
 
 const libraries = new Set();
 async function imports(names = []) {
-  const needed = names.some(name => name === "Lean" || name.startsWith("Lean.")) ? ["Std", "Lean"]
-    : names.some(name => name === "Std" || name.startsWith("Std.")) ? ["Std"] : [];
-  for (const name of needed) {
+  for (const name of standardLibraries(names)) {
     if (libraries.has(name)) continue;
     postMessage({ type: "progress", message: `Loading Lean's ${name} library…` });
     await library(name);
     libraries.add(name);
   }
+  const external = names.filter(name => !/^(?:Init|Std|Lean)(?:\.|$)/.test(name) && !runtime.FS.analyzePath("/workspace/" + name.replaceAll(".", "/") + ".olean").exists);
+  if (!external.length) return;
+  if (!moduleLibrary) {
+    const { LeanLibrary } = await import("./lean-library.mjs");
+    const config = await (await fetch(base + "runtime.json")).json();
+    moduleLibrary = new LeanLibrary({ base: base + "modules/", leanCommit: config.leanCommit, mathlibCommit: config.mathlibCommit, fetchBytes: bytes,
+      available: name => runtime.FS.analyzePath("/lib/lean/" + name.replaceAll(".", "/") + ".olean").exists,
+      writeFile: (name, data) => writeFiles([{ path: "/lib/lean/" + name, data }]),
+      progress: message => postMessage({ type: "progress", message }),
+      discard: async url => { try { await (await caches.open(cacheName)).delete(url); } catch { /* Storage is optional. */ } },
+    });
+  }
+  await moduleLibrary.load(external);
 }
 
 async function start() {
@@ -183,12 +202,11 @@ self.onmessage = async ({ data }) => {
     captured = [];
     let value;
     if (data.method === "check") {
-      await imports(data.imports);
       const start = performance.now();
-      try { call("_lean_wasm_compile", string(data.code), string(data.path)); }
+      try { await imports(data.imports); call("_lean_wasm_compile", string(data.code), string(data.path)); }
       catch (error) {
         if (error instanceof WebAssembly.RuntimeError) throw error;
-        captured.push(JSON.stringify({ severity: "error", data: error.message, kind: "import", pos: { line: 1, column: 0 } }));
+        captured.push(JSON.stringify({ severity: "error", data: error.message, kind: "import", pos: data.importPosition ?? { line: 1, column: 0 } }));
       }
       value = { messages: jsonMessages(captured), millis: performance.now() - start };
     } else if (data.method === "files") {
@@ -203,6 +221,10 @@ self.onmessage = async ({ data }) => {
     }
     postMessage({ id: data.id, value });
   } catch (error) {
-    postMessage({ id: data.id, type: data.method === "start" ? "fatal" : undefined, error: error.message });
+    const fatal = data.method === "start" || error instanceof WebAssembly.RuntimeError;
+    const message = /out of memory|allocation failed/i.test(error.message)
+      ? "Lean reached the browser's memory limit. Your files are retained. Try narrower imports instead of importing all of Mathlib."
+      : error.message;
+    postMessage({ id: data.id, type: fatal ? "fatal" : undefined, error: message });
   } finally { if (data.method !== "module") captured = null; }
 };

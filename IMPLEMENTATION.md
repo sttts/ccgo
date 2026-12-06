@@ -162,11 +162,23 @@ instance, preventing an old import-set environment from accepting stale code.
 
 `lean-runtime.json` pins the binary, its paired Init snapshot and library
 archives. `lean-assets.mjs` verifies SHA-256 before extraction and prepares the
-slim runtime, compressed snapshot, core library and optional Std/Lean packs.
+full runtime, compressed snapshot, core library and optional Std/Lean packs.
 Only generated build artifacts contain these files. Browser cache keys include
 the pinned runtime version. The browser library and native files under
 `correctness/` have separate builds; native `.olean` files are not reused as
 WASM artifacts.
+
+`lean-mathlib.json` pins Mathlib and its toolchain. The CI builds a native i386
+compiler from the release's recorded recipe, with the same compiler identity,
+pointer width and serialization settings as the browser. Lake builds Mathlib
+and the exact package revisions from its manifest. The packager verifies the
+browser core's `.olean` identity for every module, checks coverage of every
+Mathlib source module and emits a dependency catalog plus compressed, hashed
+module artifacts. These are generated assets, never source-controlled binaries.
+`LeanLibrary` resolves import closures, limits downloads to eight at a time,
+verifies hashes and installs artifacts into the worker's filesystem. Both the
+resident checker and local module compiler use this loader. CacheStorage is
+optional; a corrupt download is evicted before retrying.
 
 `lean-isolation.js` supplies COOP/COEP within the site's service-worker scope,
 allowing the pthread runtime to run on GitHub Pages. It is registered lazily

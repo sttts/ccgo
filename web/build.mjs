@@ -44,7 +44,7 @@ await build({
 await writeFile(path.join(root, "dist/.nojekyll"), "");
 const leanAssets = await prepareLeanAssets();
 await cp(leanAssets, path.join(root, "dist/lean", runtime.version), { recursive: true });
-for (const name of ["lean.worker.js", "lean-isolation.js"])
+for (const name of ["lean.worker.js", "lean-library.mjs", "lean-isolation.js"])
   await copyFile(path.join(root, "web", name), path.join(root, "dist", name));
 let goLicense;
 for (const directory of [goroot, path.dirname(goroot)]) {

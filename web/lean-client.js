@@ -61,7 +61,7 @@ class LeanEngine {
   send(method, params = {}) {
     return new Promise((resolve, reject) => {
       const id = ++this.nextID;
-      const timer = setTimeout(() => this.fail(new Error("Lean's time limit was reached. Your files are retained; restart the service.")), 60000);
+      const timer = setTimeout(() => this.fail(new Error("Lean's time limit was reached. Your files are retained; restart the service.")), method === "check" ? 300000 : 60000);
       this.pending.set(id, { resolve, reject, timer });
       this.worker.postMessage({ id, method, ...params });
     });
@@ -84,6 +84,7 @@ class LeanEngine {
       const timer = setTimeout(() => finish(new Error(`Lean took too long to build ${module.filename}.`)), 180000);
       worker.onerror = event => finish(new Error(event.message || "Lean's module compiler stopped."));
       worker.onmessage = ({ data }) => {
+        if (data.type === "progress") { this.progress(data.message); return; }
         if (data.id !== 1) return;
         finish(data.error ? new Error(data.error) : null, data.value);
       };
@@ -200,7 +201,9 @@ export class LeanClient {
     this.assertCurrent();
     if (this.engine.current !== key) {
       this.engine.result = dependencies.failed || dependencyError ? { messages: [], millis: 0 }
-        : await this.engine.send("check", { code: doc.source, path: "/workspace/" + filename, imports: [...leanImports(doc.source), ...modules.flatMap(module => leanImports(module.source))] });
+        : await this.engine.send("check", { code: doc.source, path: "/workspace/" + filename, imports: [...leanImports(doc.source), ...modules.flatMap(module => leanImports(module.source))],
+          importPosition: leanPosition(doc.source, leanImportEntries(doc.source)[0]?.range.start ?? { line: 0, character: 0 }),
+        });
       this.engine.current = key;
     }
     const result = this.engine.result;

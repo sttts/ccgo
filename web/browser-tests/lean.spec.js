@@ -33,9 +33,9 @@ test("closed Lean comments and blank lines are green around an unfinished proof"
 });
 
 async function cursor(page, line, column) {
-  await page.locator("#editor").click();
+  await page.getByRole("textbox", { name: "Lean 4 source editor", exact: true }).focus();
   await page.keyboard.press("Control+g");
-  await page.keyboard.insertText(`${line}:${column}`);
+  await page.locator(".quick-input-widget input").fill(`:${line}:${column}`);
   await page.keyboard.press("Enter");
   await expect(page.locator(".quick-input-widget")).toBeHidden();
   await expect(page.locator("#cursor-position")).toHaveText(`Ln ${line}, Col ${column}`);
@@ -192,7 +192,7 @@ test("local Lean imports are compiled by Lean and edits replace cached modules",
   await page.keyboard.insertText("import Helper\n#check answer\n");
   await expect(page.locator("#check-status")).toHaveText("Checked");
   await page.getByRole("tab", { name: "Helper.lean", exact: true }).click();
-  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await expect(page.locator("#check-status")).toHaveText("Checked", { timeout: 90000 });
   await page.locator("#editor").click();
   await page.keyboard.press(`${primary}+a`);
   await page.keyboard.insertText("def answer : Nat := by\n  sorry\n");
@@ -203,4 +203,69 @@ test("local Lean imports are compiled by Lean and edits replace cached modules",
   await page.getByRole("button", { name: /Open \? goal.*Helper.lean/ }).click();
   await expect(page.locator("#filename")).toHaveText("Helper.lean");
   await expect(page.locator("#expected-type")).toHaveText("Nat");
+});
+
+test("Mathlib imports load their actual dependency closure and reuse cached artifacts", async ({ page }, testInfo) => {
+  test.setTimeout(300000);
+  const downloads = [];
+  page.on("request", request => { if (request.url().endsWith(".pack")) downloads.push(request.url()); });
+  await page.goto("./#file=mathlib.lean&line=14&column=5");
+  await expect(page.locator("#filename")).toHaveText("mathlib.lean");
+  await expect(page.locator("#check-status")).toHaveText("1 open goal", { timeout: 180000 });
+  await expect(page.locator(".evaluation-output").first()).toContainText("Nat.Prime");
+  await expect(page.locator(".evaluation-output").last()).toContainText("49");
+  await expect(page.locator('[data-context-kind="local"] .binding-name')).toHaveText(["x"]);
+  await page.screenshot({ path: testInfo.outputPath("mathlib-imports.png") });
+  expect(downloads.length).toBeGreaterThan(0);
+  const count = downloads.length;
+  await cursor(page, 14, 8);
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Shift+End");
+  await page.keyboard.insertText("  ring");
+  await expect(page.locator("#check-status")).toHaveText("Checked", { timeout: 90000 });
+  expect(downloads.length).toBe(count);
+  downloads.length = 0;
+  await page.reload();
+  await expect(page.locator("#check-status")).toHaveText("Checked", { timeout: 120000 });
+  expect(downloads).toEqual([]);
+});
+
+test("local modules can use Mathlib tactics in the native module compiler", async ({ page }) => {
+  test.setTimeout(300000);
+  await page.goto("./");
+  await expect(page.locator("#check-status")).toHaveText(tutorialStatus);
+  await page.locator("#file-input").setInputFiles([
+    { name: "UsePolynomial.lean", mimeType: "text/plain", buffer: Buffer.from("import Polynomial\n#check expand\n") },
+    { name: "Polynomial.lean", mimeType: "text/plain", buffer: Buffer.from("import Mathlib.Tactic.Ring\ntheorem expand (x : Int) : (x + 1)^2 = x^2 + 2*x + 1 := by ring\n") },
+  ]);
+  await expect(page.locator("#check-status")).toHaveText("Checked", { timeout: 240000 });
+  await expect(page.locator(".evaluation-output")).toContainText("expand");
+  await cursor(page, 1, 10);
+  await page.keyboard.press("F12");
+  await expect(page.locator("#filename")).toHaveText("Polynomial.lean");
+  await expect(page.locator("#check-status")).toHaveText("Checked", { timeout: 90000 });
+});
+
+test("a damaged cached Mathlib module is rejected and retry fetches a fresh artifact", async ({ page }) => {
+  test.setTimeout(240000);
+  await page.goto("./#file=mathlib.lean");
+  await expect(page.locator("#check-status")).toHaveText("1 open goal", { timeout: 120000 });
+  const damaged = await page.evaluate(async () => {
+    const cache = await caches.open("ccgo-lean-runtime-v1");
+    const key = (await cache.keys()).find(request => /\/modules\/[a-f0-9]+\.pack$/.test(request.url));
+    if (!key) throw new Error("No cached Mathlib artifact was found.");
+    await cache.put(key, new Response("damaged artifact"));
+    return key.url;
+  });
+  const downloads = [];
+  page.on("request", request => { if (request.url() === damaged) downloads.push(request.url()); });
+  await page.reload();
+  await expect(page.locator("#check-status")).toHaveText("1 error", { timeout: 120000 });
+  await expect(page.locator("#problem-list")).toContainText("Checksum mismatch");
+  await page.getByRole("textbox", { name: "Lean 4 source editor", exact: true }).focus();
+  await page.keyboard.press(`${primary}+End`);
+  await page.keyboard.insertText("\n");
+  await expect(page.locator("#check-status")).toHaveText("1 open goal", { timeout: 120000 });
+  await expect(page.locator(".evaluation-output").last()).toContainText("49");
+  expect(downloads).toEqual([damaged]);
 });

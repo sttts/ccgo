@@ -439,6 +439,19 @@ archives (about 1.2 GB of build input). Generated Lean assets are cached under
 the prepared assets; no WASM or generated libraries are committed. The IDE
 downloads Lean only when a `.lean` file is opened. See [Lean files](IDE.md#lean-4-files).
 
+GitHub Actions also builds the pinned Mathlib with Lake and publishes its module
+catalog and compiled artifacts. For local Mathlib support, download the
+`lean-mathlib` artifact from a successful run of this branch before building:
+
+```sh
+gh run download RUN_ID --name lean-mathlib --dir web/generated/lean-assets
+npm run build
+```
+
+The i386 compiler and Lake build scripts are in [scripts/lean](scripts/lean);
+their Linux build dependencies are listed in the [Pages workflow](.github/workflows/pages.yml).
+Lake runs during this build; the browser needs no Lake installation.
+
 The preview is served at <http://127.0.0.1:4173/ccgo/>. The build generates
 the WASM checker and static assets in `dist/`; generated files are ignored
 by Git. GitHub Actions runs the Go and browser tests, builds the site and

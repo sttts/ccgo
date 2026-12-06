@@ -212,6 +212,8 @@ The first Lean file downloads the compiler and core library. The browser
 enables isolation with a service worker and reloads once after saving your
 workspace. No browser extension or proof server is needed. The core library,
 `Std` and `Lean` are cached; the latter two load only when imported.
+Closed comments and blank lines are shaded green even around an unfinished
+proof. Unclosed comments and the indentation before unfinished code stay unshaded.
 
 Place the cursor on a term or tactic to see its expected type, hypotheses
 and tactic goals on the right. `sorry` and `?_` mark unfinished work.
@@ -228,9 +230,14 @@ environment. An unfinished dependency has an orange marker linking to its proof.
 
 `lean-toolchain`, `lakefile.lean`, `lakefile.toml` and `lake-manifest.json` are
 preserved when opening and downloading a project. They do not select a different
-browser compiler or execute Lake. Arbitrary Lake dependencies and Mathlib are
-not bundled. Navigation into bundled library source and the full Lean Infoview
-widget system are outside this initial integration.
+browser compiler or execute Lake. Mathlib and its locked packages are built
+with the matching compiler in GitHub Actions. Importing a Mathlib module loads
+only its transitive dependencies, with progress shown while downloading; later
+checks and visits reuse the browser cache. Open `mathlib.lean` for a `ring` example
+and an exercise. Prefer specific imports: importing the entire library can
+exceed browser memory. Arbitrary additional Lake packages are not installed.
+Navigation into bundled library source and the full Lean Infoview widget system
+are outside this integration.
 
 ## Projects and imports
 
