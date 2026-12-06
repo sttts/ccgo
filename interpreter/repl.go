@@ -42,7 +42,7 @@ func REPL(input io.Reader, output io.Writer, session *Session) error {
 			case ":quit", ":q":
 				return nil
 			case ":help", ":h":
-				fmt.Fprintln(output, "Enter expressions or declarations, including multiline functions.\nterm e    show a value, preserving function bodies\neval e    show the normalized value\n:context  show bindings\n:reset    discard this session's submissions\n:quit     exit")
+				fmt.Fprintln(output, "Enter expressions or declarations, including multiline functions.\nterm e    show a value, preserving function bodies\neval e    show the normalized value\nextract Name = e    show proof-erased code\n:context  show bindings\n:reset    discard this session's submissions\n:quit     exit")
 			case ":reset":
 				session.Reset()
 				fmt.Fprintln(output, "Session reset.")

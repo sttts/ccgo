@@ -51,3 +51,20 @@ func TestOutputCommandsRefreshWhenAnImportedDefinitionChanges(t *testing.T) {
 		t.Fatalf("stale output from imported definition: %+v", after.Outputs)
 	}
 }
+
+func TestExtractionIsAnAutomaticOutputAndKeepsFormatting(t *testing.T) {
+	const source = "type Truth = Prop struct {}\nfunc F(x int, p Truth) int { return x + 1 }\nextract G = F\n"
+	s := open(t, source)
+	inspection := s.documents[testURI].inspect(0)
+	if len(inspection.Outputs) != 1 {
+		t.Fatalf("missing extraction: %+v", inspection.Outputs)
+	}
+	output := inspection.Outputs[0]
+	if output.Command != "extract" || output.Error != "" || len(output.Values) != 1 {
+		t.Fatalf("invalid extraction: %+v", output)
+	}
+	value := output.Values[0]
+	if !strings.Contains(value.Value, "func G(x int) int {\n") || strings.Contains(value.Value, "Truth") || value.FormattedValue != value.Value {
+		t.Fatalf("wrong extracted code: %+v", value)
+	}
+}

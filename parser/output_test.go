@@ -48,3 +48,33 @@ func TestOutputCommandRecovery(t *testing.T) {
 		t.Fatal("an output command became a logical expression")
 	}
 }
+
+func TestExtractSyntaxAndOrdinaryNames(t *testing.T) {
+	source := `func extract(x int) int { return x }
+extract Output = extract(42)
+func F(extract int) int {
+    extract = extract + 1
+    extract Local = extract
+    return extract
+}
+extract(42)
+`
+	file := mustParse(t, source)
+	output, ok := file.Items[1].(*OutputStmt)
+	if !ok || output.Command != "extract" || output.Name != "Output" {
+		t.Fatalf("wrong extract AST: %#v", file.Items[1])
+	}
+	body := file.Items[2].(*FuncDecl).Body.Statements
+	if _, ok := body[0].(*AssignStmt); !ok {
+		t.Fatal("extract stopped being an ordinary assignable identifier")
+	}
+	if output, ok := body[1].(*OutputStmt); !ok || output.Name != "Local" {
+		t.Fatal("local extract not parsed")
+	}
+	if _, ok := file.Items[3].(*Call); !ok {
+		t.Fatal("ordinary extract(...) call parsed as command")
+	}
+	if _, errors := ParseFileWithErrors("bad.ccgo", []byte("extract Missing\nconst later = 42\n")); len(errors) != 1 {
+		t.Fatalf("malformed extract recovered incorrectly: %+v", errors)
+	}
+}

@@ -278,10 +278,11 @@ type ReturnStmt struct {
 	Values []Expr
 }
 
-// OutputStmt requests a term display or normalization in its lexical context.
+// OutputStmt requests a display, normalization or named extraction in its lexical context.
 type OutputStmt struct {
 	Span
 	Command string
+	Name    string
 	Value   Expr
 }
 

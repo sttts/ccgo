@@ -81,6 +81,7 @@ type Info struct {
 type Output struct {
 	Span    parser.Span
 	Command string
+	Name    string
 	Status  Status
 }
 

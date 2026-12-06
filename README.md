@@ -173,15 +173,17 @@ Types are ordinary arguments: `Identity(42)` infers `T = int`;
 `Swap` returns a `string` and an `int`. Types can also depend on values.
 `Type` means `Type(0)`, with `Type(n)` itself in `Type(n+1)`.
 
-Keep output requests in the source with `term` and `eval`:
+Keep output requests in the source with `term`, `eval`, and `extract`:
 
 ```go
 func F(x int) int { return 1 + 2 }
 term F  // Shows the function with its unreduced body.
 eval F  // Shows func(x int) int { return 3 }.
+extract FCode = F  // Shows named proof-erased code without evaluation.
 ```
 
-Both display the value and type automatically in the IDE and work in the REPL.
+All three display their results automatically in the IDE and work in the REPL.
+Extraction displays a Go-like intermediate program, not a native Go backend.
 
 ## The lambda cube
 

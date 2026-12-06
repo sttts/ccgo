@@ -211,7 +211,8 @@ Each `?` in `return ?, ?` receives its own expected type and context.
 ### Output Commands
 
 `term expression` and `eval expression` are queries that produce a value and
-its type. They introduce no binding and have no runtime side effects.
+its type. `extract Name = expression` displays a named, proof-erased program.
+These commands introduce no binding and have no runtime side effects.
 
 ```go
 func F(x int) int { return 1 + 2 }
@@ -222,8 +223,25 @@ eval F
 `term` evaluates to a value and preserves computation inside its function
 bodies. Here it produces a function with the body `return (1 + 2)`.
 `eval` normalizes inside function bodies as well, producing `return 3`.
-Both commands require a fully checked operand with no unresolved goals or
+All three commands require a fully checked operand with no unresolved goals or
 unchecked dependencies. Displays may abbreviate large terms.
+
+```go
+type Truth = Prop struct {}
+type Certified struct { Value int; Proof Truth }
+
+func Double(n int, evidence Truth) Certified {
+    return Certified{Value: n+n, Proof: evidence}
+}
+
+extract DoubleCode = Double
+```
+
+The extraction displays a function named `DoubleCode` that takes only `n`,
+returns a record with only `Value`, and still contains the addition. A term
+that lives entirely in `Prop` produces no runtime code. The output name is
+not a declaration in the logical environment. Extraction uses the rules in
+Section 27; it does not evaluate the program.
 
 Commands may occur at the top level or as statements in function bodies.
 They use the lexical context and immutable variable versions at that position.
@@ -231,9 +249,11 @@ Function parameters remain symbolic; commands are not repeated when a function
 is called. A command does not change the function's returned value.
 
 At the start of an item or statement, `term` or `eval` followed by whitespace
-and an expression introduces a command. Both spellings remain ordinary
-identifiers elsewhere. In particular, `term(f)` and `eval(f)` are ordinary
-calls; `term (f)` and `eval (f)` are output commands.
+and an expression introduces a command; `extract` followed by whitespace, an
+identifier, `=` and an expression introduces an extraction command. All three
+spellings remain ordinary identifiers elsewhere. In particular, `term(f)`,
+`eval(f)` and `extract(f)` are ordinary calls; `term (f)` and `eval (f)`
+are output commands.
 
 
 ## 5. Type Constructors
@@ -1554,6 +1574,22 @@ The length may be required at runtime and must then be preserved.
 
 Type erasure must preserve the information necessary for runtime
 representation, dispatch and computation.
+
+The `extract` query implements proof erasure into a Go-like intermediate
+notation, not a native Go backend. It preserves computational sum tags even
+when a constructor's payload erases, and keeps the ordinary fields of a record
+in `Type`. Type parameters and type-only functions disappear; an opaque
+runtime type is displayed as `any`. The output includes the referenced runtime
+definitions and structural recursive calls. A pure proof produces no code.
+
+Extraction requires a closed runtime term and a known erasure convention;
+unknown sorts, runtime shapes that cannot be determined, generated recursors,
+and arrays with erased elements are reported as unsupported. Empty proof
+elimination is rendered as unreachable. Indexed singleton eliminations can
+recover fields determined by an index; unsupported payload reconstruction
+fails rather than fabricating runtime values. The intermediate output is not
+an executable Go program. Erased proof preconditions still have to hold when
+calling the extracted computation.
 
 
 ## 28. The Lambda Cube

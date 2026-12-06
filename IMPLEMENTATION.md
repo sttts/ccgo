@@ -60,13 +60,20 @@ reported separately from independent errors to reduce cascading diagnostics.
 
 ## Evaluation and the REPL
 
-The parser represents `term` and `eval` as output-command nodes. Checking
-records their source spans and lexical scopes without adding a logical binding
-or runtime effect. `interpreter.Outputs` executes them in source order using
-the same checked values as manual evaluation. `term` uses `core.TermValue`,
+The parser represents `term`, `eval`, and `extract` as output-command nodes.
+Checking records their source spans and lexical scopes without adding a logical
+binding or runtime effect. `interpreter.Outputs` processes them in source order
+using the same checked values as manual evaluation. `term` uses `core.TermValue`,
 which runs the verified value machine and preserves function bodies during
 formatting; `eval` uses the ordinary normalizing display. Both cross the
 independent verifier boundary before execution.
+
+`extract` calls `core.Extract` on the same verified terms and lexical context.
+It traverses the typed core without running the value machine. It computes
+erasure from the sorts of parameter, field, result and payload types,
+preserves computational constructor tags, and collects the reachable runtime
+definitions. It emits a bounded intermediate display and rejects unsupported
+or open runtime terms rather than running or guessing their values.
 
 Inspection results include revision-specific `outputs`, cached per checked
 document. The frontend renders these with the existing public Monaco view-zone

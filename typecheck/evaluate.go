@@ -21,9 +21,13 @@ type Value struct {
 // lexical context. Errors elsewhere in the document do not prevent evaluation.
 func (r *Result) Evaluate(span parser.Span) ([]Value, error) {
 	preserve := false
+	var extractName string
 	for _, output := range r.Outputs {
 		if output.Span == span {
 			preserve = output.Command == "term"
+			if output.Command == "extract" {
+				extractName = output.Name
+			}
 			break
 		}
 	}
@@ -37,6 +41,14 @@ func (r *Result) Evaluate(span parser.Span) ([]Value, error) {
 		k := &kernel{Remaining: conversionBudget}
 		closed, context := sourceCore(value.value, value.scope)
 		closedType, _ := sourceCore(value.typ, value.scope)
+		if extractName != "" {
+			program, err := core.Extract(extractName, closed, closedType, context, 1000000)
+			if err != nil {
+				return nil, err
+			}
+			values = append(values, Value{Value: program, Type: "erased program"})
+			continue
+		}
 		run := core.Evaluate
 		if preserve {
 			run = core.TermValue

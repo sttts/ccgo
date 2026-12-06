@@ -137,7 +137,7 @@ func (c *checker) output(node *parser.OutputStmt, env environment) judgment {
 	value := c.infer(node.Value, env)
 	c.info(node, value.typ, value.status, env)
 	c.result.Infos[len(c.result.Infos)-1].value = value.value
-	c.result.Outputs = append(c.result.Outputs, Output{Span: node.Range(), Command: node.Command, Status: value.status})
+	c.result.Outputs = append(c.result.Outputs, Output{Span: node.Range(), Command: node.Command, Name: node.Name, Status: value.status})
 	return value
 }
 func wrapLets(bindings []*core.Let, body term) term {

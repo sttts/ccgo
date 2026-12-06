@@ -88,3 +88,34 @@ eval 42
   await expect(outputs(page).nth(2)).toContainText("incomplete");
   await expect(outputs(page).nth(3)).toContainText("42 : int");
 });
+
+test("extract displays named proof-erased code without reducing the runtime body", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, `package examples
+type Truth = Prop struct {}
+type Certified struct { Value int; Proof Truth }
+func Double(n int, proof Truth) Certified {
+    return Certified{Value: n+n, Proof: proof}
+}
+extract DoubleCode = Double
+extract Proof = Truth{}
+`);
+  await expect(outputs(page)).toHaveCount(2);
+  const code = page.locator('[data-output-command="extract"]').filter({ hasText: "DoubleCode" });
+  await expect(code).toContainText("func DoubleCode(n int) struct {Value int}");
+  await expect(code).toContainText("(n + n)");
+  await expect(code).not.toContainText("Truth");
+  await expect(outputs(page).nth(1)).toContainText("erased (no runtime code)");
+  await expect(page.locator("#problem-count")).toHaveText("0");
+  await editor(page).press("Control+g");
+  const field = page.locator(".quick-input-widget input");
+  await field.fill(":7:1");
+  await field.press("Enter");
+  await expect(field).not.toBeVisible();
+  await editor(page).press("Shift+Enter");
+  await expect(outputs(page)).toHaveCount(2);
+  await page.screenshot({ path: testInfo.outputPath("extract.png") });
+  await code.getByRole("button", { name: "Expand evaluation result" }).click();
+  await expect(page.locator("#evaluation-dialog")).toContainText("DoubleCode");
+  await page.keyboard.press("Escape");
+});
