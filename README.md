@@ -439,6 +439,16 @@ archives (about 1.2 GB of build input). Generated Lean assets are cached under
 the prepared assets; no WASM or generated libraries are committed. The IDE
 downloads Lean only when a `.lean` file is opened. See [Lean files](IDE.md#lean-4-files).
 
+Lean's semantic editor module is compiled in CI with the matching 32-bit
+compiler. To enable Lean in a local build, download the `lean-editor` artifact
+from a run matching the current `web/lean-check.lean` source:
+
+```sh
+node web/lean-assets.mjs
+gh run download RUN_ID --name lean-editor --dir web/generated/lean-assets
+npm run build
+```
+
 GitHub Actions also builds the pinned Mathlib with Lake and publishes its module
 catalog and compiled artifacts. For local Mathlib support, download the
 `lean-mathlib` artifact from a successful run of this branch before building:

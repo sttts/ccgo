@@ -21,14 +21,7 @@ private structure Run where
   env : Environment
   commands : Array CommandInfo
 
-private structure Completions where
-  fileMap : FileMap
-  pos : String.Pos.Raw
-  command : CommandInfo
-  items : Array Lsp.ResolvableCompletionItem
-
 private initialize lastRun : IO.Ref (Option Run) ← IO.mkRef none
-private initialize lastCompletions : IO.Ref (Option Completions) ← IO.mkRef none
 private initialize environments : IO.Ref (Array (String × Environment)) ← IO.mkRef #[]
 
 private def positionJson (p : Position) : Json :=
@@ -90,7 +83,11 @@ private def checkedTerms (tree : Elab.InfoTree) (declarations : Array Syntax.Ran
       if declarations.any (fun decl => decl.start ≤ range.start && range.stop ≤ decl.stop) then continue
     let good ← try
       ctx.runMetaM ti.lctx do
-        return (← closedExpr ti.expr) && (← closedExpr (← Meta.inferType ti.expr))
+        let type ← Meta.inferType ti.expr
+        if !(← closedExpr ti.expr) || !(← closedExpr type) then return false
+        if let some expected := ti.expectedType? then
+          if !(← closedExpr expected) || !(← Meta.isDefEq type expected) then return false
+        return true
       catch _ => pure false
     complete := complete && good
     if good then
@@ -129,7 +126,6 @@ private def baseEnvironment (header : Elab.HeaderSyntax) : IO Environment := do
 
 private def check (code fileName : String) : IO Json := do
   lastRun.set none
-  lastCompletions.set none
   let inputCtx := Parser.mkInputContext code fileName
   let (header, parserState, headerMessages) ← Parser.parseHeader inputCtx
   let env ← baseEnvironment header
@@ -264,7 +260,6 @@ private def infoAt (line column : UInt32) : IO Json := do
   return (Json.mkObj [("goals", goals), ("termGoal", termGoal), ("hover", hover)])
 
 private def completeAt (line column : UInt32) : IO Json := do
-  lastCompletions.set none
   let mut items := #[]
   let mut incomplete := true
   if let some run ← lastRun.get then
@@ -274,8 +269,6 @@ private def completeAt (line column : UInt32) : IO Json := do
       let find := Server.Completion.find? "file:///input.lean" (run.fileMap.leanPosToLspPos leanPos)
         run.fileMap pos cmd.stx cmd.tree {}
       if let .ok list ← find.run (← Server.RequestCancellationToken.new) then
-        lastCompletions.set
-          (some { fileMap := run.fileMap, pos, command := cmd, items := list.items })
         incomplete := list.isIncomplete
         items := list.items.map fun item => Json.mkObj <|
           [("label", Json.str item.label),

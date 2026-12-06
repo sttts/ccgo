@@ -212,8 +212,10 @@ The first Lean file downloads the compiler and core library. The browser
 enables isolation with a service worker and reloads once after saving your
 workspace. No browser extension or proof server is needed. The core library,
 `Std` and `Lean` are cached; the latter two load only when imported.
-Closed comments and blank lines are shaded green even around an unfinished
-proof. Unclosed comments and the indentation before unfinished code stay unshaded.
+Green backgrounds mark checked commands and terms, including imports, types
+and parameters in unfinished declarations. Independent declarations after an
+open proof can still be green. Closed comments and blank lines are green too;
+unfinished terms and their indentation stay unshaded.
 
 Place the cursor on a term or tactic to see its expected type, hypotheses
 and tactic goals on the right. `sorry` and `?_` mark unfinished work.

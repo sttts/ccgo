@@ -160,6 +160,16 @@ imports; unrelated files are not built. Compiled artifacts are cached by source
 and dependencies. A changed dependency or project creates a fresh resident
 instance, preventing an old import-set environment from accepting stale code.
 
+`lean-check.lean` is an ordinary Lean module compiled with the matching i386
+compiler in CI. It elaborates user text with Lean's frontend and keeps its native
+information trees for goals, hover and completion. Checked regions come from
+closed expressions and types in those trees, excluding metavariables, `sorry`
+and dependencies on incomplete local declarations. Whole commands require an
+error-free elaboration. The adapter joins checked binder punctuation and closed
+comments, then fills the line only when every term is covered. User source and
+positions remain unchanged. The reporter uses the distribution's existing
+WASM entry point; neither Lean's kernel nor Monaco is patched.
+
 `lean-runtime.json` pins the binary, its paired Init snapshot and library
 archives. `lean-assets.mjs` verifies SHA-256 before extraction and prepares the
 full runtime, compressed snapshot, core library and optional Std/Lean packs.

@@ -109,6 +109,50 @@ export function leanCheckedTrivia(source) {
   return { ranges, lines };
 }
 
+// Only Lean's checked terms can cover code; punctuation joins checked binders.
+export function leanCheckedRegions(source, checked, binders = [], holes = [], errors = []) {
+  const lines = source.split("\n"), starts = [];
+  let length = 0;
+  for (const line of lines) { starts.push(length); length += line.length + 1; }
+  const offset = position => starts[position.line] + position.character;
+  const interval = range => ({ start: offset(range.start), end: offset(range.end) });
+  const open = holes.map(interval), failed = errors.map(interval);
+  const valid = range => range.end > range.start &&
+    !open.some(hole => range.start < hole.end && hole.start < range.end) &&
+    !failed.some(error => range.start <= error.start && range.end >= error.end);
+  const coverage = checked.map(interval).filter(valid);
+  const merge = ranges => {
+    const result = [];
+    for (const range of ranges.sort((a, b) => a.start - b.start || b.end - a.end)) {
+      const last = result.at(-1);
+      if (last && (range.start <= last.end || /^\s*$/.test(source.slice(last.end, range.start)))) last.end = Math.max(last.end, range.end);
+      else result.push({ ...range });
+    }
+    return result;
+  };
+  for (const binder of binders.map(interval).filter(valid)) {
+    let remaining = source.slice(binder.start, binder.end).split("");
+    for (const range of coverage) {
+      for (let i = Math.max(binder.start, range.start); i < Math.min(binder.end, range.end); i++) remaining[i - binder.start] = " ";
+    }
+    if (/^[\s()[\]{}:⦃⦄,=]*$/u.test(remaining.join(""))) coverage.push(binder);
+  }
+  const trivia = leanCheckedTrivia(source);
+  const merged = merge([...coverage, ...trivia.ranges.map(interval)]);
+  const position = value => {
+    let line = 0;
+    while (line + 1 < starts.length && starts[line + 1] <= value) line++;
+    return { line, character: value - starts[line] };
+  };
+  const whole = new Set(trivia.lines);
+  for (const [line, text] of lines.entries()) {
+    if (!text.trim()) continue;
+    const first = starts[line] + text.search(/\S/u), end = starts[line] + text.trimEnd().length;
+    if (merged.some(range => range.start <= first && range.end >= end)) whole.add(line);
+  }
+  return { ranges: merged.map(range => ({ start: position(range.start), end: position(range.end) })), lines: [...whole].sort((a, b) => a - b) };
+}
+
 export function leanHoles(source) {
   const code = leanCode(source), holes = [];
   for (const match of code.matchAll(/(?<![\p{L}\p{N}_'.!?])(?:(?:sorry|admit)(?![\p{L}\p{N}_'!?])|\?[\p{L}\p{N}_']+)/gu)) {

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { leanCheckedTrivia, leanCode, leanDependencies, leanDependencyImport, leanHoles, leanImports, leanPosition, leanRange, sourceLanguage } from "./languages.mjs";
+import { leanCheckedRegions, leanCheckedTrivia, leanCode, leanDependencies, leanDependencyImport, leanHoles, leanImports, leanPosition, leanRange, sourceLanguage } from "./languages.mjs";
 import { newSourceFile, readProject } from "./projects.mjs";
 
 test("Lean coordinates round-trip astral Unicode and CRLF without shifting markers", () => {
@@ -69,4 +69,24 @@ test("Lean strings and unterminated comments do not acquire checked trivia", () 
   assert.deepEqual(leanCheckedTrivia('example := \'"\' -- comment\n').ranges[0], {
     start: { line: 0, character: 14 }, end: { line: 0, character: 25 },
   });
+});
+
+test("checked Lean types join their binder punctuation without shading an open declaration", () => {
+  const source = "example (P : Prop) (h : P) : P := by\n  sorry -- a comment\n\ndef after := 42\n";
+  const range = (line, start, end) => ({ start: { line, character: start }, end: { line, character: end } });
+  const terms = [range(0, 9, 10), range(0, 13, 17), range(0, 20, 21), range(0, 24, 25), range(0, 29, 30), range(3, 0, 15)];
+  const coverage = leanCheckedRegions(source, terms, [range(0, 8, 30)], [range(1, 2, 7)]);
+  assert(coverage.ranges.some(r => r.start.line === 0 && r.start.character === 8 && r.end.character === 30));
+  assert(!coverage.lines.includes(0));
+  assert(!coverage.lines.includes(1));
+  assert(coverage.lines.includes(3));
+  assert(!coverage.ranges.some(r => r.start.line === 1 && r.start.character < 7));
+});
+
+test("hole ranges and errors cannot be filled by a surrounding checked expression", () => {
+  const source = "example (n : Nat := _) : Nat := n\n";
+  const range = (start, end) => ({ start: { line: 0, character: start }, end: { line: 0, character: end } });
+  const coverage = leanCheckedRegions(source, [range(0, source.length - 1), range(9, 10), range(13, 16)], [range(8, 22)], [range(20, 21)]);
+  assert(!coverage.lines.includes(0));
+  assert(!coverage.ranges.some(r => r.start.character <= 20 && r.end.character >= 21));
 });

@@ -1,6 +1,7 @@
 /* Lean browser bridge, based on cauli/lean4-wasm-in-browser (Apache-2.0).
  * The ABI and snapshot belong to the exact release in lean-runtime.json. */
 let runtime, captured, moduleLibrary, catalogEnabled;
+let editorModule, editorImports, editorReady;
 const version = new URL(self.location.href).searchParams.get("runtime");
 const base = new URL(version ? `./lean/${version}/` : "./lean/", self.location.href).href;
 const cacheName = "ccgo-lean-runtime-v1";
@@ -67,6 +68,36 @@ function writeFiles(files) {
     mkdir(file.path.slice(0, file.path.lastIndexOf("/")));
     runtime.FS.writeFile(file.path, file.data);
   }
+}
+
+const rawString = text => {
+  let hashes = "#";
+  while (text.includes('"' + hashes)) hashes += "#";
+  return `r${hashes}"${text}"${hashes}`;
+};
+
+async function prepareEditor() {
+  if (editorReady) return;
+  await imports(editorImports);
+  if (!runtime.FS.analyzePath("/workspace/" + editorModule + ".olean").exists)
+    throw new Error("Lean's semantic editor module is unavailable.");
+  captured = [];
+  editorReady = true;
+}
+
+async function editorRequest(request) {
+  await prepareEditor();
+  captured = [];
+  call("_lean_wasm_compile_with_context", string("import " + editorModule + "\n"),
+    string("run_cmd liftM <| " + editorModule + ".rpc " + rawString(JSON.stringify(request))), string("CCGoEditorRPC.lean"));
+  // `run_cmd` captures IO output inside its informational diagnostic.
+  const lines = [...captured, ...jsonMessages(captured).flatMap(message => message.data.split("\n"))];
+  const answer = lines.flatMap(line => {
+    try { const json = JSON.parse(line); return Object.hasOwn(json, "ccgo") ? [json.ccgo] : []; }
+    catch { return []; }
+  }).at(-1);
+  if (answer === undefined) throw new Error(jsonMessages(captured).map(message => message.data).join("\n") || "Lean's editor did not return a result.");
+  return answer;
 }
 
 const jsonMessages = lines => lines.flatMap(line => {
@@ -205,15 +236,22 @@ self.onmessage = async ({ data }) => {
     let value;
     if (data.method === "check") {
       const start = performance.now();
-      try { await imports(data.imports); call("_lean_wasm_compile", string(data.code), string(data.path)); }
+      try {
+        await imports(data.imports);
+        value = await editorRequest({ method: "check", source: data.code, filename: data.path });
+      }
       catch (error) {
         if (error instanceof WebAssembly.RuntimeError) throw error;
         captured.push(JSON.stringify({ severity: "error", data: error.message, kind: "import", pos: data.importPosition ?? { line: 1, column: 0 } }));
       }
-      value = { messages: jsonMessages(captured), millis: performance.now() - start };
+      value = { ...value, messages: value?.messages ?? jsonMessages(captured), millis: performance.now() - start };
     } else if (data.method === "files") {
       writeFiles(data.files);
+      if (data.editorModule) editorModule = data.editorModule;
+      if (data.editorImports) editorImports = data.editorImports;
       value = true;
+    } else if (data.method === "_lean_wasm_info_at" || data.method === "_lean_wasm_complete") {
+      value = await editorRequest({ method: data.method === "_lean_wasm_info_at" ? "info" : "complete", line: data.args[0], column: data.args[1] });
     } else {
       call(data.method, ...(data.args ?? []));
       value = captured.flatMap(line => {

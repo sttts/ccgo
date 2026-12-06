@@ -1,5 +1,6 @@
 import runtime from "./lean-runtime.json";
-import { leanCheckedTrivia, leanDependencies, leanDependencyImport, leanImportEntries, leanImports, leanHoles, leanPosition, leanRange } from "./languages.mjs";
+import editorSource from "./lean-check.lean?raw";
+import { leanCheckedRegions, leanDependencies, leanDependencyImport, leanImportEntries, leanImports, leanHoles, leanPosition, leanRange } from "./languages.mjs";
 
 const cancelled = () => Object.assign(new Error("Obsolete Lean request."), { code: -32800 });
 let engine;
@@ -30,7 +31,7 @@ class LeanEngine {
     });
     this.worker.onmessage = ({ data }) => {
       if (data.type === "progress") this.progress(data.message);
-      else if (data.type === "ready") this.resolveReady();
+      else if (data.type === "ready") this.prepareEditor().then(this.resolveReady, error => this.fail(error));
       else if (data.type === "fatal") this.fail(new Error(data.error));
       else if (data.id) {
         const request = this.pending.get(data.id);
@@ -56,6 +57,44 @@ class LeanEngine {
     }
     this.pending.clear();
     if (engine === this) engine = null;
+  }
+
+  async prepareEditor() {
+    if (!this.editorArtifacts) {
+      const digest = async data => [...new Uint8Array(await crypto.subtle.digest("SHA-256", data))].map(byte => byte.toString(16).padStart(2, "0")).join("");
+      const sourceHash = await digest(new TextEncoder().encode(editorSource));
+      this.editorModule = "_CCGoEditor_" + sourceHash;
+      const key = new URL(`./lean/${runtime.version}/editor.json?source=${sourceHash}`, document.baseURI).href;
+      const matches = artifact => artifact?.sourceHash === sourceHash && artifact?.leanCommit === runtime.leanCommit && artifact?.module === this.editorModule;
+      let cache, artifact;
+      try {
+        cache = await caches.open("ccgo-lean-editor-v1");
+        const saved = await cache.match(key);
+        if (saved) artifact = await saved.json();
+      } catch { /* Persistent storage is optional. */ }
+      if (!matches(artifact)) {
+        try { await cache?.delete(key); } catch { /* Persistent storage is optional. */ }
+        const response = await fetch(key);
+        if (!response.ok) throw new Error("Lean editor support is missing from this build. See README.md for the matching lean-editor CI artifact.");
+        artifact = await response.json();
+      }
+      if (!matches(artifact)) throw new Error("Lean editor support is outdated. Rebuild with the matching lean-editor CI artifact.");
+      const files = [];
+      for (const file of artifact.files) {
+        const data = Uint8Array.from(atob(file.data), character => character.charCodeAt(0));
+        const allowed = [".olean", ".olean.private", ".olean.server", ".ir", ".ir.sig"].some(suffix => file.path === "/workspace/" + this.editorModule + suffix);
+        if (!allowed || await digest(data) !== file.sha256) {
+          await cache?.delete(key);
+          throw new Error("Lean's editor module is damaged. Retry to download it again.");
+        }
+        files.push({ path: file.path, data });
+      }
+      if (!files.some(file => file.path.endsWith(".olean"))) throw new Error("Lean's editor module is missing.");
+      this.editorArtifacts = files;
+      try { await cache?.put(key, new Response(JSON.stringify(artifact))); }
+      catch { /* The editor works without a persistent cache. */ }
+    }
+    await this.send("files", { files: this.editorArtifacts, editorModule: this.editorModule, editorImports: leanImports(editorSource) });
   }
 
   send(method, params = {}) {
@@ -240,11 +279,11 @@ export class LeanClient {
       command: "lean", range: leanRange(doc.source, m.pos, m.endPos),
       values: [{ value: m.data, type: "" }],
     }));
-    const blockedLine = Math.min(Infinity, ...diagnostics.filter(d => d.severity <= 2 || d.code === "hole").map(d => d.range.start.line));
-    const trivia = leanCheckedTrivia(doc.source);
-    const proofs = messages.filter(m => m.kind === "goalsAccomplished").map(m => leanRange(doc.source, m.pos, m.endPos)).filter(range => range.end.line < blockedLine);
-    const checkedRanges = [...proofs, ...trivia.ranges];
-    const checkedLines = [...new Set([...trivia.lines, ...proofs.flatMap(range => Array.from({ length: range.end.line - range.start.line + 1 }, (_, i) => range.start.line + i))])];
+    const ranges = entries => (entries ?? []).filter(entry => entry.endPos &&
+      (entry.pos.line < entry.endPos.line || entry.pos.column < entry.endPos.column)).map(entry => leanRange(doc.source, entry.pos, entry.endPos));
+    const coverage = leanCheckedRegions(doc.source, dependencies.incomplete ? [] : ranges(result.checked),
+      ranges(result.binders), holes.map(hole => hole.range), diagnostics.filter(d => d.severity === 1).map(d => d.range));
+    const checkedRanges = coverage.ranges, checkedLines = coverage.lines;
     return { diagnostics, goals: holes, errors, warnings, outputs, checkedRanges, checkedLines, parseError, checkMillis: result.millis, version: doc.version, pendingImports: dependencies.incomplete };
   }
 

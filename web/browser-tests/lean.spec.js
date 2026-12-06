@@ -11,6 +11,11 @@ example (P Q : Prop) (h : P) (f : P → Q) : Q := by
 #eval (fun x : Nat => x + 1) 41
 `;
 
+const checkedLines = page => page.locator("#editor").evaluate(editor => {
+  const backgrounds = [...editor.querySelectorAll(".ccgo-checked-line")].map(node => node.getBoundingClientRect());
+  return [...editor.querySelectorAll(".line-numbers")].filter(node => backgrounds.some(rect => Math.abs(rect.top - node.getBoundingClientRect().top) < 1)).map(node => Number(node.textContent.trim()));
+});
+
 test("closed Lean comments and blank lines are green around an unfinished proof", async ({ page }, testInfo) => {
   test.setTimeout(120000);
   await page.goto("./");
@@ -20,16 +25,38 @@ test("closed Lean comments and blank lines are green around an unfinished proof"
   await expect(page.locator("#check-status")).toHaveText("1 open goal", { timeout: 90000 });
   await cursor(page, 4, 5);
   await expect(page.locator("#expected-type")).toHaveText("P");
-  const checkedLines = () => page.locator("#editor").evaluate(editor => {
-    const backgrounds = [...editor.querySelectorAll(".ccgo-checked-line")].map(node => node.getBoundingClientRect());
-    return [...editor.querySelectorAll(".line-numbers")].filter(node => backgrounds.some(rect => Math.abs(rect.top - node.getBoundingClientRect().top) < 1)).map(node => Number(node.textContent.trim()));
-  });
-  await expect.poll(checkedLines).toEqual([1, 2, 5, 6, 7]);
+  await expect.poll(() => checkedLines(page)).toEqual([1, 2, 5, 6, 7]);
   await page.screenshot({ path: testInfo.outputPath("lean-checked-comments.png") });
   await page.keyboard.press(`${primary}+a`);
   await page.keyboard.insertText(source + "/- unfinished\n\n");
   await expect(page.locator("#check-status")).toContainText("error");
-  await expect.poll(checkedLines).toEqual([1, 2, 5, 6]);
+  await expect.poll(() => checkedLines(page)).toEqual([1, 2, 5, 6]);
+});
+
+test("Lean shades checked imports, commands and signatures around open and failed terms", async ({ page }, testInfo) => {
+  test.setTimeout(120000);
+  await page.goto("./");
+  await expect(page.locator("#check-status")).toHaveText(tutorialStatus);
+  const source = "-- Every green part is checked by Lean.\nimport Init\n\ndef answer : Nat := 42\n#check answer\n\nexample (P : Prop) (h : P) : P := by\n  sorry -- Complete the proof with exact h.\n\ntheorem afterHole (P : Prop) (h : P) : P := h\n";
+  await page.locator("#file-input").setInputFiles({ name: "Checked.lean", mimeType: "text/plain", buffer: Buffer.from(source) });
+  await expect(page.locator("#check-status")).toHaveText("1 open goal", { timeout: 90000 });
+  await cursor(page, 8, 5);
+  await expect(page.locator("#expected-type")).toHaveText("P");
+  await expect.poll(() => checkedLines(page)).toEqual([1, 2, 3, 4, 5, 6, 9, 10, 11]);
+  const green = async line => (await page.locator(".view-lines .view-line").nth(line - 1).locator(".ccgo-checked").allTextContents()).join("").replaceAll("\u00a0", " ");
+  expect(await green(7)).toBe("(P : Prop) (h : P) : P");
+  expect(await green(8)).toBe(" -- Complete the proof with exact h.");
+  await page.screenshot({ path: testInfo.outputPath("lean-checked-regions.png") });
+  await page.keyboard.press(`${primary}+a`);
+  await page.keyboard.insertText(source.replace("sorry", "exact h"));
+  await expect(page.locator("#check-status")).toHaveText("Checked");
+  await expect.poll(() => checkedLines(page)).toEqual(Array.from({ length: 11 }, (_, i) => i + 1));
+  await page.keyboard.press(`${primary}+a`);
+  await page.keyboard.insertText(source.replace("sorry", "exact True.intro"));
+  await expect(page.locator("#check-status")).toHaveText("1 error");
+  await expect.poll(() => checkedLines(page)).toEqual([1, 2, 3, 4, 5, 6, 9, 10, 11]);
+  expect(await green(7)).toBe("(P : Prop) (h : P) : P");
+  expect(await green(8)).toBe(" -- Complete the proof with exact h.");
 });
 
 async function cursor(page, line, column) {
