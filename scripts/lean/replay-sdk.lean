@@ -44,6 +44,17 @@ private def frontendChanges (reference : System.FilePath) : IO NameSet := do
     unless natives.contains name do changed := changed.insert name
   return changed
 
+private def checkExport (info original : ConstantInfo) : IO Unit := do
+  unless info.toConstantVal == original.toConstantVal do
+    throw <| IO.userError s!"Browser declaration type differs from checked source: {info.name}"
+
+  -- Lean may hide a declaration body behind an axiom with the same signature and safety.
+  let abstracted := match info with
+    | .axiomInfo value => value.isUnsafe == original.isUnsafe
+    | _ => false
+  unless sameInfo info original || abstracted do
+    throw <| IO.userError s!"Browser declaration differs from checked source: {info.name}"
+
 private unsafe def checkModule (changed : NameSet)
     (name : Name) : IO (Array CompactedRegion) := do
   let file ← findOLean name
@@ -70,18 +81,11 @@ private unsafe def checkModule (changed : NameSet)
   try
     discard <| target.replay owned
 
-    -- Public equation lemmas can mention private definitions; retain that dependency context.
-    let mut exports := owned
+    -- Check Lean's public view against the kernel-checked source, preserving module abstraction.
     for info in exported.constants do
       let some original := owned[info.name]?
         | throw <| IO.userError s!"Unexpected browser declaration: {info.name}"
-      unless info.type == original.type && info.levelParams == original.levelParams do
-        throw <| IO.userError s!"Browser declaration type differs from checked source: {info.name}"
-      if let .defnInfo value := info then
-        unless original.value? == some value.value do
-          throw <| IO.userError s!"Browser definition differs from checked source: {info.name}"
-      exports := exports.insert info.name info
-    discard <| target.replay exports
+      checkExport info original
     IO.println s!"Checked {name}: {owned.size} private/source declarations, {exported.constants.size} browser exports."
   finally target.freeRegions
   return parts.map (·.2)

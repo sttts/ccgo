@@ -193,8 +193,11 @@ in its native dependency context, where opaque public SDK declarations have
 their private implementations. Module data and import regions are released
 after each check to stay within the 32-bit address space. Every compiled Mathlib
 and package module is inventoried; import-only modules are checked for empty
-declarations. Browser-facing types and transparent values are compared with the
-private source and kernel-checked separately. Public core payloads must match
+declarations. Browser-facing declarations must equal the checked private source
+or Lean's axiom abstraction with the same signature and safety. Private proofs
+are checked with the original implementations, so hiding a constructor does not
+invalidate them. Regressions reject changed exports and forged proof bodies.
+Public core payloads must match
 the original browser SDK outside their descriptive commit fields. The later
 recipe changes `Lean.Shell`; the audit compares those declarations individually
 against metadata compiled in isolation from the SDK's original source pin and
