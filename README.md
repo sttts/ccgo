@@ -456,8 +456,9 @@ Lean browser cases before publishing immutable, hashed release archives. Normal
 PR checks reuse those archives and compile only the small editor module;
 editor changes do not rebuild Mathlib. Go and JavaScript tests run independently.
 The first publication of new library inputs must finish before the playground
-build can use them; then rerun the playground build if it previously failed
-because that release was not available yet.
+build can use them. The library workflow then retries matching playground builds
+that failed while waiting for that release. An already published version is
+reused without rebuilding the library, including during further edits to the PR.
 
 The i386 compiler and Lake build scripts are in [scripts/lean](scripts/lean);
 their Linux build dependencies are listed in the library workflow.

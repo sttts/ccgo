@@ -209,6 +209,10 @@ playground CI downloads that release, verifies its provenance and SHA-256 hashes
 and compiles the reporter with the matching cached or released i386 compiler.
 The library ID also versions browser asset URLs, so a new library cannot reuse
 an older cached catalog merely because its compiler pin stayed the same.
+An initial version job reuses an existing published release even when GitHub's
+PR path filters still include earlier library edits. After publication or reuse,
+a separate job retries only matching playground runs whose library installation
+failed; ordinary test failures are left for the next source correction.
 
 Compatibility options affect elaboration transparency in the identified pinned
 dependency files; they do not disable Lean's kernel checks or add axioms. The

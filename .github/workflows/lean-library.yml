@@ -17,6 +17,7 @@ on:
       - scripts/lean/serialize-module.lean
       - scripts/lean/serialize-module.mjs
       - scripts/lean/check-serialization.sh
+      - scripts/lean/check-replay.sh
       - scripts/lean/mathlib.patch
       - scripts/lean/batteries.patch
       - scripts/lean/prepare-mathlib.mjs
@@ -41,6 +42,7 @@ on:
       - scripts/lean/serialize-module.lean
       - scripts/lean/serialize-module.mjs
       - scripts/lean/check-serialization.sh
+      - scripts/lean/check-replay.sh
       - scripts/lean/mathlib.patch
       - scripts/lean/batteries.patch
       - scripts/lean/prepare-mathlib.mjs
@@ -58,7 +60,33 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      id: ${{ steps.library.outputs.id }}
+      available: ${{ steps.library.outputs.available }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Identify an existing checked library release
+        id: library
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(node scripts/lean/library-version.mjs)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          if gh release view "lean-library-$id" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft' > "$RUNNER_TEMP/lean-library-draft" && test "$(cat "$RUNNER_TEMP/lean-library-draft")" = false; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+
   library:
+    needs: version
+    if: needs.version.outputs.available != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 360
     permissions:
@@ -71,9 +99,6 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: Identify pinned browser library
-        id: library
-        run: echo "id=$(node scripts/lean/library-version.mjs)" >> "$GITHUB_OUTPUT"
       - name: Install native i386 build dependencies
         run: |
           sudo dpkg --add-architecture i386
@@ -148,7 +173,7 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: web/generated/lean-assets
-          key: lean-browser-${{ runner.os }}-${{ steps.library.outputs.id }}
+          key: lean-browser-${{ runner.os }}-${{ needs.version.outputs.id }}
       - name: Upload checked release archives
         uses: actions/upload-artifact@v7
         with:
@@ -159,7 +184,7 @@ jobs:
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
-          CCGO_LIBRARY_ID: ${{ steps.library.outputs.id }}
+          CCGO_LIBRARY_ID: ${{ needs.version.outputs.id }}
           CCGO_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           tag="lean-library-$CCGO_LIBRARY_ID"
@@ -177,3 +202,24 @@ jobs:
             .cache/mathlib/.lake/build/lib/lean/Mathlib/Combinatorics/SimpleGraph/Paths.olean*
             .cache/lean32/toolchain/lib/lean/Lean/Shell.olean*
           include-hidden-files: true
+
+  resume-playground:
+    needs: [version, library]
+    if: always() && needs.version.result == 'success' && (needs.library.result == 'success' || needs.library.result == 'skipped') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Retry playground builds that were waiting for this release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CCGO_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pages.yml/runs?head_sha=$CCGO_SOURCE_SHA&per_page=20" --jq '.workflow_runs[] | select(.conclusion == "failure") | .id' > "$RUNNER_TEMP/ccgo-failed-runs"
+          while IFS= read -r run; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "failure") | .steps[] | select(.conclusion == "failure" and .name == "Install checked browser library") | .name' > "$RUNNER_TEMP/ccgo-library-bootstrap-failure"
+            if test -s "$RUNNER_TEMP/ccgo-library-bootstrap-failure"; then
+              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$run/rerun-failed-jobs"
+            fi
+          done < "$RUNNER_TEMP/ccgo-failed-runs"
