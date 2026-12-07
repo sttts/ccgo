@@ -41,15 +41,17 @@ diff --git a/Mathlib/Algebra/Module/FinitePresentation.lean b/Mathlib/Algebra/Mo
 diff --git a/Mathlib/RingTheory/Extension/Presentation/Submersive.lean b/Mathlib/RingTheory/Extension/Presentation/Submersive.lean
 --- a/Mathlib/RingTheory/Extension/Presentation/Submersive.lean
 +++ b/Mathlib/RingTheory/Extension/Presentation/Submersive.lean
-@@ -48,6 +48,8 @@
- -/
-
- @[expose] public section
-+
-+set_option backward.isDefEq.respectTransparency false
-
- universe t t' w w' u v
-
+@@ -355,7 +355,9 @@
+   induction p using MvPolynomial.induction_on with
+   | C a =>
+     simp only [algHom_C, algebraMap_eq, eval₂_C]
+-  | add p q hp hq => simp [hp, hq]
++  | add p q hp hq =>
++    simp only [map_add, eval₂_add]
++    exact congrArg₂ (· + ·) hp hq
+   | mul_X p i hp =>
+     simp only [map_mul, eval₂_mul, hp]
+     simp [Presentation.toGenerators_comp, toPresentation_comp]
 diff --git a/Mathlib/CategoryTheory/Limits/Preserves/SigmaConst.lean b/Mathlib/CategoryTheory/Limits/Preserves/SigmaConst.lean
 --- a/Mathlib/CategoryTheory/Limits/Preserves/SigmaConst.lean
 +++ b/Mathlib/CategoryTheory/Limits/Preserves/SigmaConst.lean
@@ -65,15 +67,27 @@ diff --git a/Mathlib/CategoryTheory/Limits/Preserves/SigmaConst.lean b/Mathlib/C
 diff --git a/Mathlib/Topology/Homotopy/Lifting.lean b/Mathlib/Topology/Homotopy/Lifting.lean
 --- a/Mathlib/Topology/Homotopy/Lifting.lean
 +++ b/Mathlib/Topology/Homotopy/Lifting.lean
-@@ -29,6 +29,8 @@
- noncomputable section
+@@ -553,6 +553,7 @@
 
- @[expose] public section
-+
-+set_option backward.isDefEq.respectTransparency false
+ variable {G : Type*} [Group G] [MulAction G E] (hp : IsQuotientCoveringMap p G) {g : G}
 
- open Function Topology unitInterval
++set_option backward.isDefEq.respectTransparency false in
+ set_option backward.isDefEq.respectTransparency.types false in
+ /-- The monodromy action of a quotient covering map commutes with the group action. -/
+ theorem monodromy_toPermFiber {x y : X} {γ : Path.Homotopic.Quotient x y} {e : p ⁻¹' {x}} :
+@@ -564,10 +565,8 @@
+   have hgp : p'.comp g' = p' := by ext; simp [g', p', hp.map_smul]
+   hp.isCoveringMap.monodromy_eq_of_map_eq (Γ.map g') <| show (Γ.map g').map p' = _ by
+     rw [← Path.Homotopic.Quotient.map_comp]
+-    convert hp.isCoveringMap.map_liftPathQuotient γ e using 2
+-    · simp [g', p', hp.map_smul]
+-    · simp [g', p', hp.map_smul]
+-    · grind
++    convert hp.isCoveringMap.map_liftPathQuotient γ e using 2 <;>
++      simp [g', p', hp.map_smul] <;> grind
 
+ theorem commute_monodromyPerm_toPermFiber {x : X} {γ : FundamentalGroup X x} :
+     Commute (hp.isCoveringMap.monodromyPerm x γ) (hp.toPermFiber x g) := by
 diff --git a/Mathlib/AlgebraicTopology/SimplicialSet/Homology/Basic.lean b/Mathlib/AlgebraicTopology/SimplicialSet/Homology/Basic.lean
 --- a/Mathlib/AlgebraicTopology/SimplicialSet/Homology/Basic.lean
 +++ b/Mathlib/AlgebraicTopology/SimplicialSet/Homology/Basic.lean
@@ -101,15 +115,22 @@ diff --git a/Mathlib/AlgebraicTopology/SimplicialSet/Skeleton.lean b/Mathlib/Alg
 diff --git a/Mathlib/AlgebraicTopology/SimplicialSet/AnodyneExtensions/RelativeCellComplex.lean b/Mathlib/AlgebraicTopology/SimplicialSet/AnodyneExtensions/RelativeCellComplex.lean
 --- a/Mathlib/AlgebraicTopology/SimplicialSet/AnodyneExtensions/RelativeCellComplex.lean
 +++ b/Mathlib/AlgebraicTopology/SimplicialSet/AnodyneExtensions/RelativeCellComplex.lean
-@@ -28,6 +28,8 @@
- set_option backward.defeqAttrib.useBackward true
+@@ -378,6 +378,7 @@
+ noncomputable def t (j : ι) : f.sigmaHorn j ⟶ f.filtration j :=
+   Sigma.desc (fun c ↦ c.mapHorn)
 
- @[expose] public section
-+
-+set_option backward.isDefEq.respectTransparency false
++set_option backward.isDefEq.respectTransparency false in
+ variable {f} in
+ @[reassoc (attr := simp)]
+ lemma Cell.ι_t {j : ι} (c : f.Cell j) : c.ιSigmaHorn ≫ f.t j = c.mapHorn := by
+@@ -458,6 +459,7 @@
+ noncomputable def b (j : ι) : f.sigmaStdSimplex j ⟶ f.filtration (Order.succ j) :=
+   Sigma.desc (fun c ↦ c.mapToSucc)
 
- universe v u
-
++set_option backward.isDefEq.respectTransparency false in
+ variable {f} in
+ @[reassoc (attr := simp)]
+ lemma Cell.ι_b {j : ι} (c : f.Cell j) : c.ιSigmaStdSimplex ≫ f.b j = c.mapToSucc := by
 diff --git a/Mathlib/Analysis/Convex/Intrinsic.lean b/Mathlib/Analysis/Convex/Intrinsic.lean
 --- a/Mathlib/Analysis/Convex/Intrinsic.lean
 +++ b/Mathlib/Analysis/Convex/Intrinsic.lean
