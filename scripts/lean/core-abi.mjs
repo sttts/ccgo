@@ -12,6 +12,8 @@ export async function checkCoreABI(native, sdk) {
       if (entry.isDirectory()) { await visit(name); continue; }
       if (!name.endsWith(".olean")) continue;
       const [original, browser] = await Promise.all([readFile(path.join(native, name)), readFile(path.join(sdk, name))]);
+
+      // The bootstrap writer's commit is descriptive; serialization flags and payload must agree.
       if (original.length < 84 || browser.length < 84 || !original.subarray(0, 40).equals(browser.subarray(0, 40)))
         throw new Error(`Native/browser core serialization differs: ${name}`);
       if (original.length !== browser.length || !original.subarray(80).equals(browser.subarray(80))) {
