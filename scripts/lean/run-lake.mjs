@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { realpath, unlink, readFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { serializeModule } from "./serialize-module.mjs";
 
 const workspace = await realpath(process.argv[2]);
 const preflight = [
@@ -58,10 +58,8 @@ async function checkedBuild(targets) {
       if (wraps) {
         console.log(`Rechecking and serializing ${relative} below the 32-bit boundary.`);
         const [project, module] = file.split("/.lake/build/lib/lean/");
-        const helper = fileURLToPath(new URL("./serialize-module.lean", import.meta.url));
-        const child = spawn("lake", ["env", "lean", "--run", helper, path.join(project, module.replace(/\.olean$/, ".lean")), file,
-          path.join(project, ".lake/build/ir", module.replace(/\.olean$/, ".setup.json"))], { cwd: workspace, stdio: "inherit" });
-        const status = await new Promise((resolve, reject) => { child.on("error", reject); child.on("close", code => resolve(code ?? 1)); });
+        const status = await serializeModule(path.join(project, module.replace(/\.olean$/, ".lean")), file,
+          path.join(project, ".lake/build/ir", module.replace(/\.olean$/, ".setup.json")), workspace);
         if (status) process.exit(status);
       } else {
         console.log(`Rebuilding unreadable cached artifact: ${relative}`);

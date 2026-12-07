@@ -79,7 +79,7 @@ test("Lake repairs an unreadable cached output once and still builds the entire 
 test("wrapped 32-bit module addresses use checked reserialization instead of deleting the module", async t => {
   const { damaged, result, calls } = await fakeLake(t, "wrap");
   assert.equal(result.status, 0, result.stderr);
-  assert(calls.some(args => args[0] === "env" && args[1] === "lean" && args[2] === "--run"));
+  assert(calls.some(args => args[0] === "env" && args[1] === "lean" && args[2].endsWith(".lean")));
   assert((await stat(damaged)).isFile());
   assert.deepEqual(calls.at(-1), ["build", "Mathlib"]);
 });

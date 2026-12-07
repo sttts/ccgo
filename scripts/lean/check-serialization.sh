@@ -13,7 +13,7 @@ public import Init
 @[expose] public section
 def serializationAnswer : Nat := 42
 LEAN
-lake env lean --run "$root/scripts/lean/serialize-module.lean" "$probe_dir/SerializationProbe.lean" "$probe_dir/SerializationProbe.olean" "$probe_dir/Probe.setup.json"
+node "$root/scripts/lean/serialize-module.mjs" "$probe_dir/SerializationProbe.lean" "$probe_dir/SerializationProbe.olean" "$probe_dir/Probe.setup.json"
 cat > "$probe_dir/Import.lean" <<'LEAN'
 import SerializationProbe
 example : serializationAnswer = 42 := rfl
@@ -25,7 +25,7 @@ public import Init
 @[expose] public section
 def invalid : Nat := True
 LEAN
-if lake env lean --run "$root/scripts/lean/serialize-module.lean" "$probe_dir/Wrong.lean" "$probe_dir/Wrong.olean" "$probe_dir/Probe.setup.json"; then
+if node "$root/scripts/lean/serialize-module.mjs" "$probe_dir/Wrong.lean" "$probe_dir/Wrong.olean" "$probe_dir/Probe.setup.json"; then
   echo "Invalid source was unexpectedly accepted."
   exit 1
 fi
