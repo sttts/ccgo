@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readdir, readFile, mkdir, writeFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
-import { leanImports, leanCode } from "../../web/languages.mjs";
+import { leanImports, leanCode } from "../../web/lean-syntax.mjs";
 import runtime from "../../web/lean-runtime.json" with { type: "json" };
 import mathlib from "../../web/lean-mathlib.json" with { type: "json" };
 

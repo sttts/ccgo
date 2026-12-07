@@ -5,3 +5,5 @@
 /test-results/
 /.cache/lean32/
 /.cache/mathlib/
+/.cache/lean-downloads/
+/.cache/lean-release/

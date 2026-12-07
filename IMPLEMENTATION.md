@@ -185,6 +185,22 @@ and the exact package revisions from its manifest. The packager verifies the
 browser core's `.olean` identity for every module, checks coverage of every
 Mathlib source module and emits a dependency catalog plus compressed, hashed
 module artifacts. These are generated assets, never source-controlled binaries.
+The separate library workflow checks the known compatibility cases first, then
+the entire library and the Lean browser tests. Its release ID hashes the pins,
+compiler recipe, compatibility patches, import lexer and packaging scripts.
+Editor source, styling and the semantic reporter do not change this ID. Normal
+playground CI downloads that release, verifies its provenance and SHA-256 hashes,
+and compiles the reporter with the matching cached or released i386 compiler.
+The library ID also versions browser asset URLs, so a new library cannot reuse
+an older cached catalog merely because its compiler pin stayed the same.
+
+Compatibility options affect elaboration transparency in the identified pinned
+dependency files; they do not disable Lean's kernel checks or add axioms. The
+Lake runner removes verbose upstream frontend debug messages, preserves errors,
+and retries an unreadable cached `.olean` once after removing that build output.
+An unresolved proof always fails the build. Partial Lake results survive failed
+builds, while incomplete libraries are never published as complete releases.
+
 `LeanLibrary` resolves import closures, limits downloads to eight at a time,
 verifies hashes and installs artifacts into the worker's filesystem. Both the
 resident checker and local module compiler use this loader. CacheStorage is

@@ -4,9 +4,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
 import { prepareLeanAssets, runtime } from "./lean-assets.mjs";
+import { libraryVersion } from "../scripts/lean/library-version.mjs";
+import { leanAssetVersion } from "./lean-library.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const generated = path.join(root, "web/generated");
+const library = await libraryVersion();
 await mkdir(generated, { recursive: true });
 const goroot = execFileSync("go", ["env", "GOROOT"], {
   encoding: "utf8",
@@ -34,6 +37,7 @@ await copyFile(
 await build({
   root: path.join(root, "web"),
   base: "./",
+  define: { __CCGO_LEAN_LIBRARY_ID__: JSON.stringify(library.id) },
   build: {
     outDir: path.join(root, "dist"),
     emptyOutDir: true,
@@ -43,7 +47,7 @@ await build({
 });
 await writeFile(path.join(root, "dist/.nojekyll"), "");
 const leanAssets = await prepareLeanAssets();
-await cp(leanAssets, path.join(root, "dist/lean", runtime.version), { recursive: true });
+await cp(leanAssets, path.join(root, "dist/lean", leanAssetVersion(runtime.version, library.id)), { recursive: true });
 for (const name of ["lean.worker.js", "lean-library.mjs", "lean-isolation.js"])
   await copyFile(path.join(root, "web", name), path.join(root, "dist", name));
 let goLicense;

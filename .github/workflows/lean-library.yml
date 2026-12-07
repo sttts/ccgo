@@ -1,0 +1,156 @@
+name: Build Lean browser libraries
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - web/lean-runtime.json
+      - web/lean-mathlib.json
+      - web/lean-assets.mjs
+      - web/lean-syntax.mjs
+      - scripts/lean/build-toolchain.sh
+      - scripts/lean/build-mathlib.sh
+      - scripts/lean/run-lake.mjs
+      - scripts/lean/mathlib.patch
+      - scripts/lean/batteries.patch
+      - scripts/lean/prepare-mathlib.mjs
+      - scripts/lean/package-mathlib.mjs
+      - scripts/lean/library-version.mjs
+      - scripts/lean/library-assets.mjs
+      - scripts/lean/pack-release.mjs
+      - .github/workflows/lean-library.yml
+  push:
+    branches: [main]
+    paths:
+      - web/lean-runtime.json
+      - web/lean-mathlib.json
+      - web/lean-assets.mjs
+      - web/lean-syntax.mjs
+      - scripts/lean/build-toolchain.sh
+      - scripts/lean/build-mathlib.sh
+      - scripts/lean/run-lake.mjs
+      - scripts/lean/mathlib.patch
+      - scripts/lean/batteries.patch
+      - scripts/lean/prepare-mathlib.mjs
+      - scripts/lean/package-mathlib.mjs
+      - scripts/lean/library-version.mjs
+      - scripts/lean/library-assets.mjs
+      - scripts/lean/pack-release.mjs
+      - .github/workflows/lean-library.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lean-library-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  library:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Identify pinned browser library
+        id: library
+        run: echo "id=$(node scripts/lean/library-version.mjs)" >> "$GITHUB_OUTPUT"
+      - name: Install native i386 build dependencies
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y clang cmake make gcc-multilib g++-multilib libuv1-dev:i386 libssl-dev:i386 zlib1g-dev:i386
+      - name: Cache matching 32-bit Lean compiler
+        id: toolchain-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            .cache/lean32/toolchain
+            .cache/lean32/source/src
+          key: lean32-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'scripts/lean/build-toolchain.sh') }}
+      - name: Build exact native i386 Lean and Lake
+        if: steps.toolchain-cache.outputs.cache-hit != 'true'
+        run: bash scripts/lean/build-toolchain.sh "$PWD/.cache/lean32"
+      - name: Save matching 32-bit Lean compiler
+        if: steps.toolchain-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            .cache/lean32/toolchain
+            .cache/lean32/source/src
+          key: ${{ steps.toolchain-cache.outputs.cache-primary-key }}
+      - name: Remove compiler build intermediates
+        run: rm -rf .cache/lean32/source/build
+      - name: Prepare pinned browser core
+        run: node web/lean-assets.mjs
+      - name: Remove extracted SDK copies
+        run: rm -rf web/generated/lean/lean-lib web/generated/lean/libraries.tar.gz web/generated/lean/fixture.tar.gz
+      - name: Cache Mathlib sources and Lake build results
+        id: lake-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: .cache/mathlib
+          key: lake-mathlib-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'scripts/lean/build-toolchain.sh') }}-${{ hashFiles('scripts/lean/build-mathlib.sh', 'scripts/lean/mathlib.patch', 'scripts/lean/batteries.patch', 'scripts/lean/run-lake.mjs', 'scripts/lean/prepare-mathlib.mjs') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            lake-mathlib-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'scripts/lean/build-toolchain.sh') }}-${{ hashFiles('scripts/lean/build-mathlib.sh', 'scripts/lean/mathlib.patch', 'scripts/lean/batteries.patch', 'scripts/lean/run-lake.mjs', 'scripts/lean/prepare-mathlib.mjs') }}-
+            lake-mathlib-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'scripts/lean/build-toolchain.sh') }}-
+      - name: Build all Mathlib modules with Lake
+        run: bash scripts/lean/build-mathlib.sh "$PWD/.cache/lean32/toolchain" "$PWD/.cache/mathlib"
+      - name: Save Lake build results
+        if: always() && steps.lake-cache.outcome == 'success' && steps.lake-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: .cache/mathlib
+          key: ${{ steps.lake-cache.outputs.cache-primary-key }}
+      - name: Remove generated C after saving the reusable Lake cache
+        run: |
+          rm -rf .cache/mathlib/.lake/build/ir .cache/lean32/toolchain/lib/temp
+          find .cache/mathlib/.lake/packages -path '*/.lake/build/ir' -type d -prune -exec rm -rf {} +
+          df -h .
+      - name: Package complete import catalog and module artifacts
+        run: node scripts/lean/package-mathlib.mjs "$PWD/.cache/mathlib" "$PWD/.cache/lean32" web/generated/lean/lib/lean web/generated/lean-assets/modules
+      - name: Compile semantic editor support for browser validation
+        run: node scripts/lean/build-editor.mjs "$PWD/.cache/lean32/toolchain/bin/lean" web/generated/lean-assets/editor.json
+      - run: npm ci
+      - run: npm run build
+      - name: Check GitHub Pages site size
+        run: |
+          bytes=$(du -sb dist | cut -f1)
+          echo "Static site: $bytes bytes (GitHub Pages limit: 1 GB)"
+          test "$bytes" -le 1000000000
+      - run: npx playwright install --with-deps chromium
+      - name: Check real Lean and Mathlib in the browser
+        run: npx playwright test web/browser-tests/lean.spec.js --workers=1
+      - name: Create versioned release archives
+        run: node scripts/lean/pack-release.mjs web/generated/lean-assets .cache/lean32/toolchain .cache/lean-release
+      - name: Cache checked browser library
+        uses: actions/cache/save@v5
+        with:
+          path: web/generated/lean-assets
+          key: lean-browser-${{ runner.os }}-${{ steps.library.outputs.id }}
+      - name: Upload checked release archives
+        uses: actions/upload-artifact@v7
+        with:
+          name: lean-library-release
+          path: .cache/lean-release
+          if-no-files-found: error
+      - name: Publish immutable library release
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CCGO_LIBRARY_ID: ${{ steps.library.outputs.id }}
+          CCGO_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          tag="lean-library-$CCGO_LIBRARY_ID"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Checked library release already exists: $tag"
+          else
+            gh release create "$tag" .cache/lean-release/* --target "$CCGO_SOURCE_SHA" --prerelease --title "Lean browser library ${CCGO_LIBRARY_ID:0:12}" --notes "Complete pinned Mathlib and matching native compiler; checked with Lean and browser tests. See provenance.json for source and artifact hashes."
+          fi

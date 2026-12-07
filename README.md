@@ -440,27 +440,28 @@ the prepared assets; no WASM or generated libraries are committed. The IDE
 downloads Lean only when a `.lean` file is opened. See [Lean files](IDE.md#lean-4-files).
 
 Lean's semantic editor module is compiled in CI with the matching 32-bit
-compiler. To enable Lean in a local build, download the `lean-editor` artifact
-from a run matching the current `web/lean-check.lean` source:
+compiler. To enable Lean and Mathlib locally, install the versioned browser
+library and download the `lean-editor` artifact from a playground CI run matching
+the current `web/lean-check.lean` source:
 
 ```sh
-node web/lean-assets.mjs
+node scripts/lean/library-assets.mjs browser web/generated/lean-assets
 gh run download RUN_ID --name lean-editor --dir web/generated/lean-assets
 npm run build
 ```
 
-GitHub Actions also builds the pinned Mathlib with Lake and publishes its module
-catalog and compiled artifacts. For local Mathlib support, download the
-`lean-mathlib` artifact from a successful run of this branch before building:
-
-```sh
-gh run download RUN_ID --name lean-mathlib --dir web/generated/lean-assets
-npm run build
-```
+The separate [library workflow](.github/workflows/lean-library.yml) builds Mathlib
+with Lake when its pinned inputs change. It checks the complete library and the
+Lean browser cases before publishing immutable, hashed release archives. Normal
+PR checks reuse those archives and compile only the small editor module;
+editor changes do not rebuild Mathlib. Go and JavaScript tests run independently.
+The first publication of new library inputs must finish before the playground
+build can use them; then rerun the playground build if it previously failed
+because that release was not available yet.
 
 The i386 compiler and Lake build scripts are in [scripts/lean](scripts/lean);
-their Linux build dependencies are listed in the [Pages workflow](.github/workflows/pages.yml).
-Lake runs during this build; the browser needs no Lake installation.
+their Linux build dependencies are listed in the library workflow.
+Lake runs during the library build; the browser needs no Lake installation.
 
 The preview is served at <http://127.0.0.1:4173/ccgo/>. The build generates
 the WASM checker and static assets in `dist/`; generated files are ignored

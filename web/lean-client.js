@@ -1,6 +1,9 @@
-import runtime from "./lean-runtime.json";
+import runtimePin from "./lean-runtime.json";
+import { leanAssetVersion } from "./lean-library.mjs";
 import editorSource from "./lean-check.lean?raw";
 import { leanCheckedRegions, leanDependencies, leanDependencyImport, leanImportEntries, leanImports, leanHoles, leanPosition, leanRange } from "./languages.mjs";
+
+const runtime = { ...runtimePin, version: leanAssetVersion(runtimePin.version, typeof __CCGO_LEAN_LIBRARY_ID__ === "undefined" ? null : __CCGO_LEAN_LIBRARY_ID__) };
 
 const cancelled = () => Object.assign(new Error("Obsolete Lean request."), { code: -32800 });
 let engine;

@@ -77,3 +77,4 @@ export class LeanLibrary {
     }
   }
 }
+export const leanAssetVersion = (runtime, libraryID) => libraryID ? `${runtime}-${libraryID.slice(0, 12)}` : runtime;
