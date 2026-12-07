@@ -3,6 +3,7 @@ import { readdir, readFile, mkdir, writeFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { leanImports, leanCode } from "../../web/lean-syntax.mjs";
+import { isCoreArtifact } from "./core-abi.mjs";
 import runtime from "../../web/lean-runtime.json" with { type: "json" };
 import mathlib from "../../web/lean-mathlib.json" with { type: "json" };
 
@@ -42,7 +43,7 @@ const roots = [
 const sources = new Map();
 for (const root of roots) for (const filename of await walk(root.source)) {
   const name = filename.slice(0, -5).split(path.sep).join(".");
-  if (!sources.has(name)) sources.set(name, { source: path.join(root.source, filename), artifact: path.join(root.library, filename.slice(0, -5)) });
+  if (!sources.has(name)) sources.set(name, { source: path.join(root.source, filename), artifact: path.join(root.library, filename.slice(0, -5)), core: root.library === core });
 }
 const modules = {}, visiting = new Set();
 let compressedBytes = 0;
@@ -54,6 +55,7 @@ async function visit(name) {
   if (visiting.has(name)) throw new Error(`Cyclic library import: ${name}`);
   const entry = sources.get(name);
   if (!entry) throw new Error(`Missing module source: ${name}`);
+  if (entry.core && !isCoreArtifact(name)) throw new Error(`Compiler executable is outside the checked browser library: ${name}`);
   visiting.add(name);
   const source = await readFile(entry.source, "utf8");
   const imports = leanImports(source);

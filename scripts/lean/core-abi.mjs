@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
-export const isCoreArtifact = name => /^(Init|Std|Lean|Lake|LeanIR|Leanc|LeanChecker)(?:[/.]|$)/.test(name);
+export const isCoreArtifact = name => /^(Init|Std|Lean|Lake)(?:[/.]|$)/.test(name);
 
 export async function checkCoreABI(native, sdk) {
   let count = 0;

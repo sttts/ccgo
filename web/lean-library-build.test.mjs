@@ -8,7 +8,7 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import { libraryVersion, libraryInputs } from "../scripts/lean/library-version.mjs";
 import { downloadLibrary } from "../scripts/lean/library-assets.mjs";
 import { leanAssetVersion } from "./lean-library.mjs";
-import { checkCoreABI } from "../scripts/lean/core-abi.mjs";
+import { checkCoreABI, isCoreArtifact } from "../scripts/lean/core-abi.mjs";
 
 async function temporary(t) {
   const directory = await mkdtemp(path.join(os.tmpdir(), "ccgo-lean-build-"));
@@ -16,14 +16,23 @@ async function temporary(t) {
   return directory;
 }
 
+function moduleHeader(commit = "a".repeat(40)) {
+  const bytes = Buffer.alloc(100);
+  bytes.write("olean"); bytes[5] = 2; bytes.write(commit, 40);
+  return bytes;
+}
+
 test("core ABI checks ignore descriptive commits but reject changed payloads and Shell formats", async t => {
   const directory = await temporary(t);
   const native = path.join(directory, "native"), sdk = path.join(directory, "sdk");
   await Promise.all([mkdir(path.join(native, "Lean"), { recursive: true }), mkdir(path.join(sdk, "Lean"), { recursive: true })]);
-  const original = Buffer.alloc(100); original.write("olean"); original[5] = 2; original.write("a".repeat(40), 40);
+  const original = moduleHeader();
   const browser = Buffer.from(original); browser.write("b".repeat(40), 40);
   await writeFile(path.join(native, "Std.olean"), original);
   await writeFile(path.join(sdk, "Std.olean"), browser);
+  await writeFile(path.join(sdk, "Leanc.olean"), "not a published library module");
+  assert(!isCoreArtifact("Leanc"));
+  assert(isCoreArtifact("Lean.Compiler.IR"));
   await checkCoreABI(native, sdk);
   const changed = Buffer.from(browser); changed[84] = 1;
   await writeFile(path.join(sdk, "Std.olean"), changed);
@@ -35,6 +44,20 @@ test("core ABI checks ignore descriptive commits but reject changed payloads and
   changed[6] = 1;
   await writeFile(path.join(sdk, "Lean/Shell.olean"), changed);
   await assert.rejects(checkCoreABI(native, sdk), /serialization differs/);
+});
+
+test("the packager rejects unverified compiler executables instead of publishing them", async t => {
+  const directory = await temporary(t);
+  const workspace = path.join(directory, "workspace"), toolchain = path.join(directory, "toolchain");
+  const sdk = path.join(directory, "sdk");
+  await Promise.all([mkdir(workspace), mkdir(path.join(toolchain, "source/src/lake"), { recursive: true }), mkdir(sdk)]);
+  await writeFile(path.join(workspace, "lake-manifest.json"), JSON.stringify({ packages: [] }));
+  await writeFile(path.join(workspace, "Mathlib.lean"), "module\nimport Leanc\n");
+  await writeFile(path.join(toolchain, "source/src/Leanc.lean"), "module\nimport Init\n");
+  await writeFile(path.join(sdk, "Init.olean"), moduleHeader());
+  const result = spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/lean/package-mathlib.mjs", import.meta.url)), workspace, toolchain, sdk, path.join(directory, "output")], { encoding: "utf8" });
+  assert.notEqual(result.status, 0);
+  assert(result.stderr.includes("Compiler executable is outside the checked browser library: Leanc"), result.stderr);
 });
 
 test("library identity ignores editor changes but versions dependency and import-parser changes", async t => {
@@ -64,7 +87,7 @@ async function fakeLake(t, mode) {
   const packageOutput = path.join(directory, ".lake/packages/batteries/.lake/build/lib/lean");
   await mkdir(packageOutput, { recursive: true });
   await writeFile(path.join(packageOutput, "Batteries.olean"), "compiled package");
-  const core = Buffer.alloc(100); core.write("olean"); core[5] = 2;
+  const core = moduleHeader();
   for (const name of ["Init", "Std", "Lean", "Lake"]) await writeFile(path.join(directory, name + ".olean"), core);
   await writeFile(path.join(directory, "Batteries.olean"), "upstream package that must not shadow our build");
   const damaged = path.join(directory, ".lake/build/lib/lean/Bad.olean");
