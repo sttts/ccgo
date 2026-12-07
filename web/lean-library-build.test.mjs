@@ -8,12 +8,37 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import { libraryVersion, libraryInputs } from "../scripts/lean/library-version.mjs";
 import { downloadLibrary } from "../scripts/lean/library-assets.mjs";
 import { leanAssetVersion } from "./lean-library.mjs";
+import { alignCore, sameSerializedPayload } from "../scripts/lean/align-core.mjs";
 
 async function temporary(t) {
   const directory = await mkdtemp(path.join(os.tmpdir(), "ccgo-lean-build-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   return directory;
 }
+
+test("bootstrap core alignment accepts only byte-identical payloads and validates before copying", async t => {
+  const directory = await temporary(t);
+  const native = path.join(directory, "native"), browser = path.join(directory, "browser");
+  await Promise.all([mkdir(native), mkdir(browser)]);
+  const runtime = JSON.parse(await readFile(new URL("lean-runtime.json", import.meta.url)));
+  const canonical = Buffer.alloc(100);
+  canonical.write("olean"); canonical[5] = 2; canonical.write(runtime.leanCommit, 40);
+  const bootstrap = Buffer.from(canonical);
+  bootstrap.write("a".repeat(40), 40);
+  const changed = Buffer.from(bootstrap); changed[84] = 1;
+  assert(sameSerializedPayload(bootstrap, canonical));
+  assert(!sameSerializedPayload(changed, canonical));
+  for (const name of ["Std.olean", "Lean.olean"]) {
+    await writeFile(path.join(browser, name), canonical);
+    await writeFile(path.join(native, name), bootstrap);
+  }
+  await writeFile(path.join(native, "Std.olean"), changed);
+  await assert.rejects(alignCore(native, browser), /payloads differ/);
+  assert.deepEqual(await readFile(path.join(native, "Lean.olean")), bootstrap);
+  await writeFile(path.join(native, "Std.olean"), bootstrap);
+  await alignCore(native, browser);
+  assert.deepEqual(await readFile(path.join(native, "Lean.olean")), canonical);
+});
 
 test("library identity ignores editor changes but versions dependency and import-parser changes", async t => {
   const directory = await temporary(t);

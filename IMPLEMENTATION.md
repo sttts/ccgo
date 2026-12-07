@@ -185,6 +185,10 @@ and the exact package revisions from its manifest. The packager verifies the
 browser core's `.olean` identity for every module, checks coverage of every
 Mathlib source module and emits a dependency catalog plus compressed, hashed
 module artifacts. These are generated assets, never source-controlled binaries.
+Bootstrap-tagged core artifacts are compared with the pinned browser SDK before
+packaging. Replacement uses the original SDK files and requires byte equality
+outside the descriptive compiler-commit field; a differing payload fails the
+build. No compiler headers are rewritten.
 The separate library workflow checks the known compatibility cases first, then
 the entire library and the Lean browser tests. Its release ID hashes the pins,
 compiler recipe, compatibility patches, import lexer and packaging scripts.
