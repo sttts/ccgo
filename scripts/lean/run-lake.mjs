@@ -1,5 +1,6 @@
-import { realpath, unlink, readFile } from "node:fs/promises";
+import { realpath, unlink, readFile, readdir, mkdtemp, symlink, rm } from "node:fs/promises";
 import path from "node:path";
+import os from "node:os";
 import { serializeModule, runLeanCommand, runLeanProcess } from "./serialize-module.mjs";
 
 const workspace = await realpath(process.argv[2]);
@@ -66,10 +67,42 @@ const simprocs = await runLake(["build", "+MathlibTest.Simproc.Divisors"]);
 if (simprocs.status) process.exit(simprocs.status);
 await checkedBuild(["Mathlib"]);
 
-// Recheck all declarations in a fresh kernel environment against the exact browser SDK.
-console.log("Replaying the complete Mathlib import closure in a fresh Lean kernel environment.");
-const replay = await runLake(["env", "leanchecker", "--fresh", "Mathlib"]);
-if (replay.status) process.exit(replay.status);
-console.log("Fresh Mathlib kernel replay passed.");
-const compatibility = await runLeanCommand(new URL("./replay-sdk.lean", import.meta.url), [path.resolve(process.argv[3])], workspace);
-if (compatibility) process.exit(compatibility);
+// Every compiled dependency is audited; each invocation releases module data as it proceeds.
+const packages = JSON.parse(await readFile(path.join(workspace, "lake-manifest.json"), "utf8")).packages;
+const projects = [workspace, ...packages.map(pkg => path.join(workspace, ".lake/packages", pkg.name, pkg.subDir ?? ""))];
+const modules = new Set();
+for (const project of projects) {
+  const directory = path.join(project, ".lake/build/lib/lean");
+  let files;
+  try { files = await readdir(directory, { recursive: true }); }
+  catch (error) { if (project !== workspace && error.code === "ENOENT") continue; else throw error; }
+  for (const file of files)
+    if (file.endsWith(".olean")) modules.add(file.slice(0, -6).split(path.sep).join("."));
+}
+if (!modules.has("Mathlib")) throw new Error("The full Mathlib output is missing from the kernel audit.");
+const sdk = path.resolve(process.argv[3]);
+const core = await mkdtemp(path.join(os.tmpdir(), "ccgo-sdk-core-"));
+try {
+  // The upstream SDK also bundles Batteries; package dependencies must use our checked versions.
+  const files = await readdir(sdk);
+  for (const name of ["Init", "Std", "Lean", "Lake"])
+    if (!files.includes(name + ".olean")) throw new Error(`Missing pinned SDK core: ${name}`);
+  for (const name of files)
+    if (/^(Init|Std|Lean|Lake|LeanIR|Leanc|LeanChecker)(?:\.|$)/.test(name))
+      await symlink(path.join(sdk, name), path.join(core, name));
+  const selected = [...modules].sort();
+  console.log(`Checking all ${selected.length} compiled modules against the pinned browser SDK.`);
+  let next = 0, passed = 0, failure = 0;
+  await Promise.all(Array.from({ length: Math.min(2, os.availableParallelism()) }, async () => {
+    while (!failure && next < selected.length) {
+      const offset = next;
+      next += 100;
+      const batch = selected.slice(offset, offset + 100);
+      const status = await runLeanCommand(new URL("./replay-sdk.lean", import.meta.url), [core, ...batch], workspace, "runSDKChecks");
+      if (status) { failure = status; return; }
+      passed += batch.length;
+      console.log(`SDK kernel audit: ${passed}/${selected.length} modules passed.`);
+    }
+  }));
+  process.exitCode = failure;
+} finally { await rm(core, { recursive: true, force: true }); }

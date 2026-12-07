@@ -162,3 +162,12 @@ jobs:
           else
             gh release create "$tag" .cache/lean-release/* --target "$CCGO_SOURCE_SHA" --prerelease --title "Lean browser library ${CCGO_LIBRARY_ID:0:12}" --notes "Complete pinned Mathlib and matching native compiler; checked with Lean and browser tests. See provenance.json for source and artifact hashes."
           fi
+      - name: Preserve module diagnostics after a failed library check
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: lean-library-diagnostics
+          path: |
+            .cache/mathlib/.lake/build/lib/lean/Mathlib/Combinatorics/SimpleGraph/Paths.olean*
+            .cache/lean32/toolchain/lib/lean/Lean/Shell.olean*
+          include-hidden-files: true

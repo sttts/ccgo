@@ -25,12 +25,12 @@ export async function runLeanProcess(command, args, cwd, onLine = () => {}) {
   });
 }
 
-export async function runLeanCommand(helperURL, args, cwd = process.cwd()) {
+export async function runLeanCommand(helperURL, args, cwd = process.cwd(), entrypoint = "main") {
   const directory = await mkdtemp(path.join(os.tmpdir(), "ccgo-serialize-command-"));
   try {
     const helper = await readFile(helperURL, "utf8");
     const file = path.join(directory, "Serialize.lean");
-    await writeFile(file, helper + `\nrun_cmd liftM <| main [${args.map(leanString).join(", ")}]\n`);
+    await writeFile(file, helper + `\nrun_cmd liftM <| ${entrypoint} [${args.map(leanString).join(", ")}]\n`);
     return await runLeanProcess("lake", ["env", "lean", file], cwd);
   } finally { await rm(directory, { recursive: true, force: true }); }
 }

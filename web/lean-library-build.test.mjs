@@ -38,8 +38,17 @@ async function fakeLake(t, mode) {
   const directory = await temporary(t);
   const bin = path.join(directory, "bin");
   await mkdir(bin);
+  await writeFile(path.join(directory, "lake-manifest.json"), JSON.stringify({ packages: [{ name: "batteries" }, { name: "unused" }] }));
+  const packageOutput = path.join(directory, ".lake/packages/batteries/.lake/build/lib/lean");
+  await mkdir(packageOutput, { recursive: true });
+  await writeFile(path.join(packageOutput, "Batteries.olean"), "compiled package");
+  for (const name of ["Init", "Std", "Lean", "Lake"]) await writeFile(path.join(directory, name + ".olean"), "pinned SDK core");
+  await writeFile(path.join(directory, "Batteries.olean"), "upstream package that must not shadow our build");
   const damaged = path.join(directory, ".lake/build/lib/lean/Bad.olean");
   await mkdir(path.dirname(damaged), { recursive: true });
+  await writeFile(path.join(path.dirname(damaged), "Mathlib.olean"), "compiled Mathlib root");
+  if (mode === "many") for (let i = 0; i < 205; i++)
+    await writeFile(path.join(path.dirname(damaged), `Extra${String(i).padStart(3, "0")}.olean`), "compiled module");
   if (mode === "wrap") {
     const bytes = Buffer.alloc(0x20000);
     bytes.write("olean"); bytes[5] = 2; bytes.writeUInt32LE(0xffff0000, 80);
@@ -50,12 +59,13 @@ import fs from "node:fs";
 fs.appendFileSync("calls", JSON.stringify(process.argv.slice(2)) + "\\n");
 console.log("[DEBUG:N] hidden frontend debug");
 if (process.env.CCGO_FAKE_LAKE_MODE === "proof") { console.log("error: unsolved proof goal"); process.exit(1); }
-if (process.argv[2] === "env" && process.argv[3] === "leanchecker") {
-  if (process.env.CCGO_FAKE_LAKE_MODE === "kernel") { console.log("kernel replay failed"); process.exit(1); }
-  process.exit(0);
-}
 if (process.argv[2] === "env") {
-  if (fs.readFileSync(process.argv[4], "utf8").includes("collectDeclarations")) {
+  const helper = fs.readFileSync(process.argv[4], "utf8");
+  if (helper.includes("collectDeclarations")) {
+    const args = [...helper.matchAll(/r#"(.*?)"#/g)].map(match => match[1]);
+    if (fs.existsSync(args[0] + "/Batteries.olean")) { console.log("SDK shadows our package build"); process.exit(1); }
+    fs.appendFileSync("audits", JSON.stringify(args.slice(1)) + "\\n");
+    if (process.env.CCGO_FAKE_LAKE_MODE === "kernel") { console.log("kernel replay failed"); process.exit(1); }
     if (process.env.CCGO_FAKE_LAKE_MODE === "compatibility") { console.log("SDK proof-body replay failed"); process.exit(1); }
     process.exit(0);
   }
@@ -75,15 +85,15 @@ if (fs.existsSync(".lake/build/lib/lean/Bad.olean")) {
 }
 
 test("Lake repairs an unreadable cached output once and still builds the entire library", async t => {
-  const { damaged, result, calls } = await fakeLake(t, "damaged");
+  const { directory, damaged, result, calls } = await fakeLake(t, "damaged");
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(calls.length, 6);
-  assert.deepEqual(calls.at(-4), ["build", "+MathlibTest.Simproc.Divisors"]);
-  assert.deepEqual(calls.at(-3), ["build", "Mathlib"]);
-  assert.deepEqual(calls.at(-2), ["env", "leanchecker", "--fresh", "Mathlib"]);
+  assert.equal(calls.length, 5);
+  assert.deepEqual(calls.at(-3), ["build", "+MathlibTest.Simproc.Divisors"]);
+  assert.deepEqual(calls.at(-2), ["build", "Mathlib"]);
   assert.deepEqual(calls.at(-1).slice(0, 2), ["env", "lean"]);
   await assert.rejects(stat(damaged), { code: "ENOENT" });
   assert(!result.stdout.includes("hidden frontend debug"));
+  assert.deepEqual(JSON.parse((await readFile(path.join(directory, "audits"), "utf8")).trim()), ["Batteries", "Mathlib"]);
 });
 
 test("wrapped 32-bit module addresses use checked reserialization instead of deleting the module", async t => {
@@ -91,14 +101,21 @@ test("wrapped 32-bit module addresses use checked reserialization instead of del
   assert.equal(result.status, 0, result.stderr);
   assert(calls.some(args => args[0] === "env" && args[1] === "lean" && args[2].endsWith(".lean")));
   assert((await stat(damaged)).isFile());
-  assert.deepEqual(calls.at(-3), ["build", "Mathlib"]);
-  assert.deepEqual(calls.at(-2), ["env", "leanchecker", "--fresh", "Mathlib"]);
+  assert.deepEqual(calls.at(-2), ["build", "Mathlib"]);
 });
 
-test("SDK proof-body incompatibility blocks publication after a successful native replay", async t => {
+test("parallel SDK batches audit every compiled module exactly once, including the final short batch", async t => {
+  const { directory, result } = await fakeLake(t, "many");
+  assert.equal(result.status, 0, result.stderr);
+  const modules = (await readFile(path.join(directory, "audits"), "utf8")).trim().split("\n").flatMap(JSON.parse);
+  const expected = ["Batteries", "Mathlib", ...Array.from({ length: 205 }, (_, i) => `Extra${String(i).padStart(3, "0")}`)];
+  assert.deepEqual(modules.sort(), expected.sort());
+});
+
+test("SDK proof-body incompatibility blocks publication after a successful library build", async t => {
   const { result, calls } = await fakeLake(t, "compatibility");
   assert.equal(result.status, 1);
-  assert.deepEqual(calls.at(-2), ["env", "leanchecker", "--fresh", "Mathlib"]);
+  assert.deepEqual(calls.at(-2), ["build", "Mathlib"]);
   assert.deepEqual(calls.at(-1).slice(0, 2), ["env", "lean"]);
   assert(result.stdout.includes("SDK proof-body replay failed"));
 });
@@ -107,9 +124,9 @@ test("a failed fresh kernel replay blocks publication even after all Lake target
   const { result, calls } = await fakeLake(t, "kernel");
   assert.equal(result.status, 1);
   assert.deepEqual(calls.at(-2), ["build", "Mathlib"]);
-  assert.deepEqual(calls.at(-1), ["env", "leanchecker", "--fresh", "Mathlib"]);
+  assert.deepEqual(calls.at(-1).slice(0, 2), ["env", "lean"]);
   assert(result.stdout.includes("kernel replay failed"));
-  assert(!result.stdout.includes("Fresh Mathlib kernel replay passed"));
+  assert(!result.stdout.includes("modules passed"));
 });
 
 test("a failed proof stops the preflight with failure and is never hidden by a cache retry", async t => {
