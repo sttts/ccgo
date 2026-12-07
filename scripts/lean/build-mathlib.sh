@@ -34,4 +34,5 @@ git -C "$workspace/.lake/packages/batteries" apply "$root/scripts/lean/batteries
 node "$root/scripts/lean/prepare-mathlib.mjs" "$workspace"
 export PATH="$toolchain/bin:$PATH"
 cd "$workspace"
+bash "$root/scripts/lean/check-serialization.sh"
 node "$root/scripts/lean/run-lake.mjs" "$workspace"

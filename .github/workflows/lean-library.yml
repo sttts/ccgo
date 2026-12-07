@@ -12,6 +12,7 @@ on:
       - scripts/lean/build-mathlib.sh
       - scripts/lean/run-lake.mjs
       - scripts/lean/serialize-module.lean
+      - scripts/lean/check-serialization.sh
       - scripts/lean/mathlib.patch
       - scripts/lean/batteries.patch
       - scripts/lean/prepare-mathlib.mjs
@@ -31,6 +32,7 @@ on:
       - scripts/lean/build-mathlib.sh
       - scripts/lean/run-lake.mjs
       - scripts/lean/serialize-module.lean
+      - scripts/lean/check-serialization.sh
       - scripts/lean/mathlib.patch
       - scripts/lean/batteries.patch
       - scripts/lean/prepare-mathlib.mjs

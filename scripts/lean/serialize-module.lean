@@ -8,7 +8,7 @@ partial def serializationSeed (name : Name) (counter : Nat := 0) : Name :=
   if seed.hash.toUInt32.toNat < 0x10000000 then seed
   else serializationSeed name (counter + 1)
 
-def main (args : List String) : IO UInt32 := do
+def main (args : List String) : IO Unit := do
   let [source, output, setupFile] := args
     | throw <| IO.userError "Expected source, output and Lake module setup paths."
   let output := System.FilePath.mk output
@@ -17,7 +17,7 @@ def main (args : List String) : IO UInt32 := do
   unsafe enableInitializersExecution
   let some env ← Elab.runFrontend input {} source setup.name 0 (some output)
       (jsonOutput := true) (setup? := some setup)
-    | return 1
+    | throw <| IO.userError "Module failed Lean's frontend and kernel checks."
 
   -- Only the arbitrary mmap seed changes; Lean checks and exports the same declarations.
   let levels : Array OLeanLevel := if env.header.isModule then #[.exported, .server, .private] else #[.private]
@@ -28,4 +28,3 @@ def main (args : List String) : IO UInt32 := do
   saveModuleDataParts seed parts
   discard <| readModuleDataParts (parts.map (·.1))
   IO.println s!"Serialized {setup.name} with safe logical address seed {seed} (kernel checking enabled)."
-  return 0
