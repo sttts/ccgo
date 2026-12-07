@@ -99,7 +99,7 @@ jobs:
       - name: Prepare pinned browser core
         run: node web/lean-assets.mjs
       - name: Install original pinned browser SDK for library compilation
-        run: node scripts/lean/align-core.mjs .cache/lean32/toolchain/lib/lean web/generated/lean/lean-lib
+        run: node scripts/lean/align-core.mjs .cache/lean32/toolchain/lib/lean web/generated/lean/lean-lib .cache/lean32/source/src
       - name: Remove extracted SDK copies
         run: rm -rf web/generated/lean/lean-lib web/generated/lean/libraries.tar.gz web/generated/lean/fixture.tar.gz
       - name: Cache Mathlib sources and Lake build results
@@ -111,6 +111,7 @@ jobs:
           restore-keys: |
             lake-browser-sdk-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'scripts/lean/build-toolchain.sh', 'scripts/lean/align-core.mjs') }}-${{ hashFiles('scripts/lean/build-mathlib.sh', 'scripts/lean/mathlib.patch', 'scripts/lean/batteries.patch', 'scripts/lean/run-lake.mjs', 'scripts/lean/prepare-mathlib.mjs') }}-
             lake-browser-sdk-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'scripts/lean/build-toolchain.sh', 'scripts/lean/align-core.mjs') }}-
+            lake-mathlib-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'scripts/lean/build-toolchain.sh') }}-
       - name: Build all Mathlib modules with Lake
         run: bash scripts/lean/build-mathlib.sh "$PWD/.cache/lean32/toolchain" "$PWD/.cache/mathlib"
       - name: Save Lake build results
