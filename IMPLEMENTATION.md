@@ -200,6 +200,11 @@ Lake runner removes verbose upstream frontend debug messages, preserves errors,
 and retries an unreadable cached `.olean` once after removing that build output.
 An unresolved proof always fails the build. Partial Lake results survive failed
 builds, while incomplete libraries are never published as complete releases.
+For a module part whose logical serialization address crosses the 32-bit
+boundary, the runner instead rechecks its source with the original Lake setup
+and uses Lean's public `saveModuleDataParts` API with a safe arbitrary address
+seed. It reads the resulting parts back before retrying the import. Declaration
+names, types and kernel checking are preserved; the Lean binary is unchanged.
 
 `LeanLibrary` resolves import closures, limits downloads to eight at a time,
 verifies hashes and installs artifacts into the worker's filesystem. Both the

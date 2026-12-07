@@ -40,13 +40,22 @@ async function fakeLake(t, mode) {
   await mkdir(bin);
   const damaged = path.join(directory, ".lake/build/lib/lean/Bad.olean");
   await mkdir(path.dirname(damaged), { recursive: true });
-  await writeFile(damaged, "interrupted write");
+  if (mode === "wrap") {
+    const bytes = Buffer.alloc(0x20000);
+    bytes.write("olean"); bytes[5] = 2; bytes.writeUInt32LE(0xffff0000, 80);
+    await writeFile(damaged, bytes);
+  } else await writeFile(damaged, "interrupted write");
   await writeFile(path.join(bin, "lake"), `#!${process.execPath}
 import fs from "node:fs";
 fs.appendFileSync("calls", JSON.stringify(process.argv.slice(2)) + "\\n");
 console.log("[DEBUG:N] hidden frontend debug");
 if (process.env.CCGO_FAKE_LAKE_MODE === "proof") { console.log("error: unsolved proof goal"); process.exit(1); }
+if (process.argv[2] === "env") {
+  const bytes = fs.readFileSync(".lake/build/lib/lean/Bad.olean");
+  bytes.writeUInt32LE(0x10000000, 80); fs.writeFileSync(".lake/build/lib/lean/Bad.olean", bytes); process.exit(0);
+}
 if (fs.existsSync(".lake/build/lib/lean/Bad.olean")) {
+  if (process.env.CCGO_FAKE_LAKE_MODE === "wrap" && fs.readFileSync(".lake/build/lib/lean/Bad.olean").readUInt32LE(80) === 0x10000000) process.exit(0);
   console.log("failed to read '" + process.cwd() + "/.lake/build/lib/lean/Bad.olean': invalid cached output"); process.exit(1);
 }
 `, { mode: 0o755 });
@@ -60,10 +69,19 @@ if (fs.existsSync(".lake/build/lib/lean/Bad.olean")) {
 test("Lake repairs an unreadable cached output once and still builds the entire library", async t => {
   const { damaged, result, calls } = await fakeLake(t, "damaged");
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
+  assert.deepEqual(calls.at(-2), ["build", "+MathlibTest.Simproc.Divisors"]);
   assert.deepEqual(calls.at(-1), ["build", "Mathlib"]);
   await assert.rejects(stat(damaged), { code: "ENOENT" });
   assert(!result.stdout.includes("hidden frontend debug"));
+});
+
+test("wrapped 32-bit module addresses use checked reserialization instead of deleting the module", async t => {
+  const { damaged, result, calls } = await fakeLake(t, "wrap");
+  assert.equal(result.status, 0, result.stderr);
+  assert(calls.some(args => args[0] === "env" && args[1] === "lean" && args[2] === "--run"));
+  assert((await stat(damaged)).isFile());
+  assert.deepEqual(calls.at(-1), ["build", "Mathlib"]);
 });
 
 test("a failed proof stops the preflight with failure and is never hidden by a cache retry", async t => {
