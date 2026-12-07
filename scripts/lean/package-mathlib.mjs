@@ -65,7 +65,10 @@ async function visit(name) {
     let bytes;
     try { bytes = await readFile(entry.artifact + suffix); }
     catch (error) { if (suffix === ".olean" || error.code !== "ENOENT") throw error; else continue; }
-    if (suffix === ".olean" && identity(bytes) !== expected) throw new Error(`Incompatible .olean: ${name}`);
+    if (suffix === ".olean") {
+      const actual = identity(bytes);
+      if (actual !== expected) throw new Error(`Incompatible .olean: ${name}; expected ${expected}, got ${actual} (${entry.artifact + suffix}).`);
+    }
     files.push({ path: name.replaceAll(".", "/") + suffix, offset, bytes: bytes.length });
     parts.push(bytes);
     offset += bytes.length;
