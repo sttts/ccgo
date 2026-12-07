@@ -1,7 +1,8 @@
-import { realpath, unlink, readFile, readdir, mkdtemp, symlink, rm } from "node:fs/promises";
+import { realpath, unlink, readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { serializeModule, runLeanCommand, runLeanProcess } from "./serialize-module.mjs";
+import { checkCoreABI } from "./core-abi.mjs";
 
 const workspace = await realpath(process.argv[2]);
 const preflight = [
@@ -81,28 +82,19 @@ for (const project of projects) {
 }
 if (!modules.has("Mathlib")) throw new Error("The full Mathlib output is missing from the kernel audit.");
 const sdk = path.resolve(process.argv[3]);
-const core = await mkdtemp(path.join(os.tmpdir(), "ccgo-sdk-core-"));
-try {
-  // The upstream SDK also bundles Batteries; package dependencies must use our checked versions.
-  const files = await readdir(sdk);
-  for (const name of ["Init", "Std", "Lean", "Lake"])
-    if (!files.includes(name + ".olean")) throw new Error(`Missing pinned SDK core: ${name}`);
-  for (const name of files)
-    if (/^(Init|Std|Lean|Lake|LeanIR|Leanc|LeanChecker)(?:\.|$)/.test(name))
-      await symlink(path.join(sdk, name), path.join(core, name));
-  const selected = [...modules].sort();
-  console.log(`Checking all ${selected.length} compiled modules against the pinned browser SDK.`);
-  let next = 0, passed = 0, failure = 0;
-  await Promise.all(Array.from({ length: Math.min(2, os.availableParallelism()) }, async () => {
-    while (!failure && next < selected.length) {
-      const offset = next;
-      next += 100;
-      const batch = selected.slice(offset, offset + 100);
-      const status = await runLeanCommand(new URL("./replay-sdk.lean", import.meta.url), [core, ...batch], workspace, "runSDKChecks");
-      if (status) { failure = status; return; }
-      passed += batch.length;
-      console.log(`SDK kernel audit: ${passed}/${selected.length} modules passed.`);
-    }
-  }));
-  process.exitCode = failure;
-} finally { await rm(core, { recursive: true, force: true }); }
+await checkCoreABI(path.resolve(process.argv[4]), sdk);
+const selected = [...modules].sort();
+console.log(`Checking all ${selected.length} compiled modules for the pinned browser SDK.`);
+let next = 0, passed = 0, failure = 0;
+await Promise.all(Array.from({ length: Math.min(2, os.availableParallelism()) }, async () => {
+  while (!failure && next < selected.length) {
+    const offset = next;
+    next += 100;
+    const batch = selected.slice(offset, offset + 100);
+    const status = await runLeanCommand(new URL("./replay-sdk.lean", import.meta.url), [path.resolve(process.argv[5]), ...batch], workspace, "runSDKChecks");
+    if (status) { failure = status; return; }
+    passed += batch.length;
+    console.log(`SDK kernel audit: ${passed}/${selected.length} modules passed.`);
+  }
+}));
+process.exitCode = failure;

@@ -1,36 +1,62 @@
+module
+
 import Lean
 import Lake
 
 open Lean
 
-private partial def collectDeclarations (owned : Std.HashMap Name ConstantInfo)
-    (core target : Environment) (name : Name)
-    (selected : Std.HashMap Name ConstantInfo) : Std.HashMap Name ConstantInfo := Id.run do
-  if (target.toKernelEnv.find? name).isSome || selected.contains name then return selected
-  let some info := owned[name]? <|> core.toKernelEnv.find? name | return selected
-  let mut selected := selected.insert name info
-  for dependency in info.getUsedConstantsAsSet do
-    selected := collectDeclarations owned core target dependency selected
-  if let .inductInfo family := info then
-    for member in family.all do
-      selected := collectDeclarations owned core target member selected
-    for constructor in family.ctors do
-      selected := collectDeclarations owned core target constructor selected
-  return selected
+private def sameQuotKind : QuotKind → QuotKind → Bool
+  | .type, .type | .ctor, .ctor | .lift, .lift | .ind, .ind => true
+  | _, _ => false
 
-private unsafe def checkModule (core : Environment) (sdk : System.FilePath)
-    (name : Name) : IO (Array CompactedRegion) := do
-  let file ← findOLean name
+private def sameInfo : ConstantInfo → ConstantInfo → Bool
+  | .axiomInfo a, .axiomInfo b => a == b
+  | .defnInfo a, .defnInfo b => a == b
+  | .thmInfo a, .thmInfo b => a == b
+  | .opaqueInfo a, .opaqueInfo b => a == b
+  | .quotInfo a, .quotInfo b => a.toConstantVal == b.toConstantVal && sameQuotKind a.kind b.kind
+  | .inductInfo a, .inductInfo b =>
+    a.toConstantVal == b.toConstantVal && a.numParams == b.numParams && a.numIndices == b.numIndices &&
+    a.all == b.all && a.ctors == b.ctors && a.numNested == b.numNested && a.isRec == b.isRec &&
+    a.isUnsafe == b.isUnsafe && a.isReflexive == b.isReflexive
+  | .ctorInfo a, .ctorInfo b => a == b
+  | .recInfo a, .recInfo b => a == b
+  | _, _ => false
+
+private def readParts (file : System.FilePath) : IO (Array (ModuleData × CompactedRegion)) := do
   let mut files := #[file]
   for level in [OLeanLevel.server, OLeanLevel.private] do
     let part := level.adjustFileName file
     if ← part.pathExists then files := files.push part
-  let parts ← readModuleDataParts files
+  readModuleDataParts files
+
+private def frontendChanges (reference : System.FilePath) : IO NameSet := do
+  let nativeParts ← readParts (← findOLean `Lean.Shell)
+  let browserParts ← readParts reference
+  let some (native, _) := nativeParts.back? | throw <| IO.userError "Missing native Shell metadata."
+  let some (browser, _) := browserParts.back? | throw <| IO.userError "Missing pinned Shell reference metadata."
+  let natives := native.constants.foldl (fun map info => map.insert info.name info) ({} : Std.HashMap Name ConstantInfo)
+  let browsers := browser.constants.foldl (fun map info => map.insert info.name info) ({} : Std.HashMap Name ConstantInfo)
+  let mut changed : NameSet := {}
+  for (name, info) in natives do
+    unless (browsers[name]?.map (sameInfo info)).getD false do changed := changed.insert name
+  for (name, _) in browsers do
+    unless natives.contains name do changed := changed.insert name
+  return changed
+
+private unsafe def checkModule (changed : NameSet)
+    (name : Name) : IO (Array CompactedRegion) := do
+  let file ← findOLean name
+  let parts ← readParts file
   let some (original, _) := parts.back?
     | throw <| IO.userError s!"No module data for {name}"
   let some (exported, _) := parts[0]?
     | throw <| IO.userError s!"No public module data for {name}"
   let owned := original.constants.foldl (fun map info => map.insert info.name info) ({} : Std.HashMap Name ConstantInfo)
+  for info in original.constants do
+    for dependency in info.getUsedConstantsAsSet do
+      if changed.contains dependency then
+        throw <| IO.userError s!"{info.name} uses a changed browser frontend declaration: {dependency}"
 
   -- Import-only modules have no proof bodies; verify that their exports are empty too.
   if owned.isEmpty then
@@ -39,17 +65,10 @@ private unsafe def checkModule (core : Environment) (sdk : System.FilePath)
     IO.println s!"Checked import-only module {name}."
     return parts.map (·.2)
 
-  -- Only dependency exports are assumptions; the module's actual bodies go to the kernel.
-  let originalPath ← searchPathRef.get
-  let target ← try
-    searchPathRef.set (sdk :: originalPath)
-    importModules original.imports {} (level := .exported)
-  finally searchPathRef.set originalPath
+  -- Proof bodies need private dependency implementations, just as their original elaboration did.
+  let target ← importModules original.imports {} (level := .private)
   try
-    let mut selected := {}
-    for (name, _) in owned do
-      selected := collectDeclarations owned core target name selected
-    discard <| target.replay selected
+    discard <| target.replay owned
 
     -- Check the packaged declarations separately, including erased theorem signatures.
     let mut exports := {}
@@ -67,15 +86,14 @@ private unsafe def checkModule (core : Environment) (sdk : System.FilePath)
   finally target.freeRegions
   return parts.map (·.2)
 
-/-- Bound memory to one module's bodies plus its public dependencies. -/
-unsafe def runSDKChecks (args : List String) : Elab.Command.CommandElabM Unit := do
-  let sdk :: modules := args
-    | throwError "Expected the pinned browser SDK directory and modules."
-  if modules.isEmpty then throwError "No modules selected for SDK verification."
-  let core ← getEnv
-  liftM (m := IO) do
-    for module in modules do
-      let regions ← try checkModule core (.mk sdk) module.toName
-        catch error => throw <| IO.userError s!"SDK kernel audit failed for {module}:\n{error}"
-      -- checkModule has released all declaration references before returning these regions.
-      for region in regions do region.free
+/-- Check one module at a time and release its dependency context before the next. -/
+unsafe def runSDKChecks (args : List String) : IO Unit := do
+  let reference :: modules := args
+    | throw <| IO.userError "Expected the pinned frontend reference and modules."
+  if modules.isEmpty then throw <| IO.userError "No modules selected for SDK verification."
+  let changed ← frontendChanges (.mk reference)
+  for module in modules do
+    let regions ← try checkModule changed module.toName
+      catch error => throw <| IO.userError s!"SDK kernel audit failed for {module}:\n{error}"
+    -- checkModule has released all declaration references before returning these regions.
+    for region in regions do region.free

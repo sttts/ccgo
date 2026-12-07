@@ -7,3 +7,4 @@
 /.cache/mathlib/
 /.cache/lean-downloads/
 /.cache/lean-release/
+/.cache/lean-shell-reference/

@@ -188,13 +188,17 @@ module artifacts. These are generated assets, never source-controlled binaries.
 The native compiler keeps its full standard library, including the private APIs
 used to elaborate dependencies. Browser core files come from the original
 pinned SDK. No compiler headers are rewritten. After the complete Lake build,
-`replay-sdk.lean` checks each compiled module's actual private proof bodies
-against its public dependencies and the original browser SDK, adding required
-private core helpers through kernel checking. Module data and import regions
-are released after each check to stay within the 32-bit address space. The
-inventory covers every compiled Mathlib and package module; import-only modules
-are checked for empty declarations. It also compares browser-facing types and
-transparent values with the checked source and kernel-checks those exports.
+`replay-sdk.lean` kernel-checks each compiled module's actual private proof bodies
+in its native dependency context, where opaque public SDK declarations have
+their private implementations. Module data and import regions are released
+after each check to stay within the 32-bit address space. Every compiled Mathlib
+and package module is inventoried; import-only modules are checked for empty
+declarations. Browser-facing types and transparent values are compared with the
+private source and kernel-checked separately. Public core payloads must match
+the original browser SDK outside their descriptive commit fields. The later
+recipe changes `Lean.Shell`; the audit compares those declarations individually
+against metadata compiled in isolation from the SDK's original source pin and
+rejects dependencies on any changed frontend API.
 The packager uses the original SDK for core modules and native outputs for
 Mathlib and its packages. Any replay or comparison failure blocks publication.
 The separate library workflow checks the known compatibility cases first, then

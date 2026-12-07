@@ -10,6 +10,8 @@ on:
       - web/lean-syntax.mjs
       - scripts/lean/build-toolchain.sh
       - scripts/lean/replay-sdk.lean
+      - scripts/lean/core-abi.mjs
+      - scripts/lean/reference-shell.mjs
       - scripts/lean/build-mathlib.sh
       - scripts/lean/run-lake.mjs
       - scripts/lean/serialize-module.lean
@@ -32,6 +34,8 @@ on:
       - web/lean-syntax.mjs
       - scripts/lean/build-toolchain.sh
       - scripts/lean/replay-sdk.lean
+      - scripts/lean/core-abi.mjs
+      - scripts/lean/reference-shell.mjs
       - scripts/lean/build-mathlib.sh
       - scripts/lean/run-lake.mjs
       - scripts/lean/serialize-module.lean
@@ -100,6 +104,8 @@ jobs:
         run: node web/lean-assets.mjs
       - name: Remove downloaded input archives
         run: rm -f web/generated/lean/libraries.tar.gz web/generated/lean/fixture.tar.gz
+      - name: Compile isolated frontend metadata from the SDK source pin
+        run: node scripts/lean/reference-shell.mjs "$PWD/.cache/lean32/toolchain/bin/lean" .cache/lean-shell-reference
       - name: Cache Mathlib sources and Lake build results
         id: lake-cache
         uses: actions/cache/restore@v5

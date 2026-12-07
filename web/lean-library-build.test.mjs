@@ -8,12 +8,34 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import { libraryVersion, libraryInputs } from "../scripts/lean/library-version.mjs";
 import { downloadLibrary } from "../scripts/lean/library-assets.mjs";
 import { leanAssetVersion } from "./lean-library.mjs";
+import { checkCoreABI } from "../scripts/lean/core-abi.mjs";
 
 async function temporary(t) {
   const directory = await mkdtemp(path.join(os.tmpdir(), "ccgo-lean-build-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   return directory;
 }
+
+test("core ABI checks ignore descriptive commits but reject changed payloads and Shell formats", async t => {
+  const directory = await temporary(t);
+  const native = path.join(directory, "native"), sdk = path.join(directory, "sdk");
+  await Promise.all([mkdir(path.join(native, "Lean"), { recursive: true }), mkdir(path.join(sdk, "Lean"), { recursive: true })]);
+  const original = Buffer.alloc(100); original.write("olean"); original[5] = 2; original.write("a".repeat(40), 40);
+  const browser = Buffer.from(original); browser.write("b".repeat(40), 40);
+  await writeFile(path.join(native, "Std.olean"), original);
+  await writeFile(path.join(sdk, "Std.olean"), browser);
+  await checkCoreABI(native, sdk);
+  const changed = Buffer.from(browser); changed[84] = 1;
+  await writeFile(path.join(sdk, "Std.olean"), changed);
+  await assert.rejects(checkCoreABI(native, sdk), /public core ABI differs/);
+  await writeFile(path.join(sdk, "Std.olean"), browser);
+  await writeFile(path.join(native, "Lean/Shell.olean"), original);
+  await writeFile(path.join(sdk, "Lean/Shell.olean"), changed);
+  await checkCoreABI(native, sdk);
+  changed[6] = 1;
+  await writeFile(path.join(sdk, "Lean/Shell.olean"), changed);
+  await assert.rejects(checkCoreABI(native, sdk), /serialization differs/);
+});
 
 test("library identity ignores editor changes but versions dependency and import-parser changes", async t => {
   const directory = await temporary(t);
@@ -42,7 +64,8 @@ async function fakeLake(t, mode) {
   const packageOutput = path.join(directory, ".lake/packages/batteries/.lake/build/lib/lean");
   await mkdir(packageOutput, { recursive: true });
   await writeFile(path.join(packageOutput, "Batteries.olean"), "compiled package");
-  for (const name of ["Init", "Std", "Lean", "Lake"]) await writeFile(path.join(directory, name + ".olean"), "pinned SDK core");
+  const core = Buffer.alloc(100); core.write("olean"); core[5] = 2;
+  for (const name of ["Init", "Std", "Lean", "Lake"]) await writeFile(path.join(directory, name + ".olean"), core);
   await writeFile(path.join(directory, "Batteries.olean"), "upstream package that must not shadow our build");
   const damaged = path.join(directory, ".lake/build/lib/lean/Bad.olean");
   await mkdir(path.dirname(damaged), { recursive: true });
@@ -61,9 +84,8 @@ console.log("[DEBUG:N] hidden frontend debug");
 if (process.env.CCGO_FAKE_LAKE_MODE === "proof") { console.log("error: unsolved proof goal"); process.exit(1); }
 if (process.argv[2] === "env") {
   const helper = fs.readFileSync(process.argv[4], "utf8");
-  if (helper.includes("collectDeclarations")) {
+  if (helper.includes("runSDKChecks")) {
     const args = [...helper.matchAll(/r#"(.*?)"#/g)].map(match => match[1]);
-    if (fs.existsSync(args[0] + "/Batteries.olean")) { console.log("SDK shadows our package build"); process.exit(1); }
     fs.appendFileSync("audits", JSON.stringify(args.slice(1)) + "\\n");
     if (process.env.CCGO_FAKE_LAKE_MODE === "kernel") { console.log("kernel replay failed"); process.exit(1); }
     if (process.env.CCGO_FAKE_LAKE_MODE === "compatibility") { console.log("SDK proof-body replay failed"); process.exit(1); }
@@ -77,7 +99,7 @@ if (fs.existsSync(".lake/build/lib/lean/Bad.olean")) {
   console.log("failed to read '" + process.cwd() + "/.lake/build/lib/lean/Bad.olean': invalid cached output"); process.exit(1);
 }
 `, { mode: 0o755 });
-  const result = spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/lean/run-lake.mjs", import.meta.url)), directory, directory], {
+  const result = spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/lean/run-lake.mjs", import.meta.url)), directory, directory, directory, path.join(directory, "Reference.olean")], {
     encoding: "utf8", env: { ...process.env, PATH: bin + path.delimiter + process.env.PATH, CCGO_FAKE_LAKE_MODE: mode },
   });
   const calls = (await readFile(path.join(directory, "calls"), "utf8")).trim().split("\n").map(JSON.parse);
