@@ -6,7 +6,7 @@ const root = new URL("../../", import.meta.url);
 export const libraryInputs = [
   "web/lean-runtime.json", "web/lean-mathlib.json", "web/lean-syntax.mjs",
   "web/lean-assets.mjs", "scripts/lean/build-toolchain.sh", "scripts/lean/build-mathlib.sh", "scripts/lean/replay-sdk.lean", "scripts/lean/core-abi.mjs", "scripts/lean/reference-shell.mjs",
-  "scripts/lean/run-lake.mjs", "scripts/lean/serialize-module.lean", "scripts/lean/serialize-module.mjs", "scripts/lean/check-serialization.sh",
+  "scripts/lean/run-lake.mjs", "scripts/lean/serialize-module.lean", "scripts/lean/serialize-module.mjs", "scripts/lean/check-serialization.sh", "scripts/lean/check-replay.sh",
   "scripts/lean/mathlib.patch", "scripts/lean/batteries.patch",
   "scripts/lean/prepare-mathlib.mjs", "scripts/lean/package-mathlib.mjs", "scripts/lean/pack-release.mjs",
 ];

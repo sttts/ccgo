@@ -70,8 +70,8 @@ private unsafe def checkModule (changed : NameSet)
   try
     discard <| target.replay owned
 
-    -- Check the packaged declarations separately, including erased theorem signatures.
-    let mut exports := {}
+    -- Public equation lemmas can mention private definitions; retain that dependency context.
+    let mut exports := owned
     for info in exported.constants do
       let some original := owned[info.name]?
         | throw <| IO.userError s!"Unexpected browser declaration: {info.name}"
@@ -82,7 +82,7 @@ private unsafe def checkModule (changed : NameSet)
           throw <| IO.userError s!"Browser definition differs from checked source: {info.name}"
       exports := exports.insert info.name info
     discard <| target.replay exports
-    IO.println s!"Checked {name}: {owned.size} private/source declarations, {exports.size} browser exports."
+    IO.println s!"Checked {name}: {owned.size} private/source declarations, {exported.constants.size} browser exports."
   finally target.freeRegions
   return parts.map (·.2)
 
