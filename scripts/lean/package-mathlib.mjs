@@ -35,8 +35,8 @@ const expected = identity(await readFile(path.join(core, "Init.olean")));
 const packages = JSON.parse(await readFile(path.join(workspace, "lake-manifest.json"), "utf8")).packages;
 const roots = [
   { source: workspace, library: path.join(workspace, ".lake/build/lib/lean") },
-  { source: path.join(toolchain, "source/src"), library: path.join(toolchain, "toolchain/lib/lean") },
-  { source: path.join(toolchain, "source/src/lake"), library: path.join(toolchain, "toolchain/lib/lean") },
+  { source: path.join(toolchain, "source/src"), library: core },
+  { source: path.join(toolchain, "source/src/lake"), library: core },
   ...packages.map(pkg => ({ source: path.join(workspace, ".lake/packages", pkg.name, pkg.subDir ?? ""), library: path.join(workspace, ".lake/packages", pkg.name, pkg.subDir ?? "", ".lake/build/lib/lean") })),
 ];
 const sources = new Map();

@@ -9,7 +9,7 @@ on:
       - web/lean-assets.mjs
       - web/lean-syntax.mjs
       - scripts/lean/build-toolchain.sh
-      - scripts/lean/align-core.mjs
+      - scripts/lean/replay-sdk.lean
       - scripts/lean/build-mathlib.sh
       - scripts/lean/run-lake.mjs
       - scripts/lean/serialize-module.lean
@@ -31,7 +31,7 @@ on:
       - web/lean-assets.mjs
       - web/lean-syntax.mjs
       - scripts/lean/build-toolchain.sh
-      - scripts/lean/align-core.mjs
+      - scripts/lean/replay-sdk.lean
       - scripts/lean/build-mathlib.sh
       - scripts/lean/run-lake.mjs
       - scripts/lean/serialize-module.lean
@@ -98,19 +98,16 @@ jobs:
         run: rm -rf .cache/lean32/source/build
       - name: Prepare pinned browser core
         run: node web/lean-assets.mjs
-      - name: Install original pinned browser SDK for library compilation
-        run: node scripts/lean/align-core.mjs .cache/lean32/toolchain/lib/lean web/generated/lean/lean-lib .cache/lean32/source/src
-      - name: Remove extracted SDK copies
-        run: rm -rf web/generated/lean/lean-lib web/generated/lean/libraries.tar.gz web/generated/lean/fixture.tar.gz
+      - name: Remove downloaded input archives
+        run: rm -f web/generated/lean/libraries.tar.gz web/generated/lean/fixture.tar.gz
       - name: Cache Mathlib sources and Lake build results
         id: lake-cache
         uses: actions/cache/restore@v5
         with:
           path: .cache/mathlib
-          key: lake-browser-sdk-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'scripts/lean/build-toolchain.sh', 'scripts/lean/align-core.mjs') }}-${{ hashFiles('scripts/lean/build-mathlib.sh', 'scripts/lean/mathlib.patch', 'scripts/lean/batteries.patch', 'scripts/lean/run-lake.mjs', 'scripts/lean/prepare-mathlib.mjs') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: lake-mathlib-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'scripts/lean/build-toolchain.sh') }}-${{ hashFiles('scripts/lean/build-mathlib.sh', 'scripts/lean/mathlib.patch', 'scripts/lean/batteries.patch', 'scripts/lean/run-lake.mjs', 'scripts/lean/prepare-mathlib.mjs') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            lake-browser-sdk-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'scripts/lean/build-toolchain.sh', 'scripts/lean/align-core.mjs') }}-${{ hashFiles('scripts/lean/build-mathlib.sh', 'scripts/lean/mathlib.patch', 'scripts/lean/batteries.patch', 'scripts/lean/run-lake.mjs', 'scripts/lean/prepare-mathlib.mjs') }}-
-            lake-browser-sdk-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'scripts/lean/build-toolchain.sh', 'scripts/lean/align-core.mjs') }}-
+            lake-mathlib-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'scripts/lean/build-toolchain.sh') }}-${{ hashFiles('scripts/lean/build-mathlib.sh', 'scripts/lean/mathlib.patch', 'scripts/lean/batteries.patch', 'scripts/lean/run-lake.mjs', 'scripts/lean/prepare-mathlib.mjs') }}-
             lake-mathlib-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'scripts/lean/build-toolchain.sh') }}-
       - name: Build all Mathlib modules with Lake
         run: bash scripts/lean/build-mathlib.sh "$PWD/.cache/lean32/toolchain" "$PWD/.cache/mathlib"
@@ -126,7 +123,7 @@ jobs:
           find .cache/mathlib/.lake/packages -path '*/.lake/build/ir' -type d -prune -exec rm -rf {} +
           df -h .
       - name: Package complete import catalog and module artifacts
-        run: node scripts/lean/package-mathlib.mjs "$PWD/.cache/mathlib" "$PWD/.cache/lean32" web/generated/lean/lib/lean web/generated/lean-assets/modules
+        run: node scripts/lean/package-mathlib.mjs "$PWD/.cache/mathlib" "$PWD/.cache/lean32" web/generated/lean/lean-lib web/generated/lean-assets/modules
       - name: Compile semantic editor support for browser validation
         run: node scripts/lean/build-editor.mjs "$PWD/.cache/lean32/toolchain/bin/lean" web/generated/lean-assets/editor.json
       - run: npm ci

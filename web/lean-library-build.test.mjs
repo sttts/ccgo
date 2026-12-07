@@ -8,46 +8,12 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import { libraryVersion, libraryInputs } from "../scripts/lean/library-version.mjs";
 import { downloadLibrary } from "../scripts/lean/library-assets.mjs";
 import { leanAssetVersion } from "./lean-library.mjs";
-import { alignCore } from "../scripts/lean/align-core.mjs";
 
 async function temporary(t) {
   const directory = await mkdtemp(path.join(os.tmpdir(), "ccgo-lean-build-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   return directory;
 }
-
-test("the pinned SDK checks public payloads, replaces interpreted code and preserves native proof bodies", async t => {
-  const directory = await temporary(t);
-  const native = path.join(directory, "native"), browser = path.join(directory, "browser");
-  await Promise.all([mkdir(native), mkdir(browser)]);
-  const runtime = JSON.parse(await readFile(new URL("lean-runtime.json", import.meta.url)));
-  const canonical = Buffer.alloc(100);
-  canonical.write("olean"); canonical[5] = 2; canonical.write(runtime.leanCommit, 40);
-  const bootstrap = Buffer.from(canonical);
-  bootstrap.write("a".repeat(40), 40);
-  for (const name of ["Std.olean", "Lean.olean"]) {
-    await writeFile(path.join(browser, name), canonical);
-    await writeFile(path.join(native, name), bootstrap);
-  }
-  await writeFile(path.join(browser, "Std.olean"), bootstrap);
-  await assert.rejects(alignCore(native, browser), /does not match the pinned compiler/);
-  assert.deepEqual(await readFile(path.join(native, "Lean.olean")), bootstrap);
-  await writeFile(path.join(browser, "Std.olean"), canonical);
-  const changed = Buffer.from(bootstrap); changed[84] = 1;
-  await writeFile(path.join(native, "Std.olean"), changed);
-  await assert.rejects(alignCore(native, browser), /declaration payloads differ/);
-  assert.deepEqual(await readFile(path.join(native, "Lean.olean")), bootstrap);
-  await writeFile(path.join(native, "Std.olean"), bootstrap);
-  await writeFile(path.join(browser, "Lean.ir"), canonical);
-  await writeFile(path.join(native, "Lean.ir"), changed);
-  await writeFile(path.join(native, "Lean.olean.private"), bootstrap);
-  await writeFile(path.join(native, "Lean.olean.server"), bootstrap);
-  await alignCore(native, browser);
-  assert.deepEqual(await readFile(path.join(native, "Lean.olean")), canonical);
-  assert.deepEqual(await readFile(path.join(native, "Lean.ir")), canonical);
-  assert.deepEqual(await readFile(path.join(native, "Lean.olean.private")), bootstrap);
-  assert.deepEqual(await readFile(path.join(native, "Lean.olean.server")), bootstrap);
-});
 
 test("library identity ignores editor changes but versions dependency and import-parser changes", async t => {
   const directory = await temporary(t);
@@ -89,6 +55,10 @@ if (process.argv[2] === "env" && process.argv[3] === "leanchecker") {
   process.exit(0);
 }
 if (process.argv[2] === "env") {
+  if (fs.readFileSync(process.argv[4], "utf8").includes("collectDeclarations")) {
+    if (process.env.CCGO_FAKE_LAKE_MODE === "compatibility") { console.log("SDK proof-body replay failed"); process.exit(1); }
+    process.exit(0);
+  }
   const bytes = fs.readFileSync(".lake/build/lib/lean/Bad.olean");
   bytes.writeUInt32LE(0x10000000, 80); fs.writeFileSync(".lake/build/lib/lean/Bad.olean", bytes); process.exit(0);
 }
@@ -97,7 +67,7 @@ if (fs.existsSync(".lake/build/lib/lean/Bad.olean")) {
   console.log("failed to read '" + process.cwd() + "/.lake/build/lib/lean/Bad.olean': invalid cached output"); process.exit(1);
 }
 `, { mode: 0o755 });
-  const result = spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/lean/run-lake.mjs", import.meta.url)), directory], {
+  const result = spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/lean/run-lake.mjs", import.meta.url)), directory, directory], {
     encoding: "utf8", env: { ...process.env, PATH: bin + path.delimiter + process.env.PATH, CCGO_FAKE_LAKE_MODE: mode },
   });
   const calls = (await readFile(path.join(directory, "calls"), "utf8")).trim().split("\n").map(JSON.parse);
@@ -107,10 +77,11 @@ if (fs.existsSync(".lake/build/lib/lean/Bad.olean")) {
 test("Lake repairs an unreadable cached output once and still builds the entire library", async t => {
   const { damaged, result, calls } = await fakeLake(t, "damaged");
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(calls.length, 5);
-  assert.deepEqual(calls.at(-3), ["build", "+MathlibTest.Simproc.Divisors"]);
-  assert.deepEqual(calls.at(-2), ["build", "Mathlib"]);
-  assert.deepEqual(calls.at(-1), ["env", "leanchecker", "--fresh", "Mathlib"]);
+  assert.equal(calls.length, 6);
+  assert.deepEqual(calls.at(-4), ["build", "+MathlibTest.Simproc.Divisors"]);
+  assert.deepEqual(calls.at(-3), ["build", "Mathlib"]);
+  assert.deepEqual(calls.at(-2), ["env", "leanchecker", "--fresh", "Mathlib"]);
+  assert.deepEqual(calls.at(-1).slice(0, 2), ["env", "lean"]);
   await assert.rejects(stat(damaged), { code: "ENOENT" });
   assert(!result.stdout.includes("hidden frontend debug"));
 });
@@ -120,8 +91,16 @@ test("wrapped 32-bit module addresses use checked reserialization instead of del
   assert.equal(result.status, 0, result.stderr);
   assert(calls.some(args => args[0] === "env" && args[1] === "lean" && args[2].endsWith(".lean")));
   assert((await stat(damaged)).isFile());
-  assert.deepEqual(calls.at(-2), ["build", "Mathlib"]);
-  assert.deepEqual(calls.at(-1), ["env", "leanchecker", "--fresh", "Mathlib"]);
+  assert.deepEqual(calls.at(-3), ["build", "Mathlib"]);
+  assert.deepEqual(calls.at(-2), ["env", "leanchecker", "--fresh", "Mathlib"]);
+});
+
+test("SDK proof-body incompatibility blocks publication after a successful native replay", async t => {
+  const { result, calls } = await fakeLake(t, "compatibility");
+  assert.equal(result.status, 1);
+  assert.deepEqual(calls.at(-2), ["env", "leanchecker", "--fresh", "Mathlib"]);
+  assert.deepEqual(calls.at(-1).slice(0, 2), ["env", "lean"]);
+  assert(result.stdout.includes("SDK proof-body replay failed"));
 });
 
 test("a failed fresh kernel replay blocks publication even after all Lake targets succeed", async t => {

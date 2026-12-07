@@ -1,8 +1,6 @@
-import { spawn } from "node:child_process";
-import { createInterface } from "node:readline";
 import { realpath, unlink, readFile } from "node:fs/promises";
 import path from "node:path";
-import { serializeModule } from "./serialize-module.mjs";
+import { serializeModule, runLeanCommand, runLeanProcess } from "./serialize-module.mjs";
 
 const workspace = await realpath(process.argv[2]);
 const preflight = [
@@ -19,17 +17,9 @@ const preflight = [
 
 async function runLake(args) {
   const damaged = new Set();
-  const child = spawn("lake", args, { cwd: workspace, stdio: ["ignore", "pipe", "pipe"] });
-  for (const stream of [child.stdout, child.stderr]) {
-    createInterface({ input: stream }).on("line", line => {
-      if (!/^\s*\[DEBUG:/.test(line)) console.log(line);
-      const match = /failed to read '([^']+\.olean)'/.exec(line);
-      if (match) damaged.add(path.resolve(match[1]));
-    });
-  }
-  const status = await new Promise((resolve, reject) => {
-    child.on("error", reject);
-    child.on("close", code => resolve(code ?? 1));
+  const status = await runLeanProcess("lake", args, workspace, line => {
+    const match = /failed to read '([^']+\.olean)'/.exec(line);
+    if (match) damaged.add(path.resolve(match[1]));
   });
   return { status, damaged };
 }
@@ -81,3 +71,5 @@ console.log("Replaying the complete Mathlib import closure in a fresh Lean kerne
 const replay = await runLake(["env", "leanchecker", "--fresh", "Mathlib"]);
 if (replay.status) process.exit(replay.status);
 console.log("Fresh Mathlib kernel replay passed.");
+const compatibility = await runLeanCommand(new URL("./replay-sdk.lean", import.meta.url), [path.resolve(process.argv[3])], workspace);
+if (compatibility) process.exit(compatibility);
