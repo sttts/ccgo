@@ -17,9 +17,9 @@ const preflight = [
   "+Mathlib.Analysis.Convex.Intrinsic", "+Mathlib.Topology.MetricSpace.GromovHausdorff",
 ];
 
-async function build(targets) {
+async function runLake(args) {
   const damaged = new Set();
-  const child = spawn("lake", ["build", ...targets], { cwd: workspace, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn("lake", args, { cwd: workspace, stdio: ["ignore", "pipe", "pipe"] });
   for (const stream of [child.stdout, child.stderr]) {
     createInterface({ input: stream }).on("line", line => {
       if (!/^\s*\[DEBUG:/.test(line)) console.log(line);
@@ -35,7 +35,7 @@ async function build(targets) {
 }
 
 async function checkedBuild(targets) {
-  let result = await build(targets);
+  let result = await runLake(["build", ...targets]);
 
   // An interrupted earlier run can leave a cached output that cannot be read.
   if (result.status && result.damaged.size) {
@@ -66,12 +66,18 @@ async function checkedBuild(targets) {
         await unlink(file);
       }
     }
-    result = await build(targets);
+    result = await runLake(["build", ...targets]);
   }
   if (result.status) process.exit(result.status);
 }
 
 await checkedBuild(preflight);
-const simprocs = await build(["+MathlibTest.Simproc.Divisors"]);
+const simprocs = await runLake(["build", "+MathlibTest.Simproc.Divisors"]);
 if (simprocs.status) process.exit(simprocs.status);
 await checkedBuild(["Mathlib"]);
+
+// Recheck all declarations in a fresh kernel environment against the exact browser SDK.
+console.log("Replaying the complete Mathlib import closure in a fresh Lean kernel environment.");
+const replay = await runLake(["env", "leanchecker", "--fresh", "Mathlib"]);
+if (replay.status) process.exit(replay.status);
+console.log("Fresh Mathlib kernel replay passed.");

@@ -8,7 +8,7 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import { libraryVersion, libraryInputs } from "../scripts/lean/library-version.mjs";
 import { downloadLibrary } from "../scripts/lean/library-assets.mjs";
 import { leanAssetVersion } from "./lean-library.mjs";
-import { alignCore, sameSerializedPayload } from "../scripts/lean/align-core.mjs";
+import { alignCore } from "../scripts/lean/align-core.mjs";
 
 async function temporary(t) {
   const directory = await mkdtemp(path.join(os.tmpdir(), "ccgo-lean-build-"));
@@ -16,7 +16,7 @@ async function temporary(t) {
   return directory;
 }
 
-test("bootstrap core alignment accepts only byte-identical payloads and validates before copying", async t => {
+test("the pinned browser SDK replaces bootstrap artifacts, rejects wrong pins and removes stale visibility parts", async t => {
   const directory = await temporary(t);
   const native = path.join(directory, "native"), browser = path.join(directory, "browser");
   await Promise.all([mkdir(native), mkdir(browser)]);
@@ -25,19 +25,20 @@ test("bootstrap core alignment accepts only byte-identical payloads and validate
   canonical.write("olean"); canonical[5] = 2; canonical.write(runtime.leanCommit, 40);
   const bootstrap = Buffer.from(canonical);
   bootstrap.write("a".repeat(40), 40);
-  const changed = Buffer.from(bootstrap); changed[84] = 1;
-  assert(sameSerializedPayload(bootstrap, canonical));
-  assert(!sameSerializedPayload(changed, canonical));
   for (const name of ["Std.olean", "Lean.olean"]) {
     await writeFile(path.join(browser, name), canonical);
     await writeFile(path.join(native, name), bootstrap);
   }
-  await writeFile(path.join(native, "Std.olean"), changed);
-  await assert.rejects(alignCore(native, browser), /payloads differ/);
+  await writeFile(path.join(browser, "Std.olean"), bootstrap);
+  await assert.rejects(alignCore(native, browser), /does not match the pinned compiler/);
   assert.deepEqual(await readFile(path.join(native, "Lean.olean")), bootstrap);
-  await writeFile(path.join(native, "Std.olean"), bootstrap);
+  await writeFile(path.join(browser, "Std.olean"), canonical);
+  await writeFile(path.join(native, "Lean.olean.private"), bootstrap);
+  await writeFile(path.join(native, "Lean.olean.server"), bootstrap);
   await alignCore(native, browser);
   assert.deepEqual(await readFile(path.join(native, "Lean.olean")), canonical);
+  await assert.rejects(stat(path.join(native, "Lean.olean.private")), { code: "ENOENT" });
+  await assert.rejects(stat(path.join(native, "Lean.olean.server")), { code: "ENOENT" });
 });
 
 test("library identity ignores editor changes but versions dependency and import-parser changes", async t => {
@@ -75,6 +76,10 @@ import fs from "node:fs";
 fs.appendFileSync("calls", JSON.stringify(process.argv.slice(2)) + "\\n");
 console.log("[DEBUG:N] hidden frontend debug");
 if (process.env.CCGO_FAKE_LAKE_MODE === "proof") { console.log("error: unsolved proof goal"); process.exit(1); }
+if (process.argv[2] === "env" && process.argv[3] === "leanchecker") {
+  if (process.env.CCGO_FAKE_LAKE_MODE === "kernel") { console.log("kernel replay failed"); process.exit(1); }
+  process.exit(0);
+}
 if (process.argv[2] === "env") {
   const bytes = fs.readFileSync(".lake/build/lib/lean/Bad.olean");
   bytes.writeUInt32LE(0x10000000, 80); fs.writeFileSync(".lake/build/lib/lean/Bad.olean", bytes); process.exit(0);
@@ -94,9 +99,10 @@ if (fs.existsSync(".lake/build/lib/lean/Bad.olean")) {
 test("Lake repairs an unreadable cached output once and still builds the entire library", async t => {
   const { damaged, result, calls } = await fakeLake(t, "damaged");
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(calls.length, 4);
-  assert.deepEqual(calls.at(-2), ["build", "+MathlibTest.Simproc.Divisors"]);
-  assert.deepEqual(calls.at(-1), ["build", "Mathlib"]);
+  assert.equal(calls.length, 5);
+  assert.deepEqual(calls.at(-3), ["build", "+MathlibTest.Simproc.Divisors"]);
+  assert.deepEqual(calls.at(-2), ["build", "Mathlib"]);
+  assert.deepEqual(calls.at(-1), ["env", "leanchecker", "--fresh", "Mathlib"]);
   await assert.rejects(stat(damaged), { code: "ENOENT" });
   assert(!result.stdout.includes("hidden frontend debug"));
 });
@@ -106,7 +112,17 @@ test("wrapped 32-bit module addresses use checked reserialization instead of del
   assert.equal(result.status, 0, result.stderr);
   assert(calls.some(args => args[0] === "env" && args[1] === "lean" && args[2].endsWith(".lean")));
   assert((await stat(damaged)).isFile());
-  assert.deepEqual(calls.at(-1), ["build", "Mathlib"]);
+  assert.deepEqual(calls.at(-2), ["build", "Mathlib"]);
+  assert.deepEqual(calls.at(-1), ["env", "leanchecker", "--fresh", "Mathlib"]);
+});
+
+test("a failed fresh kernel replay blocks publication even after all Lake targets succeed", async t => {
+  const { result, calls } = await fakeLake(t, "kernel");
+  assert.equal(result.status, 1);
+  assert.deepEqual(calls.at(-2), ["build", "Mathlib"]);
+  assert.deepEqual(calls.at(-1), ["env", "leanchecker", "--fresh", "Mathlib"]);
+  assert(result.stdout.includes("kernel replay failed"));
+  assert(!result.stdout.includes("Fresh Mathlib kernel replay passed"));
 });
 
 test("a failed proof stops the preflight with failure and is never hidden by a cache retry", async t => {

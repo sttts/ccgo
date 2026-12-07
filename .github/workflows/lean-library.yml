@@ -98,7 +98,7 @@ jobs:
         run: rm -rf .cache/lean32/source/build
       - name: Prepare pinned browser core
         run: node web/lean-assets.mjs
-      - name: Verify and align bootstrap core artifacts with the pinned browser SDK
+      - name: Install original pinned browser SDK for library compilation
         run: node scripts/lean/align-core.mjs .cache/lean32/toolchain/lib/lean web/generated/lean/lean-lib
       - name: Remove extracted SDK copies
         run: rm -rf web/generated/lean/lean-lib web/generated/lean/libraries.tar.gz web/generated/lean/fixture.tar.gz

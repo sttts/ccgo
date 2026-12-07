@@ -185,10 +185,13 @@ and the exact package revisions from its manifest. The packager verifies the
 browser core's `.olean` identity for every module, checks coverage of every
 Mathlib source module and emits a dependency catalog plus compressed, hashed
 module artifacts. These are generated assets, never source-controlled binaries.
-Bootstrap-tagged core artifacts are compared with the pinned browser SDK before
-packaging. Replacement uses the original SDK files and requires byte equality
-outside the descriptive compiler-commit field; a differing payload fails the
-build. No compiler headers are rewritten.
+The native compiler loads the runtime's original pinned SDK, including its IR;
+bootstrap-generated core artifacts and their private parts are replaced before
+library compilation. No compiler headers are rewritten. After the full Lake
+build, `leanchecker --fresh Mathlib` replays the complete import closure in a
+fresh kernel environment against this SDK. A failed replay blocks publication,
+including when Lake restored compiled modules from its cache. The normal editor
+build also uses the released compiler with this exact SDK.
 The separate library workflow checks the known compatibility cases first, then
 the entire library and the Lean browser tests. Its release ID hashes the pins,
 compiler recipe, compatibility patches, import lexer and packaging scripts.

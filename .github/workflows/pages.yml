@@ -81,10 +81,8 @@ jobs:
         id: compiler
         uses: actions/cache@v5
         with:
-          path: |
-            .cache/lean32/toolchain
-            .cache/lean32/source/src
-          key: lean32-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'scripts/lean/build-toolchain.sh') }}
+          path: .cache/lean32/toolchain
+          key: lean-editor-compiler-${{ runner.os }}-${{ steps.library.outputs.id }}
       - name: Download matching compiler
         if: steps.compiler.outputs.cache-hit != 'true'
         run: node scripts/lean/library-assets.mjs compiler .cache/lean32/toolchain
