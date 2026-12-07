@@ -14,3 +14,142 @@ index 996693a6d..72fb165aa 100644
 +    exact hx
    · rintro ⟨s, f, hsur⟩
      exact .of_surjective f hsur
+diff --git a/Mathlib/RingTheory/Ideal/Quotient/Index.lean b/Mathlib/RingTheory/Ideal/Quotient/Index.lean
+--- a/Mathlib/RingTheory/Ideal/Quotient/Index.lean
++++ b/Mathlib/RingTheory/Ideal/Quotient/Index.lean
+@@ -29,6 +29,8 @@
+ -/
+
+ public section
++
++set_option backward.isDefEq.respectTransparency false
+
+ variable {R M : Type*} [CommRing R] [AddCommGroup M] [Module R M]
+ variable (I : Ideal R) {N : Submodule R M}
+diff --git a/Mathlib/Algebra/Module/FinitePresentation.lean b/Mathlib/Algebra/Module/FinitePresentation.lean
+--- a/Mathlib/Algebra/Module/FinitePresentation.lean
++++ b/Mathlib/Algebra/Module/FinitePresentation.lean
+@@ -56,6 +56,8 @@
+ -/
+
+ @[expose] public section
++
++set_option backward.isDefEq.respectTransparency false
+
+ open Finsupp
+
+diff --git a/Mathlib/RingTheory/Extension/Presentation/Submersive.lean b/Mathlib/RingTheory/Extension/Presentation/Submersive.lean
+--- a/Mathlib/RingTheory/Extension/Presentation/Submersive.lean
++++ b/Mathlib/RingTheory/Extension/Presentation/Submersive.lean
+@@ -48,6 +48,8 @@
+ -/
+
+ @[expose] public section
++
++set_option backward.isDefEq.respectTransparency false
+
+ universe t t' w w' u v
+
+diff --git a/Mathlib/CategoryTheory/Limits/Preserves/SigmaConst.lean b/Mathlib/CategoryTheory/Limits/Preserves/SigmaConst.lean
+--- a/Mathlib/CategoryTheory/Limits/Preserves/SigmaConst.lean
++++ b/Mathlib/CategoryTheory/Limits/Preserves/SigmaConst.lean
+@@ -21,6 +21,8 @@
+ -/
+
+ @[expose] public section
++
++set_option backward.isDefEq.respectTransparency false
+
+ universe w v' v u' u
+
+diff --git a/Mathlib/Topology/Homotopy/Lifting.lean b/Mathlib/Topology/Homotopy/Lifting.lean
+--- a/Mathlib/Topology/Homotopy/Lifting.lean
++++ b/Mathlib/Topology/Homotopy/Lifting.lean
+@@ -29,6 +29,8 @@
+ noncomputable section
+
+ @[expose] public section
++
++set_option backward.isDefEq.respectTransparency false
+
+ open Function Topology unitInterval
+
+diff --git a/Mathlib/AlgebraicTopology/SimplicialSet/Homology/Basic.lean b/Mathlib/AlgebraicTopology/SimplicialSet/Homology/Basic.lean
+--- a/Mathlib/AlgebraicTopology/SimplicialSet/Homology/Basic.lean
++++ b/Mathlib/AlgebraicTopology/SimplicialSet/Homology/Basic.lean
+@@ -22,6 +22,8 @@
+ -/
+
+ @[expose] public section
++
++set_option backward.isDefEq.respectTransparency false
+
+ open Simplicial CategoryTheory Limits
+
+diff --git a/Mathlib/AlgebraicTopology/SimplicialSet/Skeleton.lean b/Mathlib/AlgebraicTopology/SimplicialSet/Skeleton.lean
+--- a/Mathlib/AlgebraicTopology/SimplicialSet/Skeleton.lean
++++ b/Mathlib/AlgebraicTopology/SimplicialSet/Skeleton.lean
+@@ -32,6 +32,8 @@
+ -/
+
+ @[expose] public section
++
++set_option backward.isDefEq.respectTransparency false
+
+ universe u
+
+diff --git a/Mathlib/AlgebraicTopology/SimplicialSet/AnodyneExtensions/RelativeCellComplex.lean b/Mathlib/AlgebraicTopology/SimplicialSet/AnodyneExtensions/RelativeCellComplex.lean
+--- a/Mathlib/AlgebraicTopology/SimplicialSet/AnodyneExtensions/RelativeCellComplex.lean
++++ b/Mathlib/AlgebraicTopology/SimplicialSet/AnodyneExtensions/RelativeCellComplex.lean
+@@ -28,6 +28,8 @@
+ set_option backward.defeqAttrib.useBackward true
+
+ @[expose] public section
++
++set_option backward.isDefEq.respectTransparency false
+
+ universe v u
+
+diff --git a/Mathlib/Analysis/Convex/Intrinsic.lean b/Mathlib/Analysis/Convex/Intrinsic.lean
+--- a/Mathlib/Analysis/Convex/Intrinsic.lean
++++ b/Mathlib/Analysis/Convex/Intrinsic.lean
+@@ -46,6 +46,8 @@
+ -/
+
+ @[expose] public section
++
++set_option backward.isDefEq.respectTransparency false
+
+ open AffineSubspace Set Topology
+ open scoped Pointwise
+diff --git a/Mathlib/Topology/MetricSpace/GromovHausdorff.lean b/Mathlib/Topology/MetricSpace/GromovHausdorff.lean
+--- a/Mathlib/Topology/MetricSpace/GromovHausdorff.lean
++++ b/Mathlib/Topology/MetricSpace/GromovHausdorff.lean
+@@ -43,6 +43,8 @@
+ -/
+
+ @[expose] public section
++
++set_option backward.isDefEq.respectTransparency false
+
+ noncomputable section
+
+diff --git a/Mathlib/Tactic/Simproc/Divisors.lean b/Mathlib/Tactic/Simproc/Divisors.lean
+--- a/Mathlib/Tactic/Simproc/Divisors.lean
++++ b/Mathlib/Tactic/Simproc/Divisors.lean
+@@ -25,13 +25,13 @@
+ numeral. For instance, this simplifies `Nat.divisors 6` to `{1, 2, 3, 6}`. -/
+ dsimproc_decl Nat.divisors_ofNat (Nat.divisors _) := fun e => do
+   unless e.isAppOfArity `Nat.divisors 1 do return .continue
+-  let some n ← Lean.Nat.fromExpr? e.appArg! | return .continue
++  let some n ← Lean.Meta.getNatValue? e.appArg! | return .continue
+   return .done <| mkSetLiteralQ q(Finset ℕ) <| ((unsafe n.divisors.val.unquot).map mkNatLit)
+
+ /-- The dsimproc `Nat.properDivisors_ofNat` computes the finset `Nat.properDivisors n` when
+ `n` is a numeral. For instance, this simplifies `Nat.properDivisors 12` to `{1, 2, 3, 4, 6}`. -/
+ dsimproc_decl Nat.properDivisors_ofNat (Nat.properDivisors _) := fun e => do
+   unless e.isAppOfArity `Nat.properDivisors 1 do return .continue
+-  let some n ← Lean.Nat.fromExpr? e.appArg! | return .continue
++  let some n ← Lean.Meta.getNatValue? e.appArg! | return .continue
+   return unsafe .done <| mkSetLiteralQ q(Finset ℕ) <|
+     ((unsafe n.properDivisors.val.unquot).map mkNatLit)

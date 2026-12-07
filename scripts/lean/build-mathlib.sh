@@ -21,18 +21,17 @@ checkout_pin() {
 }
 checkout_pin "$workspace" "$repository" "$commit"
 test "$(cat "$workspace/lean-toolchain")" = "$(node -p "JSON.parse(require('fs').readFileSync('$pin')).toolchain")"
+git -C "$workspace" restore --source=HEAD --worktree -- .
 
 # Lake's manifest, including transitive package revisions, is the dependency lock.
 while IFS=$'\t' read -r name url revision; do
   target="$workspace/.lake/packages/$name"
   checkout_pin "$target" "$url" "$revision"
 done < <(jq -r '.packages[] | [.name, .url, .rev] | @tsv' "$workspace/lake-manifest.json")
-if git -C "$workspace" apply --check "$root/scripts/lean/mathlib.patch"; then
-  git -C "$workspace" apply "$root/scripts/lean/mathlib.patch"
-else
-  git -C "$workspace" apply --reverse --check "$root/scripts/lean/mathlib.patch"
-fi
+git -C "$workspace/.lake/packages/batteries" restore --source=HEAD --worktree -- .
+git -C "$workspace" apply "$root/scripts/lean/mathlib.patch"
+git -C "$workspace/.lake/packages/batteries" apply "$root/scripts/lean/batteries.patch"
 node "$root/scripts/lean/prepare-mathlib.mjs" "$workspace"
 export PATH="$toolchain/bin:$PATH"
 cd "$workspace"
-lake build Mathlib
+node "$root/scripts/lean/run-lake.mjs" "$workspace"
