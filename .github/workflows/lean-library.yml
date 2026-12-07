@@ -107,10 +107,10 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: .cache/mathlib
-          key: lake-mathlib-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'scripts/lean/build-toolchain.sh') }}-${{ hashFiles('scripts/lean/build-mathlib.sh', 'scripts/lean/mathlib.patch', 'scripts/lean/batteries.patch', 'scripts/lean/run-lake.mjs', 'scripts/lean/prepare-mathlib.mjs') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: lake-browser-sdk-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'scripts/lean/build-toolchain.sh', 'scripts/lean/align-core.mjs') }}-${{ hashFiles('scripts/lean/build-mathlib.sh', 'scripts/lean/mathlib.patch', 'scripts/lean/batteries.patch', 'scripts/lean/run-lake.mjs', 'scripts/lean/prepare-mathlib.mjs') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            lake-mathlib-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'scripts/lean/build-toolchain.sh') }}-${{ hashFiles('scripts/lean/build-mathlib.sh', 'scripts/lean/mathlib.patch', 'scripts/lean/batteries.patch', 'scripts/lean/run-lake.mjs', 'scripts/lean/prepare-mathlib.mjs') }}-
-            lake-mathlib-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'scripts/lean/build-toolchain.sh') }}-
+            lake-browser-sdk-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'scripts/lean/build-toolchain.sh', 'scripts/lean/align-core.mjs') }}-${{ hashFiles('scripts/lean/build-mathlib.sh', 'scripts/lean/mathlib.patch', 'scripts/lean/batteries.patch', 'scripts/lean/run-lake.mjs', 'scripts/lean/prepare-mathlib.mjs') }}-
+            lake-browser-sdk-${{ runner.os }}-${{ hashFiles('web/lean-runtime.json', 'web/lean-mathlib.json', 'scripts/lean/build-toolchain.sh', 'scripts/lean/align-core.mjs') }}-
       - name: Build all Mathlib modules with Lake
         run: bash scripts/lean/build-mathlib.sh "$PWD/.cache/lean32/toolchain" "$PWD/.cache/mathlib"
       - name: Save Lake build results

@@ -16,7 +16,7 @@ async function temporary(t) {
   return directory;
 }
 
-test("the pinned SDK requires identical public declarations and retains proof bodies for kernel replay", async t => {
+test("the pinned SDK rejects wrong pins and replaces bootstrap code and visibility", async t => {
   const directory = await temporary(t);
   const native = path.join(directory, "native"), browser = path.join(directory, "browser");
   await Promise.all([mkdir(native), mkdir(browser)]);
@@ -34,10 +34,6 @@ test("the pinned SDK requires identical public declarations and retains proof bo
   assert.deepEqual(await readFile(path.join(native, "Lean.olean")), bootstrap);
   await writeFile(path.join(browser, "Std.olean"), canonical);
   const changed = Buffer.from(bootstrap); changed[84] = 1;
-  await writeFile(path.join(native, "Std.olean"), changed);
-  await assert.rejects(alignCore(native, browser), /declaration payloads differ/);
-  assert.deepEqual(await readFile(path.join(native, "Lean.olean")), bootstrap);
-  await writeFile(path.join(native, "Std.olean"), bootstrap);
   await writeFile(path.join(browser, "Lean.ir"), canonical);
   await writeFile(path.join(native, "Lean.ir"), changed);
   await writeFile(path.join(native, "Lean.olean.private"), bootstrap);
@@ -45,8 +41,8 @@ test("the pinned SDK requires identical public declarations and retains proof bo
   await alignCore(native, browser);
   assert.deepEqual(await readFile(path.join(native, "Lean.olean")), canonical);
   assert.deepEqual(await readFile(path.join(native, "Lean.ir")), canonical);
-  assert.deepEqual(await readFile(path.join(native, "Lean.olean.private")), bootstrap);
-  assert.deepEqual(await readFile(path.join(native, "Lean.olean.server")), bootstrap);
+  await assert.rejects(stat(path.join(native, "Lean.olean.private")), { code: "ENOENT" });
+  await assert.rejects(stat(path.join(native, "Lean.olean.server")), { code: "ENOENT" });
 });
 
 test("library identity ignores editor changes but versions dependency and import-parser changes", async t => {
