@@ -1,0 +1,175 @@
+// Advent of Proofs
+// INTERLUDE · Let's take a step back
+// When does a program become a lie?
+//
+//     Go                               ccgo
+//     if it returns,                   an accepted proof term
+//     the result has type T            must justify its proposition
+//
+//            +--------+
+//            |        v
+//      ProveAnything(P)                REJECTED
+//            ^        |
+//            +--------+
+//
+// Our focus changes: not only what can we express with our
+// calculus, but which rules can we safely accept?
+// Click a ? to see the goal and the assumptions in scope.
+
+package advent
+
+// A VALID GO PROGRAM THAT NEVER RETURNS NORMALLY
+//
+// func ProveAnything[T any]() T {
+//     return ProveAnything[T]()
+// }
+//
+// The Go compiler accepts this function. Don't run it just to see
+// what happens. It has no normal return: recursion may overflow
+// the stack. The return type describes a normal result IF there is one.
+
+// WHAT IF WE INTERPRETED THIS AS A PROOF?
+// As in Dec 3, False is empty; this time it lives in Prop (Dec 8).
+type FalseInterlude = Prop sum {}
+type TrueInterlude = Prop struct {}
+
+// We deliberately did NOT allow unrestricted recursion in ccgo.
+// Uncomment the following definition, inspect its error, then
+// comment it again.
+//
+// func ProveAnything(P Prop) P {
+//     return ProveAnything(P)
+// }
+//
+// Rejected: recursive call is not on a structurally smaller argument.
+//
+// If we accepted this term as a proof, an application to
+// FalseInterlude would itself be a closed term of FalseInterlude,
+// even though the computation never delivered a normal result.
+
+// THE CONSEQUENCE OF A HYPOTHETICAL MAGIC PROOF
+// MagicInterlude is the proposition "every proposition holds".
+// Its type is well formed. We have NOT constructed its proof.
+type MagicInterlude = func(P Prop) P
+
+eval MagicInterlude
+
+// 1. Someone supplies the hypothetical proof of every proposition.
+// What proposition should you pass to it to obtain False?
+func FalseFromMagic(magic MagicInterlude) FalseInterlude {
+    return ?
+}
+
+// This proof is conditional on magic. It proves an implication,
+// not False itself.
+
+// An inhabitant of False enables proof of any proposition.
+// This is ex falso, the empty switch from Dec 3.
+func FromFalseInterlude(P Prop, f FalseInterlude) P {
+    switch f {}
+}
+
+term FromFalseInterlude
+
+// 2. Use the hypothetical magic proof, via False and ex falso,
+// to prove any proposition chosen by the caller.
+// Fill in the two separate logical steps.
+func ExplosionInterlude(P Prop, magic MagicInterlude) P {
+    const f FalseInterlude = ?
+    return ?
+}
+
+// After solving: term ExplosionInterlude
+
+// WE CAN STILL WRITE A SEARCH THAT FAILS TO FIND A PROOF
+// Dec 6's root search could return Failed when fuel ran out.
+// A total computation may return a failure case. Its result is
+// an attempt, NOT a proof of P.
+type AttemptInterlude(P Prop) sum {
+    Found P
+    GaveUp struct{}
+}
+
+// This function terminates for every P. Giving up requires no proof.
+func GiveUpInterlude(P Prop) AttemptInterlude(P) {
+    return AttemptInterlude(P){GaveUp: {}}
+}
+
+// Both of these computations produce the GaveUp tag.
+eval GiveUpInterlude(TrueInterlude)
+eval GiveUpInterlude(FalseInterlude)
+
+// Failure to find a proof is neither a proof of P nor of NOT P.
+//
+// 3. If you already have a proof, package it as a successful attempt.
+func SuccessInterlude(P Prop, p P) AttemptInterlude(P) {
+    return ?
+}
+
+// After solving: eval SuccessInterlude(TrueInterlude, TrueInterlude{})
+
+// A worked successful attempt with a known proof of True.
+const successfulAttemptInterlude = AttemptInterlude(TrueInterlude){
+    Found: TrueInterlude{},
+}
+
+eval successfulAttemptInterlude
+
+// 4. An attempt is data in Type. Read its constructor tag.
+func IsFoundInterlude(P Prop, r AttemptInterlude(P)) bool {
+    switch r {
+    case {Found: _}: return ?
+    case {GaveUp: _}: return ?
+    }
+}
+
+// After solving: eval IsFoundInterlude(TrueInterlude, successfulAttemptInterlude)
+//                eval IsFoundInterlude(TrueInterlude, GiveUpInterlude(TrueInterlude))
+
+// Could an attempt itself give us a proof of P? Try to fill the
+// GaveUp branch mentally. What information is missing?
+//
+// func ClaimInterlude(P Prop, r AttemptInterlude(P)) P {
+//     switch r {
+//     case {Found: p}: return p
+//     case {GaveUp: _}: return ?
+//     }
+// }
+//
+// This is NOT a regular solvable exercise. Don't uncomment it
+// unless you want to inspect the deliberately missing goal.
+
+// 5. Suppose instead the caller supplies a fallback proof of P.
+// Now we have a proof in both branches. Return it.
+func RecoverInterlude(P Prop, r AttemptInterlude(P), fallback P) P {
+    switch r {
+    case {Found: p}: return ?
+    case {GaveUp: _}: return ?
+    }
+}
+
+// After solving: term RecoverInterlude
+
+// Dec 7 went one step further: under an adequacy assumption on
+// the initial interval, the mathematical square-root theorem
+// returned only a certified Root(n), not a failure alternative.
+
+// TERMINATION IS NOT THE WHOLE STORY
+// Imagine extending our logic with a new axiom, a CLOSED constant
+//     boom : FalseInterlude
+// It would not need to reduce at all. Yet applying ex falso
+// to boom would yield a proof of every proposition.
+//
+// No such axiom has been added here. An unresolved ? is a goal,
+// not an axiom. These are exactly the rules and assumptions we need
+// to study rather than just trust.
+//
+// A computation may never return.
+// A checked proof must justify its proposition.
+//
+// We have restricted recursion, and limited what can be observed
+// about proofs in Prop. These are safeguards, not yet a mathematical
+// proof that all our rules together preserve consistency.
+//
+// Next: further restrictions on the types themselves.
+// If types have types, what is the type of a type?
