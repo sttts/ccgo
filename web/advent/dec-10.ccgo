@@ -1,0 +1,285 @@
+// Advent of Proofs · Dec 10
+// What is the type of a type?
+//
+//    Type(2)                        every arrow reads : (has type)
+//       ^
+//    Type(1)      SomeValue1 : Type(2)
+//       ^         SomeValue  : Type(1)
+//    Type(0) <-----------------+
+//       ^                      |
+//      int                    Prop   <--- forall P : Prop, P -> P
+//       ^                      ^         impredicative: stays here!
+//      42                      P
+//                              ^
+//                              p
+//
+// The interlude reminded us why proof calculi need restrictions.
+// Today: what restrictions do we need on types themselves?
+// The universe of a type is itself part of its type.
+// Why does Prop behave differently from Type?
+// Click a ? to inspect the goal; eval shows the result and its type.
+
+package advent
+
+// TYPES HAVE TYPES · CLIMB THE LADDER
+// 42 has type int. int has type Type(0). Type(0) has type Type(1),
+// and so on. Type is shorthand for Type(0).
+eval 42
+eval int
+eval Type(0)
+eval Type(1)
+eval Prop
+
+// Sort uses one common numbering for both kinds of universe:
+//   Sort(0) = Prop, Sort(1) = Type(0), Sort(2) = Type(1).
+eval Sort(0)
+eval Sort(1)
+eval Sort(2)
+
+// A proposition belongs to Prop, but Prop itself belongs to Type(0).
+// The universe itself is on the next level.
+type FalseProp = Prop sum {}
+eval FalseProp
+
+// YOUR TURN · THE TYPE OF A TYPE
+// 1. Supply the type of true. That type lives in Type(0).
+const boolType10 Type(0) = ?
+
+// 2. Which universe has type Type(2)?
+const universe10 Type(2) = ?
+
+// The following would require Type(0) to inhabit itself:
+// const selfUniverse Type(0) = Type(0)
+// Rejected: expected Type(0), got Type(1).
+
+// A BOX CONTAINING A TYPE AND A VALUE OF THAT TYPE
+// T is no longer a type parameter selected at compile time in Go.
+// It is a field of a dependent record, and Value depends on T.
+type SomeValue struct {
+    T Type(0)
+    Value T
+}
+
+const small = SomeValue{T: int, Value: 42}
+eval small
+eval SomeValue
+
+// SomeValue itself lives in Type(1). The following would try to
+// put a Type(1) type into a slot that expects Type(0):
+// const badBox = SomeValue{T: SomeValue, Value: small}
+
+// Instead, use a larger box. Its type field expects Type(1).
+// The larger box itself now lives in Type(2).
+type SomeValue1 struct {
+    T Type(1)
+    Value T
+}
+
+const nested = SomeValue1{T: SomeValue, Value: small}
+eval nested
+eval SomeValue1
+
+// YOUR TURN · PACK AND NEST
+// 3. Pack the boolean b. Its type belongs in the first field.
+func PackBool10(b bool) SomeValue {
+    return SomeValue{T: ?, Value: ?}
+}
+
+// After solving: eval PackBool10(true)
+
+// 4. Put the whole smaller box into the next universe's box.
+func PackBox10(p SomeValue) SomeValue1 {
+    return SomeValue1{T: ?, Value: ?}
+}
+
+// After solving: eval PackBox10(small)
+
+// WHAT IS THE UNIVERSE OF A FUNCTION TYPE?
+// Ordinary functions between small data types stay in Type(0).
+eval func(x int) bool
+
+// If the result type is a proposition, the function type itself
+// is a proposition. We are looking at a TYPE here, not a proof of it.
+eval func(x int) FalseProp
+
+// The general dependent product rule: if A : Sort(u) and
+// B(x) : Sort(v) in the context x : A, then
+//
+//     func(x A) B(x) : Sort(imax(u,v))
+//     imax(u,v) = 0         if v == 0
+//               = max(u,v) otherwise
+//
+// This is Lean's universe rule too. A proof-valued function stays
+// in Prop, regardless of the universe of the domain.
+
+// YOUR TURN · CALCULATE THE UNIVERSE
+// 5. Fill in the missing sort annotations for these three function
+// types. Use Sort(0), Sort(1), etc. Check each answer with imax.
+// In the last two, distinguish returning a proposition from
+// returning a proof of that proposition.
+const normalType10 ? = func(x int) bool
+const propositionOperator10 ? = func(P Prop) Prop
+const proofFunction10 ? = func(P Prop) P
+
+// After solving: eval normalType10
+//                eval propositionOperator10
+//                eval proofFunction10
+
+// PREDICATIVE TYPE · POLYMORPHISM RAISES THE LEVEL HERE
+// Start with type operators: supply a type, obtain a type.
+type TypeOperator10 = func(T Type(0)) Type(0)
+eval TypeOperator10
+
+// Both domain and result in TypeOperator10 are Type(0) itself,
+// which has sort Sort(2). imax(2,2) = 2, hence Type(1).
+//
+// The identity type quantifies over every T in Type(0), then
+// maps a value of T to a value of T. The inner function type
+// has sort Sort(1), and imax(2,1) = 2 for the outer quantifier.
+// So the entire polymorphic function type is in Type(1).
+type SmallIdentity = func(T Type(0), x T) T
+
+const id0 SmallIdentity = func(T Type(0), x T) T {
+    return x
+}
+
+eval SmallIdentity
+eval id0(int, 42)
+
+// Can we pass the polymorphic identity function to itself?
+// const badSelf = id0(SmallIdentity, id0)
+// Rejected: SmallIdentity has type Type(1), not Type(0).
+
+// We can instead abstract over the universe level as well. u is a
+// universe variable, not a runtime integer; ccgo infers its value.
+func IdAnyLevel(T Type(u), x T) T {
+    return x
+}
+
+eval IdAnyLevel(int, 42)
+eval IdAnyLevel(Type(0), int)
+eval IdAnyLevel(Type(1), Type(0))
+eval IdAnyLevel(SmallIdentity, id0)
+
+// YOUR TURN · UNIVERSE POLYMORPHISM
+// 6. Return Type(0) by calling IdAnyLevel with the right two arguments.
+func HigherIdentity10() Type(1) {
+    return ?
+}
+
+// 7. Pass id0 to IdAnyLevel. In contrast to id0's own type argument,
+// this universe-polymorphic function can accept SmallIdentity.
+func LiftedIdentity10() SmallIdentity {
+    return ?
+}
+
+// IMPREDICATIVE PROP · QUANTIFICATION STAYS IN PROP
+// The product rule for Prop is different. When the result type is
+// a proposition, the dependent function type itself is a proposition.
+// This works even if we quantify over all propositions.
+// Be careful: returning Prop itself is NOT returning a proof.
+// Prop is in Sort(1), so imax(1,1) = 1 for a proposition operator.
+// Returning P, a proposition in Sort(0), instead gives imax(1,0) = 0.
+type PropOperator10 = func(P Prop) Prop
+type AllPropositions = func(P Prop) P
+
+eval PropOperator10
+eval AllPropositions
+
+// The identity proof is another example of the latter rule.
+type PropIdentity = func(P Prop, p P) P
+
+const idProp PropIdentity = func(P Prop, p P) P {
+    return p
+}
+
+eval PropIdentity
+term idProp
+
+// PropIdentity itself belongs to Prop, so it is among the very
+// propositions over which the function quantifies.
+// The following self-instantiation is entirely legitimate.
+const selfUse = idProp(PropIdentity, idProp)
+term selfUse
+
+// Contrast:
+//   id0   (SmallIdentity, id0)   -> rejected (wrong universe)
+//   idProp(PropIdentity, idProp) -> accepted (a proof of PropIdentity)
+// Quantifying over a domain containing the type being defined is
+// impredicativity. It does NOT mean Prop : Prop.
+
+// Even a large data universe may appear in a quantified proposition.
+// The result is still a proposition, so the whole function is Prop.
+type LargePropIdentity = func(T Type(2), P Prop, p P) P
+
+eval LargePropIdentity
+
+// YOUR TURN · THE IMPREDICATIVE CASE
+// 8. Build the proof of P -> P for any proposition P.
+func MakePropIdentity10(P Prop, p P) P {
+    return ?
+}
+
+// 9. Instantiate idProp with its own proposition and proof.
+func OwnProposition10() PropIdentity {
+    return ?
+}
+
+// BACK TO FALSE · REMEMBER DEC 3?
+// We proved the equivalence of `Empty` and `func(P Type) P` on Dec 3.
+// Now use Prop. The polymorphic False itself stays in Prop, rather
+// than rising to Type(1). We defined AllPropositions above.
+
+func FromFalseProp(e FalseProp) AllPropositions {
+    return func(P Prop) P {
+        switch e {}
+    }
+}
+
+func ToFalseProp(f AllPropositions) FalseProp {
+    return f(FalseProp)
+}
+
+term FromFalseProp
+term ToFalseProp
+
+// 10. Someone hands you a proof of every proposition. Use it to
+// obtain a proof of the proposition P chosen by the caller.
+func UseAllPropositions(f AllPropositions, P Prop) P {
+    return ?
+}
+
+// WHY THESE RESTRICTIONS?
+// A correct checker is not by itself a proof of consistency.
+// If it accepted unrestricted recursion, a closed proof of False
+// could simply call itself forever. Uncomment to see it rejected:
+//
+// func Oops() FalseProp {
+//     return Oops()
+// }
+//
+// On Dec 8 we also saw why unrestricted elimination from Prop
+// into computational data would be dangerous with proof irrelevance.
+// Impredicativity by itself is not an inconsistency: System F and
+// the original CoC have impredicative products without Type : Type.
+// A sufficiently expressive type theory with Type : Type and
+// unrestricted dependent products (lambda-star) is inconsistent:
+// Girard's paradox. Rejecting the examples above avoids particular
+// known dangers, but this is not a derivation of the paradox or a
+// proof of consistency of ccgo or of Lean.
+//
+// Lean reports the same universe distinction:
+//   #check Nat                     -- Type
+//   #check Type                    -- Type 1
+//   #check Prop                    -- Type
+//   #check (forall T : Type, T -> T) -- Type 1
+//   #check (forall P : Prop, P -> P) -- Prop
+
+// CLIFFHANGER · WHY DOES PROP GET AWAY WITH THIS?
+// Why does quantifying over all types in Type(0) raise
+// SmallIdentity to Type(1), while quantifying over all propositions
+// can stay in Prop?
+//
+// Next time: a mathematical model of what our terms mean.
+// We will contrast the possible functions between ordinary sets
+// with the possible selections from empty sets and singletons.
