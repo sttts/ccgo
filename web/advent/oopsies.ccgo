@@ -1,0 +1,110 @@
+// Oopsies: why inductive definitions require STRICT positivity
+//
+// Constructor payload                  Occurrence of R
+//     R -> False                       negative
+//     (R -> bool) -> bool              positive, not strictly positive
+//
+// Crossing a function's domain reverses polarity. Two reversals
+// cancel, but strict positivity forbids both examples below.
+// The rejected declarations are commented out so this file checks.
+
+package advent
+
+type FalseOops = Prop sum {}
+
+// 1. NEGATIVE RECURSION: A CONSTRUCTIVE CONTRADICTION
+// Uncomment this definition to inspect the positivity error:
+//
+// type NegativeOops sum {
+//     Mk func(NegativeOops) FalseOops
+// }
+//
+// Rejected: recursive occurrences must be strictly positive
+// and preserve uniform parameters.
+//
+// Instead, take R, its constructor and its destructor as explicit
+// assumptions. These signatures already suffice to derive False.
+// No equation saying unmk(mk(f)) = f is needed in this example.
+func ContradictionOops(
+    R Type(0),
+    mk func(func(R) FalseOops) R,
+    unmk func(R) func(R) FalseOops,
+) FalseOops {
+    const diagonal = func(r R) FalseOops {
+        return unmk(r)(r)
+    }
+    const r R = mk(diagonal)
+    return unmk(r)(r)
+}
+
+// This proves an implication under the displayed assumptions.
+// We have not supplied inhabitants for R, mk and unmk here.
+// Given them, ex falso would prove any proposition P.
+func Oops(
+    R Type(0),
+    mk func(func(R) FalseOops) R,
+    unmk func(R) func(R) FalseOops,
+    P Prop,
+) P {
+    switch ContradictionOops(R, mk, unmk) {}
+}
+
+term ContradictionOops
+term Oops
+
+// 2. TWO NEGATIVES: POSITIVE, BUT NOT STRICTLY POSITIVE
+// This declaration is also rejected by ccgo (and Lean):
+//
+// type PositiveButNotStrictOops sum {
+//     Mk func(func(PositiveButNotStrictOops) bool) bool
+// }
+//
+// Here R occurs positively in the payload: it is to the left
+// of TWO arrows. Rejection by the strict-positivity checker does
+// not itself show a constructive contradiction. Calculi admitting
+// such positive recursive types can be consistent and normalizing.
+// See Abel and Altenkirch, A Predicative Analysis of Structural
+// Recursion: https://people.cs.nott.ac.uk/psztxa/publ/types99.pdf
+//
+// In classical set semantics, a freely generated inductive type
+// with this constructor and the expected elimination/computation
+// laws would give R equivalent to (R -> bool) -> bool, hence to
+// P(P(R)). Cantor rules that out. Constructively, R -> bool denotes
+// decidable predicates; identifying these with ALL subsets needs
+// classical assumptions. Prop-level excluded middle alone must
+// not be silently treated as a data-producing decision oracle.
+
+type DoubleBoolOops(R Type(0)) = func(func(R) bool) bool
+
+// THE TWO SIGNATURES ALONE ARE HARMLESS IN THE SECOND EXAMPLE
+// Choose R = UnitOops. Both functions can simply ignore inputs.
+// They do not satisfy the constructor/destructor computation law.
+type UnitOops struct {}
+
+func UnitMkOops(f DoubleBoolOops(UnitOops)) UnitOops {
+    return UnitOops{}
+}
+
+func UnitUnmkOops(r UnitOops) DoubleBoolOops(UnitOops) {
+    return func(predicate func(UnitOops) bool) bool {
+        return false
+    }
+}
+
+const alwaysTrueOops DoubleBoolOops(UnitOops) =
+    func(predicate func(UnitOops) bool) bool { return true }
+
+func UnitPredicateOops(r UnitOops) bool {
+    return false
+}
+
+// A value of R, and the failed round trip on the same predicate:
+eval UnitMkOops(alwaysTrueOops)
+eval alwaysTrueOops(UnitPredicateOops) // true
+eval UnitUnmkOops(UnitMkOops(alwaysTrueOops))(UnitPredicateOops) // false
+
+// Negative case: the signatures alone imply False constructively.
+// Doubly negative case: signatures alone do not imply False;
+// the classical obstruction concerns the full inductive structure.
+// Strict positivity is a sufficient safeguard, not a proof that
+// every rejected declaration would be constructively inconsistent.
