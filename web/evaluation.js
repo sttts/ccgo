@@ -102,18 +102,18 @@ export class EvaluationView {
   }
 
   expand(entry) {
+    const language = this.editor.getModel().getLanguageId();
+    const comment = language === "lean" ? "--" : "//";
     const source = entry.values
-      .map((value, index) =>
-        entry.command === "extract"
-          ? (value.formattedValue ?? value.value)
-          : [
-              `// ${value.name || `Value ${index + 1}`}`,
-              value.formattedValue ?? value.value,
-              "",
-              "// Type",
-              value.formattedType ?? value.type,
-            ].join("\n"),
-      )
+      .map((value, index) => {
+        if (entry.command === "extract") return value.formattedValue ?? value.value;
+        const parts = [
+          `${comment} ${value.name || `Value ${index + 1}`}`,
+          value.formattedValue ?? value.value,
+        ];
+        if (value.type) parts.push("", `${comment} Type`, value.formattedType ?? value.type);
+        return parts.join("\n");
+      })
       .join("\n\n");
     this.dialog.showModal();
     this.expandedEditor ??= monaco.editor.create(
@@ -142,7 +142,7 @@ export class EvaluationView {
         padding: { top: 12, bottom: 12 },
       },
     );
-    this.expandedModel = monaco.editor.createModel(source, "ccgo");
+    this.expandedModel = monaco.editor.createModel(source, language);
     this.expandedEditor.setModel(this.expandedModel);
     this.expandedEditor.focus();
   }
@@ -171,11 +171,13 @@ export class EvaluationView {
             row.className = "evaluation-value";
             const result = document.createElement("span");
             result.textContent = `${value.name ? `${value.name} = ` : ""}${value.value}`;
-            const type = document.createElement("span");
-            type.className = "evaluation-type";
-            type.textContent = ` : ${value.type}`;
             row.append(result);
-            if (entry.command !== "extract") row.append(type);
+            if (value.type && entry.command !== "extract") {
+              const type = document.createElement("span");
+              type.className = "evaluation-type";
+              type.textContent = ` : ${value.type}`;
+              row.append(type);
+            }
             content.append(row);
           }
           if (!entry.values.length)

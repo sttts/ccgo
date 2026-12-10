@@ -1,0 +1,19 @@
+{
+  "version": "62b6a22-editor1-mathlib1",
+  "leanCommit": "62b6a2291302d4bbeace37642a066b7510d0145c",
+  "recipeCommit": "4f021d2bb4989b5803d7583d9ebe6466734809f8",
+  "source": "https://github.com/cauli/lean4-wasm-in-browser",
+  "fixture": {
+    "url": "https://github.com/cauli/lean4-wasm-in-browser/releases/download/runtime-62b6a22-editor1/lean-runtime-fixture.tar.gz",
+    "sha256": "a66af27e859464db9849df10ea3bd7aa3b5ee824fbcc7c330fb8cf5931cc5527"
+  },
+  "libraries": {
+    "url": "https://github.com/cauli/lean4-wasm-in-browser/releases/download/runtime-62b6a22-compact1/pages-assets-62b6a22-compact1.tar.gz",
+    "sha256": "e0c1ae4d40fd5c4da18d4a38e254e8adef603b855757daff103659a4b80c9a39"
+  },
+  "files": {
+    "lean.js": "30ae0b6a2febc60c7c3e0aaa742a6ddd1b2a094ea5aa97c5bff09f00070edab3",
+    "lean.wasm": "48bc0308549841323723743f412d8f5006834758830a4205470e0165734235b5",
+    "snapshots/init.snap": "4477f14b798098e4391fb8f52314b39a74e14aab7f8b2415ee17c5e8af619310"
+  }
+}

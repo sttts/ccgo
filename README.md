@@ -433,6 +433,37 @@ npm run build
 npm run preview
 ```
 
+The first build also downloads the pinned Lean browser runtime and library
+archives (about 1.2 GB of build input). Generated Lean assets are cached under
+`web/generated/` and are included in the static site. GitHub Actions caches
+the prepared assets; no WASM or generated libraries are committed. The IDE
+downloads Lean only when a `.lean` file is opened. See [Lean files](IDE.md#lean-4-files).
+
+Lean's semantic editor module is compiled in CI with the matching 32-bit
+compiler. To enable Lean and Mathlib locally, install the versioned browser
+library and download the `lean-editor` artifact from a playground CI run matching
+the current `web/lean-check.lean` source:
+
+```sh
+node scripts/lean/library-assets.mjs browser web/generated/lean-assets
+gh run download RUN_ID --name lean-editor --dir web/generated/lean-assets
+npm run build
+```
+
+The separate [library workflow](.github/workflows/lean-library.yml) builds Mathlib
+with Lake when its pinned inputs change. It checks the complete library and the
+Lean browser cases before publishing immutable, hashed release archives. Normal
+PR checks reuse those archives and compile only the small editor module;
+editor changes do not rebuild Mathlib. Go and JavaScript tests run independently.
+The first publication of new library inputs must finish before the playground
+build can use them. The library workflow then retries matching playground builds
+that failed while waiting for that release. An already published version is
+reused without rebuilding the library, including during further edits to the PR.
+
+The i386 compiler and Lake build scripts are in [scripts/lean](scripts/lean);
+their Linux build dependencies are listed in the library workflow.
+Lake runs during the library build; the browser needs no Lake installation.
+
 The preview is served at <http://127.0.0.1:4173/ccgo/>. The build generates
 the WASM checker and static assets in `dist/`; generated files are ignored
 by Git. GitHub Actions runs the Go and browser tests, builds the site and

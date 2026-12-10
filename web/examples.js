@@ -11,6 +11,8 @@ import adventOopsies from "./advent/oopsies.ccgo?raw";
 import tutorial from "./tutorial.ccgo?raw";
 import leanTutorial from "./lean-tutorial.ccgo?raw";
 import tacticExtensions from "./tactic-extensions.ccgo?raw";
+import lean4 from "./lean4.lean?raw";
+import mathlib from "./mathlib.lean?raw";
 
 const riemannFiles = Object.fromEntries(
   Object.entries(
@@ -35,6 +37,18 @@ export const retiredExamples = {
 };
 
 export const examples = {
+  mathlib: {
+    filename: "mathlib.lean",
+    source: mathlib,
+    startAtTop: true,
+    wordWrap: "on",
+  },
+  lean4: {
+    filename: "lean4.lean",
+    source: lean4,
+    startAtTop: true,
+    wordWrap: "on",
+  },
   tutorial: {
     module: "example.com/ccgo/tutorial",
     filename: "tutorial.ccgo",

@@ -1,0 +1,24 @@
+diff --git a/Batteries/Data/ByteArray.lean b/Batteries/Data/ByteArray.lean
+--- a/Batteries/Data/ByteArray.lean
++++ b/Batteries/Data/ByteArray.lean
+@@ -6,6 +6,8 @@
+ module
+
+ @[expose] public section
++
++set_option backward.isDefEq.respectTransparency false
+
+ namespace ByteArray
+
+diff --git a/Batteries/Data/Fin/Fold.lean b/Batteries/Data/Fin/Fold.lean
+--- a/Batteries/Data/Fin/Fold.lean
++++ b/Batteries/Data/Fin/Fold.lean
+@@ -9,6 +9,8 @@
+ public import Batteries.Data.Fin.Basic
+
+ @[expose] public section
++
++set_option backward.isDefEq.respectTransparency false
+
+ namespace Fin
+
