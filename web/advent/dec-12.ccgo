@@ -1,0 +1,298 @@
+// Advent of Proofs · Dec 12
+// Why doesn't Prop explode?
+//
+//          bool -> bool                bool -> Star
+//     false        true            false       true
+//       | \        / |                \         /
+//       |  \      /  |                 \       /
+//     false        true                   ★
+//     four functions                 one function
+//
+// Last time: a dependent product whose result is in Prop stays
+// in Prop, regardless of the universe of its domain.
+// Today: an intuition for why that rule can have a model.
+//
+// Click a ? to inspect the goal. eval computes and displays types.
+
+package advent
+
+// HOW MANY DIFFERENT FUNCTIONS?
+// A function from bool to bool can return either true or false
+// independently for each of its two possible inputs.
+// There are four total mathematical functions, counting by behavior,
+// not by how many different pieces of syntax could implement them.
+func AlwaysFalse11(b bool) bool {
+    return false
+}
+
+func AlwaysTrue11(b bool) bool {
+    return true
+}
+
+func Identity11(b bool) bool {
+    return b
+}
+
+func Flip11(b bool) bool {
+    return !b
+}
+
+// Display each function as a little table of all its outputs.
+type BoolTable11 struct {
+    OnFalse bool
+    OnTrue bool
+}
+
+func ToTable11(f func(bool) bool) BoolTable11 {
+    return BoolTable11{OnFalse: f(false), OnTrue: f(true)}
+}
+
+eval ToTable11(AlwaysFalse11)
+eval ToTable11(AlwaysTrue11)
+eval ToTable11(Identity11)
+eval ToTable11(Flip11)
+
+// Three distinct input values with two choices each give eight functions.
+// n distinct input values, two choices each: 2^n total functions.
+
+// YOUR TURN · LOOK UP A FUNCTION
+// 1. Reconstruct a function from its table. Two different inputs
+// must select the corresponding fields.
+func FromTable11(t BoolTable11, b bool) bool {
+    return switch b {
+    case false: ?
+    case true: ?
+    }
+}
+
+// After solving: eval FromTable11(ToTable11(Flip11), true)
+
+// 2. Write a new function with the same behavior as Flip11 by
+// reversing a boolean with a switch rather than using !.
+func OtherFlip11(b bool) bool {
+    return switch b {
+    case false: ?
+    case true: ?
+    }
+}
+
+// After solving: eval ToTable11(OtherFlip11)
+
+// EMPTY OR SINGLETON · REMEMBER DEC 3?
+// These are ordinary data types (Type), not propositions in Prop.
+// Star11 has one constructor with no data; Empty11 has none.
+// They illustrate the shapes of a singleton set and the empty set.
+type Star11 struct {}
+type Empty11 sum {}
+
+eval Star11
+eval Empty11
+
+func AllStars11(b bool) Star11 {
+    return Star11{}
+}
+
+func AllStarsByCases11(b bool) Star11 {
+    return switch b {
+    case false: Star11{}
+    case true: Star11{}
+    }
+}
+
+term AllStars11
+term AllStarsByCases11
+eval AllStars11(false)
+eval AllStars11(true)
+eval AllStarsByCases11(false)
+eval AllStarsByCases11(true)
+
+// Different syntax, but the same result for every boolean input.
+// There is exactly one mathematical function bool -> {star}.
+// A larger domain does not add more choices if every output
+// must be the only element of a singleton.
+
+// YOUR TURN · THE SINGLETON
+// 3. Every integer must map to the one element of Star11.
+func StarsForInts11(n int) Star11 {
+    return ?
+}
+
+// After solving: eval StarsForInts11(2026)
+
+// If the domain is nonempty and the codomain is empty, no total
+// mathematical function exists. An empty domain is different: the
+// empty function is the unique map, even into an empty codomain.
+func EmptyToEmpty11(x Empty11) Empty11 {
+    return x
+}
+
+term EmptyToEmpty11
+
+// SYNTAX VS. SEMANTICS · DIFFERENT TERMS, SAME MEANING
+// On Dec 8 we saw that two proofs of the SAME proposition in
+// ccgo and Lean are definitionally equal (syntactic proof irrelevance).
+// Ordinary Coq Prop is also impredicative, but its two proofs of
+// True OR True, or_introl I and or_intror I, are not definitionally
+// equal. The original pure CoC has no such equality rule either.
+//
+//       or_introl I                 or_intror I
+//             \                         /
+//              \  interpret the terms /
+//               +----------+----------+
+//                          v
+//                       ★ ∈ {★}
+//
+// In a mathematical model, both terms can have the same meaning.
+// Here we build a tiny illustration: the data below represent two
+// different AST shapes, NOT actual Coq or ccgo proposition proofs.
+type ProofShape11 sum {
+    Left struct{}
+    Right struct{}
+}
+
+const leftAST11 = ProofShape11{Left: {}}
+const rightAST11 = ProofShape11{Right: {}}
+
+eval leftAST11
+eval rightAST11
+
+// Ordinary data lets us observe which AST constructor we have.
+func ReadShape11(p ProofShape11) bool {
+    return switch p {
+    case {Left: _}: false
+    case {Right: _}: true
+    }
+}
+
+eval ReadShape11(leftAST11)
+eval ReadShape11(rightAST11)
+
+// An interpreter does not need to distinguish these two ASTs.
+func InterpretTrueOrTrue11(p ProofShape11) Star11 {
+    return Star11{}
+}
+
+eval InterpretTrueOrTrue11(leftAST11)
+eval InterpretTrueOrTrue11(rightAST11)
+
+// Coq prevents us from observing the constructor of an ordinary
+// Prop disjunction as a computational bool by restricting its
+// elimination into Type. Syntactic proof irrelevance is not required
+// for a semantic model to identify the meanings of proofs.
+
+// YOUR TURN · MODEL INTERPRETATION
+// 4. Interpret the two AST shapes by separate cases, but give
+// both cases the same meaning.
+func InterpretByCases11(p ProofShape11) Star11 {
+    return switch p {
+    case {Left: _}: ?
+    case {Right: _}: ?
+    }
+}
+
+// After solving: eval InterpretByCases11(rightAST11)
+
+// DEPENDENT PRODUCTS · WHEN THE OUTPUT TYPE VARIES
+// The output type may depend on the input: a singleton for true,
+// the empty type for false.
+func Fiber11(b bool) Type {
+    return switch b {
+    case true: Star11
+    case false: Empty11
+    }
+}
+
+eval Fiber11(true)
+eval Fiber11(false)
+
+type AllFibers11 = func(b bool) Fiber11(b)
+eval AllFibers11
+
+// What would it take to construct a value in this dependent product?
+// Supply an element of EACH fiber, including the empty one.
+//
+//     true  ----> {★}   one choice
+//     false ----> ∅     no choice
+//
+// Given a hypothetical function, applying it at false would have
+// to produce an element of the empty type.
+func RefuteAllFibers11(f AllFibers11) Empty11 {
+    return f(false)
+}
+
+term RefuteAllFibers11
+
+// YOUR TURN · A DEPENDENT PRODUCT
+// 5. Reverse the fibers, so the true fiber is now empty.
+func ReverseFiber11(b bool) Type {
+    return Fiber11(?)
+}
+
+// After solving: eval ReverseFiber11(true)
+
+// 6. Use your reversed family in a new dependent function type.
+// Pick the input whose fiber is empty. Only one input works.
+type ReversedFibers11 = func(b bool) ReverseFiber11(b)
+
+func RefuteReversed11(f ReversedFibers11) Empty11 {
+    return ?
+}
+
+// 7. Make the family entirely inhabited: every input has one star.
+// Can you construct a term of its dependent product?
+func StarFiber11(b bool) Type {
+    return switch b {
+    case true: Star11
+    case false: Star11
+    }
+}
+
+type AllStarFibers11 = func(b bool) StarFiber11(b)
+
+func ChooseStars11(b bool) StarFiber11(b) {
+    return switch b {
+    case true: ?
+    case false: ?
+    }
+}
+
+// Package your function as a term of the dependent product.
+const allStarSection11 AllStarFibers11 = ChooseStars11
+eval AllStarFibers11
+
+// After solving: eval allStarSection11(false)
+//                eval allStarSection11(true)
+
+// THE MODEL INTUITION · WHY CAN PROP STAY SMALL?
+// In a simple classical proof-irrelevant set interpretation,
+// a proposition denotes ∅ or {★}. Prop denotes the set {∅, {★}}.
+//
+// Now let A be an arbitrarily large set. For each x in A,
+// let B(x) be empty or singleton.
+//
+//     product of all B(x)  =   ∅    if some fiber is empty
+//                         ≅  {★}   if every fiber is singleton
+//
+// This includes an empty domain: its product is a singleton.
+// The ordinary product is isomorphic to a singleton, not literally
+// the fixed set {★}. A full model needs a suitable encoding.
+//
+// In contrast to ordinary data, an arbitrarily large domain does
+// not make proof-valued products grow. This is the intuition for
+// imax(u,0) = 0, the Prop branch of the previous lesson's universe rule.
+//
+// It is not a decision procedure for whether propositions are true,
+// nor a new axiom of excluded middle in our object calculus.
+//
+// This tiny illustration is not a full model of Prop or CoC.
+// A careful set-theoretic model using trace encoding:
+// Lee and Werner (2011), https://arxiv.org/abs/1111.0123.
+
+// CLIFFHANGER · A MODEL OF OUR CALCULUS?
+// We have an intuition for why Prop can be impredicative. But
+// intuition is not a consistency proof. Can we find a model where
+// every typing rule is valid and False has no inhabitant?
+//
+// We'll return to the model question. But first: if Prop has only
+// two truth values in this model, why can't we prove excluded
+// middle in our constructive calculus?
