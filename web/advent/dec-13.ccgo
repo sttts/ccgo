@@ -1,0 +1,352 @@
+// Advent of Proofs · Dec 13
+// Does a proof of P OR NOT P tell us which one?
+//
+//         CONSTRUCTIVE                       CLASSICAL
+//       decide a proposition                assume EM
+//           /       \                    P OR NOT P : Prop
+//        Yes(p)    No(np)                       |
+//           \       /                   prove another Prop
+//          visible tag                   not a data oracle
+//
+// Yesterday's classical set model had two truth values.
+// Does knowing that P is true or false give us a proof of
+// P OR NOT P in the constructive object calculus?
+//
+// Return to the double-negation challenges of Dec 3 and Dec 5.
+// Click a ? to inspect the goal; term shows the proof term;
+// eval computes the results and their types.
+
+package advent
+
+// FALSE AND NOT · REMEMBER DEC 3?
+// This time the logical connectives live in Prop, not in Type.
+type False12 = Prop sum {}
+
+type Not12(P Prop) = func(P) False12
+
+type Or12(P, Q Prop) = Prop sum {
+    Left P
+    Right Q
+}
+
+// A contradiction supplies an inhabitant of False12. The empty
+// switch turns that into a proof of any proposition: ex falso.
+func FromFalse12(P Prop, f False12) P {
+    switch f {}
+}
+
+// P -> NOT NOT P is constructive: any attempted refutation
+// of the proof p leads to False.
+func DoubleNegIntro12(P Prop, p P) Not12(Not12(P)) {
+    return func(np Not12(P)) False12 {
+        return np(p)
+    }
+}
+
+term DoubleNegIntro12
+
+// YOUR TURN · NEGATION
+// 1. Apply the refutation to the proof of P.
+func Contradiction12(P Prop, p P, np Not12(P)) False12 {
+    return ?
+}
+
+// 2. A useful constructive converse for NEGATIVE propositions:
+//    NOT NOT NOT P -> NOT P.
+// Given p, turn it into NOT NOT P, then use nnn.
+func TripleNegElim12(P Prop, nnn Not12(Not12(Not12(P)))) Not12(P) {
+    return func(p P) False12 {
+        return ?
+    }
+}
+
+// A REAL DECISION · 2 <= 5 OR NOT?
+// We can compute this particular answer. We need more than a
+// raw boolean: a constructor should also carry the matching proof.
+type Equal12(T Type; a T, b T) = Prop sum {
+    Refl struct { Value T } -> Equal12(T, Value, Value)
+}
+
+// Yes carries a proof of P, No carries a refutation.
+// This sum is deliberately in Type: its tag is computational data.
+type Decision12(P Prop) sum {
+    Yes P
+    No Not12(P)
+}
+
+type IsTrue12(b bool) = Equal12(bool, b, true)
+
+// The empty switch refutes the impossible equality false = true.
+func RefuteFalse12(eq IsTrue12(false)) False12 {
+    switch eq {}
+}
+
+func DecideBoolean12(b bool) Decision12(IsTrue12(b)) {
+    return switch b {
+    case true: Decision12(IsTrue12(b)){Yes: IsTrue12(true){Refl: {Value: true}}}
+    case false: Decision12(IsTrue12(b)){No: RefuteFalse12}
+    }
+}
+
+// Remember the order relation from Dec 1.
+// Here we define it using the built-in integer comparison, not an
+// axiom: its proof says the comparison computes to true.
+type LE12(a, b int) = IsTrue12(a <= b)
+
+func DecideLE12(a, b int) Decision12(LE12(a, b)) {
+    return DecideBoolean12(a <= b)
+}
+
+eval DecideLE12(2, 5)
+eval DecideLE12(9, 5)
+
+// Since Decision12 lives in Type, the tag is observable.
+func DecisionTag12(P Prop, d Decision12(P)) bool {
+    return switch d {
+    case {Yes: _}: true
+    case {No: _}: false
+    }
+}
+
+eval DecisionTag12(LE12(2, 5), DecideLE12(2, 5))
+eval DecisionTag12(LE12(9, 5), DecideLE12(9, 5))
+
+// The two cases solve Dec 3's double-negation challenge for a
+// DECIDABLE proposition. If the decision gives p, return p.
+// If it gives np, then nn(np) : False12; use ex falso.
+func DNEFromDecision12(P Prop, d Decision12(P), nn Not12(Not12(P))) P {
+    switch d {
+    case {Yes: p}: return p
+    case {No: np}: return FromFalse12(P, nn(np))
+    }
+}
+
+term DNEFromDecision12
+
+// Here is a concrete proof and its double negation. The deciding
+// function reduces to Yes and DNE returns a proof of 2 <= 5.
+const twoLeFive12 LE12(2, 5) = Equal12(bool, true, true){Refl: {Value: true}}
+const nnTwoLeFive12 = DoubleNegIntro12(LE12(2, 5), twoLeFive12)
+term DNEFromDecision12(LE12(2, 5), DecideLE12(2, 5), nnTwoLeFive12)
+
+// YOUR TURN · DECIDABILITY
+// 3. Compute whether n <= 5, with evidence for either outcome.
+func DecideAtMostFive12(n int) Decision12(LE12(n, 5)) {
+    return ?
+}
+
+// After solving: eval DecideAtMostFive12(4)
+//                eval DecideAtMostFive12(6)
+
+// 4. Forget the computational tag: from a decision in Type,
+// construct the corresponding logical OR in Prop.
+func DecisionToOr12(P Prop, d Decision12(P)) Or12(P, Not12(P)) {
+    switch d {
+    case {Yes: p}: return ?
+    case {No: np}: return ?
+    }
+}
+
+// After solving: term DecisionToOr12(LE12(2, 5), DecideLE12(2, 5))
+//
+// A logical OR in Prop does not give a computational decision.
+// Uncomment to try this, then comment it again. The checker must
+// reject the attempt to produce a tag in Type from this Prop.
+//
+// func OrToDecision12(P Prop, em Or12(P, Not12(P))) Decision12(P) {
+//     switch em {
+//     case {Left: p}: return Decision12(P){Yes: p}
+//     case {Right: np}: return Decision12(P){No: np}
+//     }
+// }
+
+// EXCLUDED MIDDLE AS AN ASSUMPTION
+// In classical logic we may reason with P OR NOT P for arbitrary P,
+// even if we do not have a decision procedure for P.
+//
+// Every proposition is true or false in the classical two-valued
+// model of yesterday. That does NOT construct a term of this type:
+type ExcludedMiddle12 = func(P Prop) Or12(P, Not12(P))
+
+eval ExcludedMiddle12
+
+// We do not implement a general EM oracle. Instead, make it an
+// explicit function argument: a proof supplied by the caller.
+// This shows precisely which extra principle our classical
+// reasoning depends on, without adding any axiom to ccgo.
+type DoubleNegElimination12 = func(P Prop, nn Not12(Not12(P))) P
+
+eval DoubleNegElimination12
+
+// Given P OR NOT P, the proof of NOT NOT P is sufficient to prove P.
+// We can switch on a Prop here because the RESULT is also a Prop.
+func DNEFromOr12(P Prop, em Or12(P, Not12(P)), nn Not12(Not12(P))) P {
+    switch em {
+    case {Left: p}: return p
+    case {Right: np}: return FromFalse12(P, nn(np))
+    }
+}
+
+term DNEFromOr12
+
+func EMImpliesDNE12(em ExcludedMiddle12) DoubleNegElimination12 {
+    return func(P Prop, nn Not12(Not12(P))) P {
+        return DNEFromOr12(P, em(P), nn)
+    }
+}
+
+term EMImpliesDNE12
+
+// CAN WE GO THE OTHER WAY?
+// Surprisingly, we can constructively prove NOT NOT (P OR NOT P).
+//
+// Assume h : NOT (P OR NOT P).
+//   If we had p : P, then h(Left(p)) : False.
+//   So define np : NOT P.
+//   But then h(Right(np)) : False as well.
+//
+// No EM is used in this argument!
+func NotNotEM12(P Prop) Not12(Not12(Or12(P, Not12(P)))) {
+    return func(h Not12(Or12(P, Not12(P)))) False12 {
+        const np Not12(P) = func(p P) False12 {
+            return h(Or12(P, Not12(P)){Left: p})
+        }
+        return h(Or12(P, Not12(P)){Right: np})
+    }
+}
+
+term NotNotEM12
+
+// YOUR TURN · THE OTHER DIRECTION
+// 5. Given a general double-negation eliminator, apply it to
+// the proposition P OR NOT P and the proof we just constructed.
+// Together with EMImpliesDNE12, this establishes their equivalence.
+func DNEImpliesEM12(dne DoubleNegElimination12) ExcludedMiddle12 {
+    return func(P Prop) Or12(P, Not12(P)) {
+        return ?
+    }
+}
+
+// After solving: term DNEImpliesEM12
+
+// Lean has a classical principle available:
+//   Classical.em P : P ∨ ¬P
+// It is a proof in Prop, not a computable Decidable P.
+// A concrete mathematical proposition, such as RH, can be plugged
+// into Classical.em even without having a proof of either branch
+// ourselves. That says nothing about whether RH is true.
+// See https://lean-lang.org/theorem_proving_in_lean4/Propositions-and-Proofs/
+//
+// There are ways to add classical axioms consistently relative
+// to a suitable metatheory. Classical does NOT mean inconsistent.
+// Lean's actual axioms and noncomputable choice are later topics.
+
+// EXISTENCE · REMEMBER DEC 5?
+// The old dependent pair carried a computational witness and
+// evidence. Compare the same fields in Type and in Prop.
+type Witness12(Holds func(int) Prop) struct {
+    Number int
+    Evidence Holds(Number)
+}
+
+type Exists12(Holds func(int) Prop) = Prop struct {
+    Number int
+    Evidence Holds(Number)
+}
+
+func ForgetWitness12(Holds func(int) Prop, w Witness12(Holds)) Exists12(Holds) {
+    return Exists12(Holds){Number: w.Number, Evidence: w.Evidence}
+}
+
+term ForgetWitness12
+
+func EqualsEight12(k int) Prop {
+    return Equal12(int, k + k, 8)
+}
+
+const fourWithProof12 = Witness12(EqualsEight12){
+    Number: 4,
+    Evidence: Equal12(int, 8, 8){Refl: {Value: 8}},
+}
+
+const existsFour12 = ForgetWitness12(EqualsEight12, fourWithProof12)
+
+eval fourWithProof12.Number
+term existsFour12
+
+// We can read the witness from the Type-valued pair.
+//
+// 6. Return the computational witness.
+func ReadWitness12(Holds func(int) Prop, w Witness12(Holds)) int {
+    return ?
+}
+
+// After solving: eval ReadWitness12(EqualsEight12, fourWithProof12)
+
+// The Prop-level existence proof is different. Uncomment to try
+// reading Number (data) out of this proof, then comment it again.
+//
+// func RevealExistence12(Holds func(int) Prop, e Exists12(Holds)) int {
+//     return e.Number
+// }
+
+// Given classical DNE, we CAN establish a Prop-level existence
+// from its double negation. The proposition itself is the argument
+// to the general rule. This does not extract an integer.
+//
+// 7. Use the given elimination principle.
+func ClassicalExists12(
+    dne DoubleNegElimination12,
+    Holds func(int) Prop,
+    nn Not12(Not12(Exists12(Holds))),
+) Exists12(Holds) {
+    return ?
+}
+
+// OPTIONAL · SOLVING THE EXACT OLD CLIFFHANGERS CONDITIONALLY
+// On Dec 3 and Dec 5 we had not introduced Prop yet. Our goals
+// were Type-valued. A general data-producing double-negation
+// eliminator is a stronger assumption than Prop-level EM.
+//
+// We can state that extra assumption and use it explicitly.
+// This is not something we have derived from classical EM.
+type EmptyData12 sum {}
+type NotData12(T Type) = func(T) EmptyData12
+type DataDNE12 = func(T Type, nn NotData12(NotData12(T))) T
+
+type OldExists12(Holds func(int) Type) struct {
+    Witness int
+    Evidence Holds(Witness)
+}
+
+eval DataDNE12
+
+// 8. The Dec 3 signature, now with a data-producing assumption.
+func OldDoubleNeg12(
+    dne DataDNE12,
+    P Type,
+    nn NotData12(NotData12(P)),
+) P {
+    return ?
+}
+
+// 9. The Dec 5 signature, now with that same explicit assumption.
+// It can return a dependent pair (including an integer witness)
+// because the ASSUMPTION already promises a value of any Type
+// satisfying the double-negation premise.
+func OldFindWitness12(
+    dne DataDNE12,
+    Holds func(int) Type,
+    nn NotData12(NotData12(OldExists12(Holds))),
+) OldExists12(Holds) {
+    return ?
+}
+
+// A classical Boolean/set interpretation can validate EM. That
+// does not mean the constructive typing rules prove it. Soundness
+// would relate derivability to validity, not automatically the
+// other direction. We have not proved soundness for our calculus.
+//
+// Next: strip away ccgo's additional machinery and specify the
+// original, pure Calculus of Constructions. Only then can we say
+// exactly which calculus we are proving consistent.
