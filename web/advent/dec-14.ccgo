@@ -1,0 +1,143 @@
+// Advent of Proofs · Dec 14
+// What exactly is the Calculus of Constructions?
+//
+//    pure CoC     |  embedding into our universe notation
+//       * : □     |       Prop : Type(0)
+//    Π rules      |       Sort(0), Sort(1), imax
+//
+// We're stripping the calculus down to its mathematical core.
+// The syntax below is DATA describing pure CoC expressions.
+// Building its AST is not the same as typing the object term.
+// Click a ? for its expected type. eval displays results.
+
+package advent
+
+// THE WHOLE GRAMMAR · VARIABLES, TWO SORTS, THREE CONSTRUCTORS
+// t ::= x | * | □ | (t u) | (λx:A.t) | (Πx:A.B)
+// A and B use the SAME grammar as t.
+type PureSort13 sum {
+    Star struct{}
+    Box struct{}
+}
+
+type PureTerm13 sum {
+    Variable string
+    Universe PureSort13
+    Apply struct { Function PureTerm13; Argument PureTerm13 }
+    Lambda struct { Name string; Domain PureTerm13; Body PureTerm13 }
+    Product struct { Name string; Domain PureTerm13; Body PureTerm13 }
+}
+
+const star13 = PureTerm13{Universe: PureSort13{Star: {}}}
+const box13 = PureTerm13{Universe: PureSort13{Box: {}}}
+const pType13 = PureTerm13{Variable: "P"}
+const pProof13 = PureTerm13{Variable: "p"}
+
+// Proof: λP:*. λp:P. p
+const identityAST13 =
+    PureTerm13{Lambda: {Name: "P", Domain: star13,
+        Body: PureTerm13{Lambda: {Name: "p", Domain: pType13, Body: pProof13}}}}
+
+eval identityAST13
+
+// YOUR TURN · BUILD PURE SYNTAX
+// 1. Build the syntax of its type: ΠP:*. Πp:P. P
+func IdentityTypeAST13() PureTerm13 {
+    return PureTerm13{Product: {Name: "P", Domain: star13,
+        Body: PureTerm13{Product: {Name: "p", Domain: ?, Body: ?}}}}
+}
+
+// 2. Write the application of the identity AST to the variable P.
+func AppliedAST13() PureTerm13 {
+    return PureTerm13{Apply: {Function: ?, Argument: ?}}
+}
+
+// This next AST also exists as a piece of DATA. It denotes
+// the syntactically legitimate expression □ □.
+// It does NOT say the object term typechecks; pure CoC has no
+// axiom assigning a sort to □, so □ □ cannot be typed.
+const nonsenseAST13 = PureTerm13{Apply: {Function: box13, Argument: box13}}
+eval nonsenseAST13
+
+// THE SPECIFICATION · A PURE TYPE SYSTEM (PTS)
+// There is just one sort axiom:  * : □
+// And all four product triples:
+//        domain  result   product
+//          *        *        *
+//          □        *        *
+//          *        □        □
+//          □        □        □
+//
+// If Γ ⊢ A : s1 and Γ,x:A ⊢ B : s2,
+// then Γ ⊢ Πx:A.B : ProductSort13(s1,s2).
+// This table ONLY calculates the final sort AFTER those premises
+// have been justified. It is not a type inference/checking algorithm.
+func ProductSort13(domain PureSort13, codomain PureSort13) PureSort13 {
+    return codomain
+}
+
+const s13 = PureSort13{Star: {}}
+const k13 = PureSort13{Box: {}}
+eval ProductSort13(s13,s13)
+eval ProductSort13(k13,s13)
+eval ProductSort13(s13,k13)
+eval ProductSort13(k13,k13)
+
+// Embed the two pure sorts as universe-indexed notation:
+// * -> Prop = Sort(0); □ -> Type(0) = Sort(1).
+func Level13(s PureSort13) int {
+    return switch s {
+    case {Star: _}: 0
+    case {Box: _}: 1
+    }
+}
+
+// A numerical illustration of imax on nonnegative sort levels.
+// Unlike the ccgo type checker, this function just returns an int.
+func Imax13(a int, b int) int {
+    if b == 0 { return 0 }
+    if a > b { return a }
+    return b
+}
+
+eval Imax13(Level13(k13), Level13(s13))
+eval Imax13(Level13(s13), Level13(k13))
+
+// YOUR TURN · SORT TABLE
+// 3. For which codomain level does a dependent function stay Prop?
+func PropResultLevel13(a int) int {
+    return Imax13(a, ?)
+}
+
+// 4. Apply the pure product table, then return its embedded level.
+func ProductLevel13(a PureSort13, b PureSort13) int {
+    return ?
+}
+
+// ACTUAL CCGo ILLUSTRATIONS OF THE FOUR CASES
+// True13 is an inhabited illustrative proposition supplied by
+// ccgo's richer syntax, NOT a primitive of pure CoC.
+type True13 = Prop struct {}
+eval Prop
+eval func(p True13) True13      // (*, *, *)
+eval func(P Prop, p P) P       // (□, *, *) including the inner *
+eval func(p True13) Prop       // (*, □, □)
+eval func(P Prop) Prop         // (□, □, □)
+
+// 5. Complete the annotations. Read the result sort, not a proof.
+// An annotation here is checked by ccgo, not by a PTS implementation.
+const starStarCase13 ? = func(p True13) True13
+const boxStarCase13 ? = func(P Prop, p P) P
+const starBoxCase13 ? = func(p True13) Prop
+const boxBoxCase13 ? = func(P Prop) Prop
+
+// Familiar checked proof from our richer language:
+func IdProof13(P Prop, p P) P {
+    return p
+}
+
+term IdProof13
+
+// Pure CoC also uses rules for variables, context weakening,
+// lambda, application and beta conversion. Tomorrow we'll build
+// an ENTIRE derivation from them, rather than just list its type.
