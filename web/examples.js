@@ -10,6 +10,7 @@ import adventDec10 from "./advent/dec-10.ccgo?raw";
 import adventDec12 from "./advent/dec-12.ccgo?raw";
 import adventDec13 from "./advent/dec-13.ccgo?raw";
 import adventDec14 from "./advent/dec-14.ccgo?raw";
+import adventDec15 from "./advent/dec-15.ccgo?raw";
 import adventOopsies from "./advent/oopsies.ccgo?raw";
 import tutorial from "./tutorial.ccgo?raw";
 import leanTutorial from "./lean-tutorial.ccgo?raw";
@@ -94,6 +95,7 @@ export const examples = {
       "dec-12.ccgo": adventDec12,
       "dec-13.ccgo": adventDec13,
       "dec-14.ccgo": adventDec14,
+      "dec-15.ccgo": adventDec15,
       "oopsies.ccgo": adventOopsies,
     },
     startAtTop: true,

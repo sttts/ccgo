@@ -1,0 +1,171 @@
+// Advent of Proofs · Dec 15
+// Can you build a typing derivation?
+//
+//                 context as assumptions
+//        Γ1 = P : *            Γ2 = P : *, p : P
+//                 ...         ...
+//                   \         /
+//                   Γ2 ⊢ p : P
+//                       |
+//      ⊢ λP:*. λp:P.p : ΠP:*. Πp:P.P
+//
+// Yesterday's pure rules are enough to derive this entire tree.
+// In the FIRST part, ccgo checks a restricted proof-tree datatype.
+// In the SECOND, we write actual terms in the richer ccgo calculus.
+// Neither exercise claims to implement a general pure CoC checker.
+
+package advent
+
+// A FIXED EXAMPLE · THE EIGHT JUDGMENTS USED BY THE IDENTITY TREE
+// Each constructor NAME refers to THIS EXACT judgment:
+//
+//  J0  ⊢ * : □
+//  J1  P:* ⊢ P : *
+//  J2  P:*, p:P ⊢ P : *
+//  J3  P:*, p:P ⊢ p : P
+//  J4  P:* ⊢ Πp:P.P : *
+//  J5  ⊢ ΠP:*.Πp:P.P : *
+//  J6  P:* ⊢ λp:P.p : Πp:P.P
+//  J7  ⊢ λP:*.λp:P.p : ΠP:*.Πp:P.P
+//
+// A judgment tag (like an enum) is not evidence of derivability.
+type Goal14 sum {
+    Axiom struct{}
+    PInContext struct{}
+    PUnderBinder struct{}
+    pInContext struct{}
+    InnerPi struct{}
+    OuterPi struct{}
+    InnerLam struct{}
+    OuterLam struct{}
+}
+
+const j014 = Goal14{Axiom: {}}
+const j114 = Goal14{PInContext: {}}
+const j214 = Goal14{PUnderBinder: {}}
+const j314 = Goal14{pInContext: {}}
+const j414 = Goal14{InnerPi: {}}
+const j514 = Goal14{OuterPi: {}}
+const j614 = Goal14{InnerLam: {}}
+const j714 = Goal14{OuterLam: {}}
+
+// Draw a specific inference tree as a dependent sum.
+// Each rule constructor requires precisely its named premises and
+// returns the index of its named conclusion. This is a hard-coded
+// representation of one example, NOT a generic inference engine.
+type Tree14(; g Goal14) sum {
+    Ax struct{} -> Tree14(j014)
+    VarP Tree14(j014) -> Tree14(j114)
+    WeakP struct { Term Tree14(j114); Domain Tree14(j114) } -> Tree14(j214)
+    Varp Tree14(j114) -> Tree14(j314)
+    PiInner struct { Domain Tree14(j114); Body Tree14(j214) } -> Tree14(j414)
+    PiOuter struct { Domain Tree14(j014); Body Tree14(j414) } -> Tree14(j514)
+    LamInner struct { Body Tree14(j314); Target Tree14(j414) } -> Tree14(j614)
+    LamOuter struct { Body Tree14(j614); Target Tree14(j514) } -> Tree14(j714)
+}
+
+// Ax has no premises, and Var introduces a fresh variable with a
+// well-formed annotation. We can reuse ax14 as a premise.
+const ax14 = Tree14(j014){Ax: {}}
+const varP14 = Tree14(j114){VarP: ax14}
+
+// YOUR TURN · CONTEXTS AND VARIABLES
+// 1. Extend P:* with p:P, deriving P:* still in the new context.
+// Weak has two premises: the judgment to preserve, and evidence
+// that the new annotation P itself has a sort in the old context.
+func WeakenExample14() Tree14(j214) {
+    return Tree14(j214){WeakP: {Term: ?, Domain: ?}}
+}
+
+// 2. Introduce p:P in the context extended by p.
+func IntroduceProof14() Tree14(j314) {
+    return Tree14(j314){Varp: ?}
+}
+
+const wp14 = Tree14(j214){WeakP: {Term: varP14, Domain: varP14}}
+const vp14 = Tree14(j314){Varp: varP14}
+
+// FORMING FUNCTION TYPES
+// Πp:P.P : * requires the (*,*,*) rule.
+// ΠP:*.Πp:P.P : * requires the (□,*,*) rule.
+const innerPi14 = Tree14(j414){PiInner: {Domain: varP14, Body: wp14}}
+const outerPi14 = Tree14(j514){PiOuter: {Domain: ax14, Body: innerPi14}}
+eval innerPi14
+eval outerPi14
+
+// 3. Build the whole polymorphic type's Pi derivation.
+func RebuildPolyType14() Tree14(j514) {
+    return Tree14(j514){PiOuter: {Domain: ?, Body: ?}}
+}
+
+// CONSTRUCTING THE FUNCTION
+// A Lambda node needs a derivation of its body in an extended
+// context and a separate derivation that its target Π is formed.
+const innerLam14 = Tree14(j614){LamInner: {Body: vp14, Target: innerPi14}}
+const fullIdentityTree14 =
+    Tree14(j714){LamOuter: {Body: innerLam14, Target: outerPi14}}
+
+eval fullIdentityTree14
+
+// 4. Rebuild the last rule (λ) from its two premises.
+func RebuildIdentity14() Tree14(j714) {
+    return Tree14(j714){LamOuter: {Body: ?, Target: ?}}
+}
+
+// The object expression and its tree are different things.
+// In actual ccgo, the checker verifies the term directly.
+// Translating * to Prop, this is our old polymorphic identity.
+type IdType14 = func(P Prop) func(P) P
+
+func Id14(P Prop) func(P) P {
+    return func(p P) P {
+        return p
+    }
+}
+
+term Id14
+
+type Truth14 = Prop struct {}
+
+// APP · TYPE SUBSTITUTION
+// From f : Πx:A.B and a : A, get f a : B[a/x].
+// Specialize Id14 with a proposition BEFORE applying it to proof.
+term Id14(Truth14)
+term Id14(Truth14)(Truth14{})
+
+// YOUR TURN · APPLICATION
+// 5. Specialize the polymorphic identity to P.
+func Specialize14(P Prop) func(P) P {
+    return ?
+}
+
+// 6. Apply the specialized identity to a proof of P.
+func ApplyIdentity14(P Prop, p P) P {
+    return ?
+}
+
+// CONV · THE SAME TYPE UP TO COMPUTATION
+// F = λX:*. X : ΠX:*.* in pure CoC.
+// Under P:*, F P : * and (F P) reduces to P.
+// In P:*, p:P, the conversion rule licenses p : F P.
+func TypeOperator14(P Prop) Prop {
+    return P
+}
+
+eval TypeOperator14(Truth14)
+
+func ConvertExample14(P Prop, p P) TypeOperator14(P) {
+    return p
+}
+
+term ConvertExample14
+
+// 7. Go back the other way. The type in the parameter looks
+// different, but it computes to P. No equality axiom is needed.
+func ConvertBack14(P Prop, p TypeOperator14(P)) P {
+    return ?
+}
+
+// We used conversion implicitly in ccgo. It is an EXPLICIT RULE
+// in the pure calculus: the new type must be well formed and
+// beta-convertible to the original. Tomorrow: what does that mean?
