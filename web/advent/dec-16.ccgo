@@ -1,0 +1,230 @@
+// Advent of Proofs · Dec 16
+// When are two terms the same?
+//
+//   (λx.λy.x) y          rename the inner binder first!
+//         | β
+//         v
+//     λz.y               NOT λy.y (capture!)
+//
+// Today: the computation behind the conversion rule. We use a
+// miniature UNANNOTATED lambda syntax for reduction experiments,
+// not a checker for the full dependent calculus. A fuel limit
+// bounds every multi-step experiment. Click a ? for its goal.
+
+package advent
+
+// LOCALLY NAMELESS SYNTAX · FREE NAMES, BOUND INDICES
+// Bound(0) denotes the nearest enclosing lambda, Bound(1) the
+// next one out, etc. Free("y") remains free beneath any binder.
+// Annotations are omitted ONLY in this little reduction toy.
+type Expr15 sum {
+    Free string
+    Bound int
+    Lambda Expr15
+    Apply struct { Function Expr15; Argument Expr15 }
+}
+
+func Var15(n int) Expr15 {
+    return Expr15{Bound: n}
+}
+
+func Lam15(body Expr15) Expr15 {
+    return Expr15{Lambda: body}
+}
+
+func App15(f Expr15, a Expr15) Expr15 {
+    return Expr15{Apply: {Function: f, Argument: a}}
+}
+
+const y15 = Expr15{Free: "y"}
+const a15 = Expr15{Free: "a"}
+const id15 = Lam15(Var15(0))
+const first15 = Lam15(Lam15(Var15(1)))
+
+eval id15
+eval first15
+
+// 1. Write λx.λy.y using bound indices.
+func Second15() Expr15 {
+    return Lam15(Lam15(?))
+}
+
+// SHIFTING AND SUBSTITUTION
+// The helper is used with nonnegative shifts on well-scoped terms.
+// In nested lambdas, bound indices below the cutoff refer to
+// local binders and are not moved. A free name never shifts.
+func Shift15(t rec Expr15, delta int, cutoff int) Expr15 {
+    switch t {
+    case {Free: n}: return Expr15{Free: n}
+    case {Bound: k}:
+        if k >= cutoff { return Var15(k + delta) }
+        return Var15(k)
+    case {Lambda: b}: return Lam15(Shift15(b, delta, cutoff+1))
+    case {Apply: p}:
+        return App15(Shift15(p.Function, delta, cutoff), Shift15(p.Argument, delta, cutoff))
+    }
+}
+
+// Substitute for the eliminated binder at index depth.
+// Under a nested binder the target index increases, and a
+// substituted argument must be shifted by that nesting depth.
+// References beyond the removed binder decrease by one.
+func Replace15(t rec Expr15, depth int, arg Expr15) Expr15 {
+    switch t {
+    case {Free: n}: return Expr15{Free: n}
+    case {Bound: k}:
+        if k == depth { return Shift15(arg, depth, 0) }
+        if k > depth { return Var15(k-1) }
+        return Var15(k)
+    case {Lambda: b}: return Lam15(Replace15(b, depth+1, arg))
+    case {Apply: p}:
+        return App15(Replace15(p.Function, depth, arg), Replace15(p.Argument, depth, arg))
+    }
+}
+
+// (λ. body) arg -> body with arg substituted capture-free.
+func Beta15(body Expr15, arg Expr15) Expr15 {
+    return Replace15(body, 0, arg)
+}
+
+// (λx.x) a -> a
+eval Beta15(Var15(0), a15)
+
+// (λx.λy.x) y -> λ. Free("y")
+// This decodes as λz.y. Replacing textual "x" by textual "y"
+// without renaming the inner binder would give the WRONG result.
+eval Beta15(Lam15(Var15(1)), y15)
+
+// Nested example: inside λw, contract (λx.λz.x) w.
+// The arg Bound(0) is w, not z. The result under z is Bound(1).
+eval Beta15(Lam15(Var15(1)), Var15(0))
+
+// YOUR TURN · SUBSTITUTION
+// 2. Reduce (λx.x) y.
+func ReduceId15() Expr15 {
+    return Beta15(?, ?)
+}
+
+// 3. Reduce (λx.λz.z) y. This body ignores x.
+func ReduceSecond15() Expr15 {
+    return Beta15(?, y15)
+}
+
+// SELECTED ONE-STEP REDUCTIONS
+// We return a tag so an unchanged expression is not mistaken
+// for "normal": a looping beta step can reproduce its input.
+type Step15 sum {
+    NoRootStep struct{}
+    Reduced Expr15
+}
+
+func RootStep15(t Expr15) Step15 {
+    switch t {
+    case {Apply: p}:
+        switch p.Function {
+        case {Lambda: b}: return Step15{Reduced: Beta15(b, p.Argument)}
+        case _: return Step15{NoRootStep: {}}
+        }
+    case _: return Step15{NoRootStep: {}}
+    }
+}
+
+// One term, two paths: (λx.x x) ((λy.y) a).
+// This is untyped syntax for illustrating reduction orders.
+const inner15 = App15(id15, a15)
+const duplicate15 = Lam15(App15(Var15(0), Var15(0)))
+const branching15 = App15(duplicate15, inner15)
+
+// Root first: the inner redex is duplicated.
+// (λx.x x)(I a) -> (I a)(I a) -> a (I a) -> a a
+const rootIntermediate15 = Beta15(App15(Var15(0),Var15(0)), inner15)
+const rootLeft15 = App15(Beta15(Var15(0), a15), inner15)
+const rootFinal15 = App15(a15, Beta15(Var15(0), a15))
+
+eval branching15
+eval rootIntermediate15
+eval rootLeft15
+eval rootFinal15
+
+// Argument first: (λx.x x)(I a) -> (λx.x x)a -> a a.
+const argIntermediate15 = App15(duplicate15, Beta15(Var15(0), a15))
+const argFinal15 = Beta15(App15(Var15(0),Var15(0)), a15)
+eval argIntermediate15
+eval argFinal15
+
+// 4. Contract the INNER argument before rebuilding the outer
+// application. Fill the reduced argument, not the whole term.
+func ArgumentFirst15() Expr15 {
+    return App15(duplicate15, ?)
+}
+
+// 5. Reach the shared final expression from the argument-first path.
+func CommonResult15() Step15 {
+    return RootStep15(?)
+}
+
+// These paths are ONE example of confluence, not its proof.
+// NoRootStep means no redex at the ROOT, not globally normal.
+
+// WEAK NORMALIZATION IS NOT STRONG NORMALIZATION
+// The classic untyped loop Ω = (λx.x x)(λx.x x) takes a
+// root step to itself. This is a piece of SYNTAX in Type.
+const selfApply15 = Lam15(App15(Var15(0), Var15(0)))
+const omega15 = App15(selfApply15, selfApply15)
+eval RootStep15(omega15)
+
+// (λx.a) Ω has a terminating reduction at its root (to a).
+// But reducing the argument repeatedly gives an infinite path.
+const weakOnly15 = App15(Lam15(a15), omega15)
+eval RootStep15(weakOnly15)
+
+type Fuel15 sum {
+    Stop struct{}
+    More Fuel15
+}
+const three15 = Fuel15{More: Fuel15{More: Fuel15{More: Fuel15{Stop: {}}}}}
+
+func RepeatRoot15(fuel rec Fuel15, t Expr15) Expr15 {
+    switch fuel {
+    case {Stop: _}: return t
+    case {More: rest}:
+        switch RootStep15(t) {
+        case {NoRootStep: _}: return t
+        case {Reduced: u}: return RepeatRoot15(rest, u)
+        }
+    }
+}
+
+eval RepeatRoot15(three15, omega15)
+// This finite run is NOT an algorithm for deciding normalization.
+
+// BACK TO TYPED TERMS · CONVERSION
+// Yesterday's F = λQ:*.Q computes F P to P.
+// Pure CoC's conversion rule allows a change between such types.
+func Family15(P Prop) Prop {
+    return P
+}
+
+func Forward15(P Prop, p P) Family15(P) {
+    return p
+}
+
+term Forward15
+
+// 6. Convert the annotation back. The goal is P, and the given
+// proof has type Family15(P). No equality axiom is required.
+func Back15(P Prop, p Family15(P)) P {
+    return ?
+}
+
+// 7. Construct the identity and apply it to p.
+func TypedReduction15(P Prop, p P) P {
+    return ?
+}
+
+// There are three DIFFERENT theorems/questions:
+// * Confluence: any two finite beta reductions can be joined.
+// * Normalization: can we reach a normal form? Do ALL paths end?
+// * Preservation: if Γ ⊢ t:T and t ->β u, then Γ ⊢ u:T.
+// Our little untyped experiments illustrate distinctions, not
+// theorems about arbitrary terms. Tomorrow: what does t:T MEAN?
