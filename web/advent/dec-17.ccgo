@@ -1,0 +1,177 @@
+// Advent of Proofs · Dec 17
+// What does a proof mean?
+//
+//     SYNTAX                SET-THEORETIC MODEL
+//     Γ ⊢ t : T                  [[T]]
+//                              +-------+
+//                         ---> | [[t]] |
+//                         η    +-------+
+//        soundness is a theorem about these two worlds
+//
+// Today: a finite illustration, not a model of the entire
+// Calculus of Constructions. We use ccgo data to represent a
+// small set and ccgo proofs to certify individual membership
+// facts. No assumption about the soundness of ccgo follows.
+
+package advent
+
+// A DEPENDENT CONTEXT · WHAT MAKES A VALUATION VALID?
+// Suppose the intended interpretation of a context x:A,y:B(x)
+// is
+//       A   = {0,1}                 (encoded by bool)
+//       B(0) = {u,v}   B(1) = {w}
+// Thus (0,u), (0,v) and (1,w) are the valid valuations of Γ.
+// But (1,u), for example, is not.
+type Point16 sum {
+    U struct{}
+    V struct{}
+    W struct{}
+}
+
+const u16 = Point16{U: {}}
+const v16 = Point16{V: {}}
+const w16 = Point16{W: {}}
+
+// Membership in a little finite dependent set B(x).
+// We use false as the code for 0, true for 1; Point16
+// labels ambient elements u, v, w.
+func InFiber16(x bool, y Point16) bool {
+    if x {
+        return switch y {
+        case {W: _}: true
+        case _: false
+        }
+    }
+    return switch y {
+    case {U: _}: true
+    case {V: _}: true
+    case _: false
+    }
+}
+
+type Assignment16 struct {
+    X bool
+    Y Point16
+}
+
+func IsValid16(a Assignment16) bool {
+    return InFiber16(a.X, a.Y)
+}
+
+eval IsValid16(Assignment16{X:false, Y:u16})
+eval IsValid16(Assignment16{X:false, Y:v16})
+eval IsValid16(Assignment16{X:true, Y:w16})
+eval IsValid16(Assignment16{X:true, Y:u16})
+
+// 1. Construct a valid assignment using x=0 and y=v.
+func ExampleAssignment16() Assignment16 {
+    return Assignment16{X: ?, Y: ?}
+}
+
+// 2. Is the assignment (1,v) valid? Compute from the definition.
+func IsBadAssignment16() bool {
+    return ?
+}
+
+// MEMBERSHIP AS A CHECKED FACT ABOUT THIS TOY MODEL
+// The boolean above decides finite-set membership. To record
+// evidence, assert that the computed boolean equals true.
+type Eq16(T Type; a T, b T) = Prop sum {
+    Refl struct { Value T } -> Eq16(T, Value, Value)
+}
+
+type Member16(x bool, y Point16) = Eq16(bool, InFiber16(x,y), true)
+
+type FiberPoint16(x bool) struct {
+    Value Point16
+    Evidence Member16(x, Value)
+}
+
+const uAtZero16 = FiberPoint16(false){
+    Value: u16,
+    Evidence: Eq16(bool,true,true){Refl: {Value: true}},
+}
+const wAtOne16 = FiberPoint16(true){
+    Value: w16,
+    Evidence: Eq16(bool,true,true){Refl: {Value: true}},
+}
+
+eval uAtZero16
+eval wAtOne16
+
+// The following is rejected: u is not in B(1).
+// const invalidPoint16 = FiberPoint16(true){
+//     Value: u16,
+//     Evidence: Eq16(bool,true,true){Refl: {Value: true}},
+// }
+
+// 3. Give a checked inhabitant of B(0) whose value is v.
+func VAtZero16() FiberPoint16(false) {
+    return FiberPoint16(false){
+        Value: ?,
+        Evidence: ?,
+    }
+}
+
+// INTERPRET A DEPENDENT PRODUCT
+// A mathematical section chooses one output in B(x) for each
+// input x. In this finite example an ordinary table suffices:
+//         x=0 -> choose u or v
+//         x=1 -> w
+// Exactly two such choice tables, counting by their behavior.
+type Section16 struct {
+    AtZero FiberPoint16(false)
+    AtOne FiberPoint16(true)
+}
+
+const sectionU16 = Section16{AtZero:uAtZero16, AtOne:wAtOne16}
+const vAtZero16 = FiberPoint16(false){
+    Value: v16,
+    Evidence: Eq16(bool,true,true){Refl: {Value: true}},
+}
+
+// 4. Construct the other section, choosing v at zero.
+func OtherSection16() Section16 {
+    return ?
+}
+
+// Application looks up the chosen element in the right fiber.
+func ApplySection16(s Section16, x bool) FiberPoint16(x) {
+    return switch x {
+    case false: s.AtZero
+    case true: s.AtOne
+    }
+}
+
+eval ApplySection16(sectionU16,false).Value
+eval ApplySection16(sectionU16,true).Value
+
+// 5. Read the two entries of a valid section, dependently typed.
+func AnotherApply16(s Section16, x bool) FiberPoint16(x) {
+    return switch x {
+    case false: ?
+    case true: ?
+    }
+}
+
+// A finite illustration of the soundness obligation of App:
+// Given a valid section s and a domain value x, the output
+// chosen by application belongs to the correct fiber.
+func AppMembership16(s Section16, x bool) Member16(x, ApplySection16(s,x).Value) {
+    return ApplySection16(s,x).Evidence
+}
+
+term AppMembership16
+
+// 6. Turn a checked point of B(x) into the membership fact.
+func ExtractMember16(x bool, y FiberPoint16(x)) Member16(x,y.Value) {
+    return ?
+}
+
+// This is a proof IN ccgo about our concrete finite example.
+// A real soundness theorem is proved in a metatheory for EVERY
+// typing derivation of the object calculus and EVERY valid
+// valuation. We have not proved it by writing this toy.
+//
+// For arbitrary types, we need arbitrarily large sets and
+// function spaces. Tomorrow: how big is infinity?
