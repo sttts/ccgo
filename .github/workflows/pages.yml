@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -47,7 +47,59 @@ jobs:
         run: env -i PATH="$PATH" GOCACHE="$(go env GOCACHE)" GOPATH="$(go env GOPATH)" GOOS=js GOARCH=wasm go test -exec="$(go env GOROOT)/lib/wasm/go_js_wasm_exec" ./core ./tactic ./typecheck -run 'ContextualGoals|LeanGo|Registry'
       - run: go vet ./...
       - run: npm test
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Identify pinned browser library
+        id: library
+        run: echo "id=$(node scripts/lean/library-version.mjs)" >> "$GITHUB_OUTPUT"
+      - name: Cache checked browser library
+        uses: actions/cache@v5
+        with:
+          path: web/generated/lean-assets
+          key: lean-browser-${{ runner.os }}-${{ steps.library.outputs.id }}
+      - name: Install checked browser library
+        run: node scripts/lean/library-assets.mjs browser web/generated/lean-assets
+      - name: Install native i386 runtime libraries
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y g++-multilib libuv1-dev:i386 libssl-dev:i386 zlib1g-dev:i386
+      - name: Cache matching 32-bit Lean compiler
+        id: compiler
+        uses: actions/cache@v5
+        with:
+          path: .cache/lean32/toolchain
+          key: lean-editor-compiler-${{ runner.os }}-${{ steps.library.outputs.id }}
+      - name: Download matching compiler
+        if: steps.compiler.outputs.cache-hit != 'true'
+        run: node scripts/lean/library-assets.mjs compiler .cache/lean32/toolchain
+      - name: Compile semantic editor support
+        run: node scripts/lean/build-editor.mjs "$PWD/.cache/lean32/toolchain/bin/lean" web/generated/lean-assets/editor.json
+      - name: Upload semantic editor support
+        uses: actions/upload-artifact@v7
+        with:
+          name: lean-editor
+          path: web/generated/lean-assets/editor.json
+          if-no-files-found: error
       - run: npm run build
+      - name: Check GitHub Pages site size
+        run: |
+          bytes=$(du -sb dist | cut -f1)
+          echo "Static site: $bytes bytes (GitHub Pages limit: 1 GB)"
+          test "$bytes" -le 1000000000
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
       - name: Configure Pages

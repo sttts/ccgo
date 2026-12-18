@@ -201,6 +201,46 @@ submissions, and **:help** for commands.
 imports through its nearest `ccgo.mod`. Reset returns to that preloaded
 environment. Long or deeply nested values may be abbreviated with `…`.
 
+## Lean 4 files
+
+Open **lean4.lean** in the Explorer for an introduction to real Lean 4, or
+create or upload a file with the `.lean` extension. These files use Lean's
+syntax and are checked by a pinned Lean WASM build in your browser.
+`lean-tutorial.ccgo` remains the introduction to ccgo's Lean Go tactics.
+
+The first Lean file downloads the compiler and core library. The browser
+enables isolation with a service worker and reloads once after saving your
+workspace. No browser extension or proof server is needed. The core library,
+`Std` and `Lean` are cached; the latter two load only when imported.
+Green backgrounds mark checked commands and terms, including imports, types
+and parameters in unfinished declarations. Independent declarations after an
+open proof can still be green. Closed comments and blank lines are green too;
+unfinished terms and their indentation stay unshaded.
+
+Place the cursor on a term or tactic to see its expected type, hypotheses
+and tactic goals on the right. `sorry` and `?_` mark unfinished work.
+Symbol completion and hover use Lean's own information. Type an abbreviation
+such as `\forall` or `\exists` and accept its completion with Tab for Unicode.
+`#check`, `#eval`, `#reduce` and `#print` display their output below the command.
+The ccgo Play command is unavailable for Lean files; use Lean's commands instead.
+
+Lean source files share the normal tree, tabs, downloads and browser storage.
+A folder containing `.lean` files needs no `ccgo.mod`. Local imports are built
+with Lean in a separate worker; their first build can take longer. F12 on a
+local import opens its file. Changing a dependency invalidates the imported
+environment. An unfinished dependency has an orange marker linking to its proof.
+
+`lean-toolchain`, `lakefile.lean`, `lakefile.toml` and `lake-manifest.json` are
+preserved when opening and downloading a project. They do not select a different
+browser compiler or execute Lake. Mathlib and its locked packages are built
+with the matching compiler in GitHub Actions. Importing a Mathlib module loads
+only its transitive dependencies, with progress shown while downloading; later
+checks and visits reuse the browser cache. Open `mathlib.lean` for a `ring` example
+and an exercise. Prefer specific imports: importing the entire library can
+exceed browser memory. Arbitrary additional Lake packages are not installed.
+Navigation into bundled library source and the full Lean Infoview widget system
+are outside this integration.
+
 ## Projects and imports
 
 Source files accept Go-style `package` clauses and import syntax. A

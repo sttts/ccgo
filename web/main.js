@@ -1,5 +1,8 @@
 import { monaco } from "./monaco.js";
 import { LanguageClient } from "./client.js";
+import { LeanClient, ensureLeanIsolation } from "./lean-client.js";
+import { leanConfiguration, sourceLanguage } from "./languages.mjs";
+import "./lean-language.js";
 import { ContextView } from "./context.js";
 import { EvaluationView } from "./evaluation.js";
 import { ExampleUpdate } from "./example-update.js";
@@ -14,6 +17,7 @@ import {
   projectRoot,
   readProject,
   suggestFilename,
+  sourceFilename,
   sourceName,
 } from "./projects.mjs";
 import "./styles.css";
@@ -80,7 +84,7 @@ $("editor").replaceChildren();
 const editor = monaco.editor.create($("editor"), {
   model,
   theme: dark ? "ccgo-dark" : "ccgo-light",
-  ariaLabel: "ccgo source editor",
+  ariaLabel: model?.getLanguageId() === "lean" ? "Lean 4 source editor" : "ccgo source editor",
   fontFamily: '"SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace',
   fontSize: 15,
   lineHeight: 25,
@@ -145,6 +149,7 @@ $("compare-example-button").onclick = () => {
 };
 renderFiles();
 $("filename").textContent = filename || "No file open";
+$("language-name").textContent = model?.getLanguageId() === "lean" ? "Lean 4" : "ccgo";
 $("commands-button").disabled = !model;
 applyTheme();
 if (workspace.document?.view) editor.restoreViewState(workspace.document.view);
@@ -201,8 +206,10 @@ function persist() {
   try {
     localStorage.setItem(storageKey, JSON.stringify(workspace.snapshot()));
     $("save-status").textContent = "Saved in this browser";
+    return true;
   } catch {
     $("save-status").textContent = "Draft not saved · use Download";
+    return false;
   }
 }
 
@@ -301,12 +308,20 @@ async function startService() {
   document.body.dataset.service = "loading";
   $("error-banner").hidden = true;
   pending();
+  const lean = model?.getLanguageId() === "lean";
+  if (lean) {
+    try {
+      status("checking", "Preparing Lean 4…");
+      if (!await ensureLeanIsolation(persist, () => session === generation)) return;
+      if (session !== generation) return;
+    } catch (error) { if (session === generation) fatal(error); return; }
+  }
   queue = new RevisionQueue((method, { version, text }) => {
     if (method === "textDocument/didOpen")
       client.notify(method, {
         textDocument: {
           uri: uri.toString(),
-          languageId: "ccgo",
+          languageId: lean ? "lean" : "ccgo",
           version,
           text,
         },
@@ -318,7 +333,8 @@ async function startService() {
       });
   });
   if (model && !isModuleFile()) queue.update(model.getVersionId(), model.getValue());
-  client = new LanguageClient(
+  const Client = lean ? LeanClient : LanguageClient;
+  client = new Client(
     (method, params) => {
       if (session !== generation) return;
       if (method === "window/logMessage" && params.type === 1)
@@ -342,6 +358,7 @@ async function startService() {
     (error) => {
       if (session === generation) fatal(error);
     },
+    message => { if (session === generation) status("checking", message); },
   );
   try {
     await client.start();
@@ -682,11 +699,11 @@ function renderInspection() {
     ? `Ln ${selected.range.start.line + 1}`
     : "at cursor";
   $("type-caption").textContent = selected?.goal
-    ? "Replace this goal with a term of the expected type."
+    ? value.language === "lean" ? "Replace this Lean placeholder with a proof. Hypotheses are listed below." : "Replace this goal with a term of the expected type."
     : selected
       ? "Inferred in the visible context below."
       : "Select an expression or an open goal to inspect it.";
-  $("complete-button").hidden = !selected?.goal;
+  $("complete-button").hidden = !selected?.goal || value.language === "lean";
   $("complete-button").disabled = false;
   $("context-count").textContent = value.contextGroups.reduce(
     (sum, group) => sum + group.bindings.length,
@@ -694,10 +711,11 @@ function renderInspection() {
   );
   contextView.render(uri.toString(), value.contextGroups);
   $("proof-state-section").hidden = !value.proofState;
+  $("proof-state-heading").textContent = value.language === "lean" ? "Lean 4" : "Lean Go";
   if (value.proofState) {
     const proof = value.proofState;
     $("proof-state-phase").textContent = {
-      input: "Before this step", output: "After this step", failed: "Step failed · unchanged",
+      input: "Before this step", output: "After this step", failed: "Step failed · unchanged", cursor: "At cursor",
     }[proof.phase];
     $("proof-state-list").replaceChildren(
       ...proof.goals.map((goal) => {
@@ -711,7 +729,7 @@ function renderInspection() {
         return item;
       }),
     );
-    if (!proof.goals.length) $("proof-state-list").append(empty("No remaining goals after this step."));
+    if (!proof.goals.length) $("proof-state-list").append(empty(value.language === "lean" ? "No tactic goals at this cursor position." : "No remaining goals after this step."));
   }
   $("goal-count").textContent = value.goals.length;
   setGoalNavigation(true);
@@ -769,7 +787,7 @@ function renderInspection() {
   status(
     value.status,
     parts.join(" · ") ||
-      (value.status === "checked" ? "Checked" : "Checking blocked"),
+      (value.status === "checked" ? "Checked" : value.language === "lean" && value.warnings ? `${value.warnings} Lean warnings` : "Checking blocked"),
     value.checkMillis,
   );
   inspectorPane.setAttribute("aria-busy", "false");
@@ -798,7 +816,7 @@ function renderProblems() {
       message: diagnostic.message,
       severity: severity[diagnostic.severity],
       code: diagnostic.code,
-      source: "ccgo",
+      source: model.getLanguageId() === "lean" ? "Lean 4" : "ccgo",
       relatedInformation: diagnostic.relatedInformation?.map((related) => ({
         ...editorRange(related.location.range),
         resource: monaco.Uri.parse(related.location.uri),
@@ -1020,7 +1038,7 @@ editorElement.addEventListener(
   true,
 );
 
-monaco.languages.registerHoverProvider("ccgo", {
+for (const language of ["ccgo", "lean"]) monaco.languages.registerHoverProvider(language, {
   provideHover: async (model, position, token) => {
     if (model !== editor.getModel()) return null;
     const hover = await request("textDocument/hover", position, token);
@@ -1044,17 +1062,17 @@ monaco.languages.registerHoverProvider("ccgo", {
       : null;
   },
 });
-monaco.languages.registerCompletionItemProvider("ccgo", {
-  triggerCharacters: ["?"],
+for (const language of ["ccgo", "lean"]) monaco.languages.registerCompletionItemProvider(language, {
+  triggerCharacters: language === "lean" ? ["."] : ["?"],
   provideCompletionItems: async (model, position, context, token) => {
     if (model !== editor.getModel()) return { suggestions: [] };
     const items = await request("textDocument/completion", position, token, []);
     const kinds = {
-      3: "Function",
-      6: "Variable",
-      7: "Class",
-      14: "Keyword",
-      15: "Snippet",
+      1: "Text", 2: "Method", 3: "Function", 4: "Constructor", 5: "Field",
+      6: "Variable", 7: "Class", 8: "Interface", 9: "Module", 10: "Property",
+      11: "Unit", 12: "Value", 13: "Enum", 14: "Keyword", 15: "Snippet",
+      16: "Color", 17: "File", 18: "Reference", 19: "Folder", 20: "EnumMember",
+      21: "Constant", 22: "Struct", 23: "Event", 24: "Operator", 25: "TypeParameter",
     };
     return {
       suggestions: items.map((item) => ({
@@ -1073,7 +1091,7 @@ monaco.languages.registerCompletionItemProvider("ccgo", {
     };
   },
 });
-monaco.languages.registerDefinitionProvider("ccgo", {
+for (const language of ["ccgo", "lean"]) monaco.languages.registerDefinitionProvider(language, {
   provideDefinition: async (model, position, token) => {
     if (model !== editor.getModel()) return [];
     const locations = await request(
@@ -1218,7 +1236,7 @@ function documentExample(doc) {
 }
 
 function isModuleFile(doc = workspace.document) {
-  return doc?.filename.endsWith(".mod");
+  return doc?.filename.endsWith(".mod") || !!doc && leanConfiguration(doc.filename);
 }
 
 async function inspectModule() {
@@ -1226,9 +1244,13 @@ async function inspectModule() {
   const current = model, version = model.getVersionId(), session = generation;
   let message, failed = false;
   try {
-    const files = { ...project?.files, "ccgo.mod": model.getValue() };
-    const config = await client.request("ccgo/setWorkspace", { files, validateOnly: true });
-    message = `Module ${config.module}. Its name is the prefix used by imports. Dependencies are not declared here yet.`;
+    if (leanConfiguration(workspace.document.filename)) {
+      message = "Lean project configuration is preserved when downloading this folder. The browser uses its pinned Lean runtime; Lake builds and dependency downloads are not run here.";
+    } else {
+      const files = { ...project?.files, "ccgo.mod": model.getValue() };
+      const config = await client.request("ccgo/setWorkspace", { files, validateOnly: true });
+      message = `Module ${config.module}. Its name is the prefix used by imports. Dependencies are not declared here yet.`;
+    }
   } catch (error) {
     message = error.message;
     failed = true;
@@ -1237,10 +1259,10 @@ async function inspectModule() {
   pending();
   diagnostics = [];
   inspectorPane.setAttribute("aria-busy", "false");
-  $("expected-type").textContent = "Module configuration";
+  $("expected-type").textContent = leanConfiguration(workspace.document.filename) ? "Lean project configuration" : "Module configuration";
   $("selection-status").textContent = failed ? "Invalid module" : "Module file";
   $("type-caption").textContent = message;
-  $("context-list").replaceChildren(empty("A ccgo.mod file names its containing module."));
+  $("context-list").replaceChildren(empty(leanConfiguration(workspace.document.filename) ? "Configuration files have no local proof context." : "A ccgo.mod file names its containing module."));
   $("context-count").textContent = "0";
   $("goal-count").textContent = "0";
   $("problem-count").textContent = failed ? "1" : "0";
@@ -1259,7 +1281,7 @@ function documentModel(doc) {
       doc.id,
       monaco.editor.createModel(
         workspace.source(doc.id),
-        isModuleFile(doc) ? "ccgo-module" : "ccgo",
+        sourceLanguage(doc.filename),
         documentURI(doc),
       ),
     );
@@ -1317,9 +1339,11 @@ function useModel(doc, selection) {
   uri = model?.uri;
   filename = doc?.filename ?? "";
   $("filename").textContent = filename || "No file open";
+  $("language-name").textContent = model?.getLanguageId() === "lean" ? "Lean 4" : "ccgo";
   editor.setModel(model);
   editor.updateOptions({
     wordWrap: examples[currentExample]?.wordWrap ?? "off",
+    ariaLabel: model?.getLanguageId() === "lean" ? "Lean 4 source editor" : "ccgo source editor",
   });
   if (doc?.view) editor.restoreViewState(doc.view);
   else if (model)
@@ -1452,6 +1476,13 @@ monaco.editor.registerEditorOpener({
 });
 
 async function loadProject(files, ticket, label) {
+  if (Object.keys(files).some(name => name.endsWith(".lean"))) {
+    if (ticket !== loadRequest) return;
+    const added = workspace.addProject(files, label || "Lean project");
+    const name = Object.hasOwn(files, "Main.lean") ? "Main.lean" : Object.keys(files).find(name => name.endsWith(".lean") && name !== "lakefile.lean") ?? Object.keys(files)[0];
+    activateDocument(workspace.projectDocument(added.id, name));
+    return;
+  }
   // Validate the folder before replacing any active project or draft.
   await serviceStarted;
   if (ticket !== loadRequest) return;
@@ -1481,7 +1512,9 @@ let newFileFolders = [], newEntryKind = "file";
 function updateNewFilePath() {
   const target = newFileFolders.find(folder => folder.key === $("new-file-folder").value);
   let name = $("new-filename").value.trim();
-  if (name && newEntryKind === "file" && !name.endsWith(".ccgo") && name.split("/").at(-1) !== "ccgo.mod") name += ".ccgo";
+  if (name && newEntryKind === "file") {
+    try { name = sourceFilename(name); } catch {}
+  }
   if (name && newEntryKind === "folder") name += "/";
   $("new-file-path").textContent = "/" + (target?.path ? target.path + "/" : "") + name;
 }
@@ -1497,13 +1530,14 @@ function openNewEntry(kind) {
   const names = Object.fromEntries(target.children.map(item => [item.label, ""]));
   let name = "new-folder";
   for (let i = 2; Object.hasOwn(names, name); i++) name = `new-folder-${i}`;
-  $("new-filename").value = isFolder ? name : suggestFilename(names);
-  $("new-filename").placeholder = isFolder ? "new-folder" : "untitled.ccgo";
+  const suffix = model?.getLanguageId() === "lean" ? ".lean" : ".ccgo";
+  $("new-filename").value = isFolder ? name : suggestFilename(names, suffix);
+  $("new-filename").placeholder = isFolder ? "new-folder" : `untitled${suffix}`;
   $("new-file-heading").textContent = isFolder ? "New folder" : "New file";
   $("new-entry-label").textContent = isFolder ? "Folder name" : "Filename";
   $("create-entry-button").textContent = isFolder ? "Create folder" : "Create file";
   $("new-file-error").textContent = "";
-  $("new-file-context").textContent = `Choose the parent folder. Use / in the ${isFolder ? "folder name" : "filename"} to create subfolders.`;
+  $("new-file-context").textContent = `Choose the parent folder. Use / in the ${isFolder ? "folder name" : "filename"} to create subfolders.${isFolder ? "" : " Use .ccgo or .lean to select the language."}`;
   updateNewFilePath();
   $("new-file-dialog").showModal();
   $("new-filename").select();

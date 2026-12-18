@@ -1,0 +1,6 @@
+{
+  "repository": "https://github.com/leanprover-community/mathlib4.git",
+  "commit": "de3a9cf33016bbb6d15880d7680643f7ca2d25ba",
+  "toolchain": "leanprover/lean4:nightly-2026-07-07",
+  "leanRepository": "https://github.com/cauli/lean4.git"
+}

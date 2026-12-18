@@ -1,3 +1,5 @@
+import { leanConfiguration } from "./languages.mjs";
+
 export const projectRoot = "file:///workspace/";
 
 export function sourceName(uri) {
@@ -12,9 +14,9 @@ export function sourceName(uri) {
   );
 }
 
-export function suggestFilename(files) {
-  let name = "untitled.ccgo";
-  for (let i = 2; Object.hasOwn(files, name); i++) name = `untitled${i}.ccgo`;
+export function suggestFilename(files, suffix = ".ccgo") {
+  let name = `untitled${suffix}`;
+  for (let i = 2; Object.hasOwn(files, name); i++) name = `untitled${i}${suffix}`;
   return name;
 }
 
@@ -34,9 +36,9 @@ export function relativePath(input) {
 export function sourceFilename(input) {
   let name = relativePath(input);
   const manifest = name.split("/").at(-1) === "ccgo.mod";
-  if (!manifest && !name.endsWith(".ccgo")) name += ".ccgo";
-  if (name.split("/").at(-1) === ".ccgo")
-    throw new Error("Enter a filename before .ccgo.");
+  if (!manifest && !leanConfiguration(name) && !/\.(?:ccgo|lean)$/.test(name)) name += ".ccgo";
+  if ([".ccgo", ".lean"].includes(name.split("/").at(-1)))
+    throw new Error("Enter a filename before the extension.");
   return name;
 }
 
@@ -60,7 +62,7 @@ export function newSourceFile(files, input) {
       break;
     }
   }
-  const source = manifest ? "module playground\n" : `package ${packageName}\n\n`;
+  const source = manifest ? "module playground\n" : leanConfiguration(name) ? "" : name.endsWith(".lean") ? "-- Lean 4\n\nexample (P : Prop) (h : P) : P := by\n  sorry\n" : `package ${packageName}\n\n`;
   const encoder = new TextEncoder();
   const size = Object.values(files).reduce(
     (sum, text) => sum + encoder.encode(text).byteLength,
@@ -80,10 +82,10 @@ export async function readProject(files) {
     const [directory, ...parts] = file.webkitRelativePath.split("/");
     const name = parts.join("/");
     if (!directory || !name || (root && directory !== root))
-      throw new Error("Select one project folder containing ccgo.mod.");
+      throw new Error("Select one project folder.");
     root = directory;
-    if (parts.some((part) => [".git", "node_modules"].includes(part))) continue;
-    if (name !== "ccgo.mod" && !name.endsWith(".ccgo")) continue;
+    if (parts.some((part) => [".git", ".lake", "node_modules"].includes(part))) continue;
+    if (name !== "ccgo.mod" && !/\.(?:ccgo|lean)$/.test(name) && !leanConfiguration(name)) continue;
     if (file.size > 8 * 1024 * 1024)
       throw new Error(`${name} exceeds the 8 MiB file limit.`);
     total += file.size;
@@ -91,7 +93,7 @@ export async function readProject(files) {
       throw new Error("Project exceeds the 32 MiB limit.");
     sources[name] = await file.text();
   }
-  if (!Object.hasOwn(sources, "ccgo.mod"))
-    throw new Error("The selected folder must contain ccgo.mod at its root.");
+  if (!Object.hasOwn(sources, "ccgo.mod") && !Object.keys(sources).some(name => name.endsWith(".lean")))
+    throw new Error("The selected folder must contain ccgo.mod at its root or .lean source files.");
   return sources;
 }
