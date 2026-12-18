@@ -1,0 +1,157 @@
+// Advent of Proofs · Dec 20
+// Which infinities are big enough for a universe?
+//
+// A family of fibers B(a) indexed by a small set A:
+//             a0       a1       a2
+//              |        |        |
+//           B(a0)    B(a1)    B(a2)
+//                \      |      /
+//                    common rank bound
+//                         |
+//                    graph of a section
+//
+// We calculate EXACT ranks of a FINITE family of singleton sets,
+// whose elements are finite von Neumann ordinals.
+// Integers in the code are labels for nonnegative finite ordinals
+// and rank calculations, NOT codes for infinite cardinals.
+
+package advent
+
+func Max19(x int, y int) int {
+    return switch x <= y {
+    case true: y
+    case false: x
+    }
+}
+
+// For sets of ranks r,s, the Kuratowski pair {{x},{x,y}}
+// has rank max(r,s)+2. The rank of a singleton {x} is r+1.
+func PairRank19(r int, s int) int {
+    return Max19(r, s) + 2
+}
+
+func SingletonRank19(r int) int {
+    return r + 1
+}
+
+eval PairRank19(1, 3)
+eval SingletonRank19(3)
+
+// 1. Compute the rank of a singleton containing a set of rank r.
+func RankSingletonExercise19(r int) int {
+    return ?
+}
+
+// 2. Compute the rank of the ordered pair of sets of ranks r,s.
+func RankPairExercise19(r int, s int) int {
+    return ?
+}
+
+// Our domain is the finite ordinal 3 = {0,1,2}, of rank 3.
+// The family has exactly one allowed element in each fiber:
+// B(0) = {1}, B(1) = {3}, B(2) = {2}.
+// Here 0,1,2,3 are finite ordinals regarded as sets (rank n = n).
+// The unique function f chooses those elements.
+// Store only the three rank labels of the selected elements.
+type ChosenOrdinals19 struct {
+    AtZero int
+    AtOne int
+    AtTwo int
+}
+
+const chosen19 = ChosenOrdinals19{AtZero: 1, AtOne: 3, AtTwo: 2}
+
+func MaxFiberRank19(r ChosenOrdinals19) int {
+    return Max19(SingletonRank19(r.AtZero),
+        Max19(SingletonRank19(r.AtOne), SingletonRank19(r.AtTwo)))
+}
+
+func GraphRank19(r ChosenOrdinals19) int {
+    return 1 + Max19(PairRank19(0, r.AtZero),
+        Max19(PairRank19(1, r.AtOne), PairRank19(2, r.AtTwo)))
+}
+
+// The dependent product contains precisely that one section.
+func ProductRank19(r ChosenOrdinals19) int {
+    return SingletonRank19(GraphRank19(r))
+}
+
+eval MaxFiberRank19(chosen19)
+eval GraphRank19(chosen19)
+eval ProductRank19(chosen19)
+
+// 3. Calculate a strict upper bound for ALL the fiber ranks.
+func StrictFiberBound19(r ChosenOrdinals19) int {
+    return ?
+}
+
+// After solving: eval StrictFiberBound19(chosen19) // 5
+
+// The actual closure argument uses ranks of the domain and
+// a common upper bound of fiber ranks. Here 4 additional stages
+// are a conservative bound for pair, graph and product formation.
+func ProductRankUpperBound19(r ChosenOrdinals19) int {
+    return Max19(3, MaxFiberRank19(r)) + 4
+}
+
+eval ProductRankUpperBound19(chosen19)
+eval ProductRank19(chosen19) <= ProductRankUpperBound19(chosen19)
+
+// 4. Check whether the graph lies in a given finite stage,
+// remembering x is in V_n iff rank(x) < n.
+func GraphInside19(r ChosenOrdinals19, stage int) bool {
+    return ?
+}
+
+// 5. Check the corresponding condition for the product itself.
+func ProductInside19(r ChosenOrdinals19, stage int) bool {
+    return ?
+}
+
+// For our example, domain rank=3 and fiber ranks=2,4,3.
+// All belong to V_5, but the graph (rank 6) and product (rank 7)
+// do not. A random finite stage is NOT closed under this operation.
+eval Max19(3, MaxFiberRank19(chosen19)) < 5
+eval GraphRank19(chosen19) < 5
+eval ProductRank19(chosen19) < 5
+
+// After solving: eval ProductInside19(chosen19, 8) // true
+
+// V_3 has four elements; V_4 = P(V_3) has sixteen.
+// A size cutoff of 10 fails power-set closure.
+eval 2 * 2 * 2 * 2
+eval 2 * 2 * 2 * 2 < 10
+
+// 6. A family of ordinals can escape ANY given finite rank cap.
+// Return a label strictly above a supplied nonnegative cap.
+func AboveFiniteCap19(cap int) int {
+    return ?
+}
+
+// After solving: eval AboveFiniteCap19(100)
+
+// THE INFINITE ARGUMENT, in ordinary classical set theory:
+//
+// Let kappa = aleph_omega (as an ordinal).
+// Take A=omega, B(n)={aleph_n}. These ALL lie in V_kappa.
+// The fiber ranks aleph_n+1 are cofinal in kappa.
+// The unique section has graph rank kappa;
+// its singleton product has rank kappa+1.
+// Neither is an element of V_kappa.
+//
+// To guarantee a common bound for EVERY small indexed family,
+// choose an uncountable regular strong-limit cardinal kappa:
+// - strong limit: for every cardinal lambda<kappa, 2^lambda<kappa
+// - regular: any <kappa many ordinals below kappa have sup <kappa
+// By induction |V_alpha|<kappa for alpha<kappa, so A in V_kappa
+// means |A|<kappa. Regularity bounds the ranks of all B(a).
+// Pair, graph, powerset and subset formation take finitely many
+// rank stages and stay below kappa. Thus Pi B(a) belongs to V_kappa.
+//
+// Finite calculations in ccgo illustrate rank bounds; they do NOT
+// prove this transfinite theorem or prove that an inaccessible
+// cardinal exists. That existence is an extra metatheoretic
+// assumption (not a theorem of ZFC alone, if ZFC is consistent).
+// Reference: Lee and Werner, 2011, §3.2.
+//
+// Next: use several such closed universes to interpret our Type ladder.
