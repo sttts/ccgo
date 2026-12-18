@@ -1,0 +1,174 @@
+// Advent of Proofs · Dec 19
+// Building the universe of sets
+//
+//    V0 = empty
+//    V1 = { empty }
+//    V2 = { empty, {empty} }
+//    V3 = { empty, {empty}, {{empty}}, {empty,{empty}} }
+//    V4 = P(V3), 16 elements
+//     ...
+//    V_omega = union over all finite V_n.
+//
+// Today: finite encodings of elements of the first stages.
+// Codes in different stages have different types. The embeddings
+// preserve their represented SET, not the code's ccgo type.
+// Later stages and transfinite ordinal recursion are mathematics
+// in our metatheory, not implemented by these finite data types.
+
+package advent
+
+// V0 has no elements. V1 has exactly one element: the empty set.
+type V0Elem18 sum {}
+type V1Elem18 struct {}
+
+// V2 = P(V1) has two possible subsets of V1.
+type V2Elem18 sum {
+    Empty struct{}
+    SingletonEmpty struct{}
+}
+
+const empty2_18 = V2Elem18{Empty: {}}
+const single2_18 = V2Elem18{SingletonEmpty: {}}
+
+func Include12_18(x V1Elem18) V2Elem18 {
+    return empty2_18
+}
+
+// V3 = P(V2). Every element is a two-bit membership table.
+type V3Elem18 struct {
+    HasEmpty bool
+    HasSingleton bool
+}
+
+const empty3_18 = V3Elem18{HasEmpty: false, HasSingleton: false}
+const single3_18 = V3Elem18{HasEmpty: true, HasSingleton: false}
+const doubleBrace3_18 = V3Elem18{HasEmpty: false, HasSingleton: true}
+const both3_18 = V3Elem18{HasEmpty: true, HasSingleton: true}
+
+// Membership of a V2-element in a V3-element.
+// Distinguish x IN y from the inclusion V2 SUBSET V3.
+func Member3_18(x V2Elem18, y V3Elem18) bool {
+    return switch x {
+    case {Empty: _}: y.HasEmpty
+    case {SingletonEmpty: _}: y.HasSingleton
+    }
+}
+
+eval Include12_18(V1Elem18{})
+eval Member3_18(empty2_18, both3_18)
+eval Member3_18(single2_18, single3_18)
+
+// V2 is a subset of V3. Encode the same set at the next stage.
+func Include23_18(x V2Elem18) V3Elem18 {
+    return switch x {
+    case {Empty: _}: empty3_18
+    case {SingletonEmpty: _}: single3_18
+    }
+}
+
+eval Include23_18(empty2_18)
+eval Include23_18(single2_18)
+
+// 1. Encode the set {{empty}}: it contains {empty}, NOT empty.
+const doubleExercise18 V3Elem18 = ?
+
+// 2. Encode V2 itself AS AN ELEMENT of V3. Which two sets
+// does V2 = {empty, {empty}} contain?
+const stage2Inside3_18 V3Elem18 = ?
+
+//   rank(empty)  = 0
+//   rank({empty}) = 1
+//   rank({{empty}}) = 2
+//   rank({empty,{empty}}) = 2
+//
+// rank(x) = sup {rank(y)+1 | y in x}, with sup(empty)=0.
+func Rank3_18(x V3Elem18) int {
+    return switch x.HasSingleton {
+    case true: 2
+    case false: switch x.HasEmpty {
+        case true: 1
+        case false: 0
+        }
+    }
+}
+
+eval Rank3_18(empty3_18)
+eval Rank3_18(single3_18)
+eval Rank3_18(doubleBrace3_18)
+eval Rank3_18(both3_18)
+
+// 3. Does x have rank below 2 (i.e. does it represent an element
+// of V2)? Use the rank function.
+func InStage2_18(x V3Elem18) bool {
+    return ?
+}
+
+// 4. Rebuild any V3 element. Use Member3_18 to retrieve
+// its two membership bits and return the same represented set.
+func Rebuild3_18(x V3Elem18) V3Elem18 {
+    return V3Elem18{HasEmpty: ?, HasSingleton: ?}
+}
+
+// V4 = P(V3). One membership bit for EACH of V3's four elements.
+type V4Elem18 struct {
+    HasEmpty bool
+    HasSingleton bool
+    HasDoubleBrace bool
+    HasBoth bool
+}
+
+func Member4_18(x V3Elem18, y V4Elem18) bool {
+    return switch x.HasSingleton {
+    case false: switch x.HasEmpty {
+        case false: y.HasEmpty
+        case true: y.HasSingleton
+        }
+    case true: switch x.HasEmpty {
+        case false: y.HasDoubleBrace
+        case true: y.HasBoth
+        }
+    }
+}
+
+// 5. Encode V3 itself AS AN ELEMENT of V4.
+const stage3Inside4_18 V4Elem18 = ?
+
+// 6. V3 is included in V4. The original element may contain
+// empty and/or {empty}, never {{empty}} or {empty,{empty}}.
+// Copy the right membership bits and add false at the new ones.
+func Include34_18(x V3Elem18) V4Elem18 {
+    return V4Elem18{HasEmpty: ?, HasSingleton: ?, HasDoubleBrace: false, HasBoth: false}
+}
+
+// After solving: eval Include34_18(both3_18)
+
+const singletonOfBoth18 = V4Elem18{HasEmpty: false, HasSingleton: false, HasDoubleBrace: false, HasBoth: true}
+eval Member4_18(both3_18, singletonOfBoth18)
+eval Member4_18(empty3_18, singletonOfBoth18)
+
+// In the power set every element contributes two choices.
+// Stage sizes: |V0|=0, |V1|=1, |V2|=2, |V3|=4, |V4|=16.
+eval 2 * 2
+eval 2 * 2 * 2 * 2
+
+// THE TRANSFINITE PART (mathematics, not code):
+// V_0 = empty
+// V_(alpha+1) = P(V_alpha)
+// V_lambda = union_{alpha<lambda} V_alpha at a limit ordinal.
+// In ZFC x is in V_alpha exactly when rank(x) < alpha.
+//
+// Every natural number, encoded as a finite von Neumann ordinal,
+// lies in V_omega = union_n V_n (hereditarily finite sets).
+// But N itself is an infinite set: N = omega has rank omega.
+// So omega is NOT an element of V_omega; it is in V_(omega+1).
+//
+// A stage can contain all the members of N without containing N.
+// This is a crucial distinction between SUBSET and ELEMENT.
+// Not yet a counterexample to dependent-product closure: omega
+// as an index set is itself outside V_omega. A genuine failure
+// must start with a domain and fibers that all belong to the stage.
+//
+// Each V_alpha is an element of its next stage V_(alpha+1).
+// It is not an element of itself. The larger question is whether
+// an indexed family of functions stays inside a chosen stage.
+// Next: which ordinals give us enough closure to model Type?
