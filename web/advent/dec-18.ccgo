@@ -1,0 +1,155 @@
+// Advent of Proofs · Dec 18
+// How big is infinity?
+//
+// An attempted listing of all subsets of {a,b,c}:
+//
+//                  element
+//                  a  b  c
+//         row a    1  1  0
+//         row b    1  0  1
+//         row c    0  1  1
+//                  ↘  ↘  ↘
+//         flip     0  1  0   = {b}, missing from this listing.
+//
+// Today's code illustrates Cantor's diagonal argument on a FINITE
+// domain. The mathematical argument applies to ANY set; we do not
+// enumerate infinite sets or represent cardinals as machine ints.
+
+package advent
+
+type Index17 sum {
+    A struct{}
+    B struct{}
+    C struct{}
+}
+
+const a17 = Index17{A: {}}
+const b17 = Index17{B: {}}
+const c17 = Index17{C: {}}
+
+// Each subset is represented by its membership function.
+type Bits17 struct {
+    A bool
+    B bool
+    C bool
+}
+
+func Contains17(s Bits17, x Index17) bool {
+    return switch x {
+    case {A: _}: s.A
+    case {B: _}: s.B
+    case {C: _}: s.C
+    }
+}
+
+func Tabulate17(f func(Index17) bool) Bits17 {
+    return Bits17{A: f(a17), B: f(b17), C: f(c17)}
+}
+
+const empty17 = Bits17{A: false, B: false, C: false}
+const full17 = Bits17{A: true, B: true, C: true}
+
+// 1. Supply the membership bits of the singleton {b}.
+const justB17 Bits17 = ?
+
+func Complement17(s Bits17) Bits17 {
+    return Bits17{A: !s.A, B: !s.B, C: !s.C}
+}
+
+eval empty17
+eval full17
+eval Tabulate17(func(x Index17) bool { return Contains17(full17, x) })
+eval Complement17(Bits17{A: true, B: false, C: true})
+
+// 2. Membership of a subset union is pointwise OR.
+func Union17(s Bits17, t Bits17, x Index17) bool {
+    return ?
+}
+
+// 3. Membership of an intersection is pointwise AND.
+func Intersection17(s Bits17, t Bits17, x Index17) bool {
+    return ?
+}
+
+// After solving: eval Union17(Bits17{A: true, B: false, C: false}, Bits17{A: false, B: true, C: true}, a17)
+
+// There are 2 choices for each of 3 element-membership bits.
+// The mathematical power set has 2^3 = 8 elements.
+eval 2 * 2 * 2
+
+// An arbitrary candidate listing indexed by the original set.
+// Notice the type: supplying a row gives a whole subset.
+type Listing17 = func(Index17) Bits17
+
+func ExampleListing17(row Index17) Bits17 {
+    return switch row {
+    case {A: _}: Bits17{A: true, B: true, C: false}
+    case {B: _}: Bits17{A: true, B: false, C: true}
+    case {C: _}: Bits17{A: false, B: true, C: true}
+    }
+}
+
+// Compute D = { x | x NOT IN listing(x) }, not a search.
+func Diagonal17(listing Listing17) Bits17 {
+    return Tabulate17(func(x Index17) bool {
+        return !Contains17(listing(x), x)
+    })
+}
+
+eval ExampleListing17(a17)
+eval ExampleListing17(b17)
+eval ExampleListing17(c17)
+eval Diagonal17(ExampleListing17)
+
+// Check the one coordinate where the diagonal differs from a given row.
+func DiffersOnDiagonal17(listing Listing17, x Index17) bool {
+    return Contains17(Diagonal17(listing), x) != Contains17(listing(x), x)
+}
+
+eval DiffersOnDiagonal17(ExampleListing17, a17)
+eval DiffersOnDiagonal17(ExampleListing17, b17)
+eval DiffersOnDiagonal17(ExampleListing17, c17)
+
+// YOUR TURN · A DIFFERENT LIST
+// 4. All three rows have the same subset {a,c}. What is the diagonal?
+func ConstantListing17(row Index17) Bits17 {
+    return ?
+}
+
+// After solving: eval Diagonal17(ConstantListing17)
+
+// 5. Produce the diagonal membership bit directly, without tabulating.
+func DiagonalMember17(listing Listing17, x Index17) bool {
+    return ?
+}
+
+// After solving: eval DiagonalMember17(ExampleListing17, b17)
+
+// 6. Return the diagonal subset of any candidate listing.
+func MissingSubset17(listing Listing17) Bits17 {
+    return ?
+}
+
+// After solving: eval MissingSubset17(ExampleListing17)
+
+// In the mathematical proof for ANY set X, suppose f : X -> P(X).
+// Form D = { x in X | x notin f(x) }.
+// For every x, D and f(x) have different membership at x.
+// Therefore D is in P(X), but NOT in the image of f. No such
+// listing can be surjective; |P(X)| > |X| (singletons also give
+// an injection from X into P(X)).
+//
+// For X=N this is a diagonal on any alleged enumeration of all
+// subsets of N, not a computation running through infinite sets.
+// The same theorem gives cardinal growth beyond countable sets.
+//
+// The alephs enumerate infinite cardinals in order:
+//   aleph_0, aleph_1, aleph_2, ...
+// The beths enumerate stages of repeated power-set growth:
+//   beth_0=aleph_0, beth_(alpha+1)=2^beth_alpha;
+//   at limits take the supremum.
+// They need not coincide (we assume no continuum hypothesis).
+//
+// A universe containing all its own power-set growth would be
+// dangerous: instead we will construct a hierarchy of sets.
+// Next: what exactly is a hierarchy stage, and what is its rank?
